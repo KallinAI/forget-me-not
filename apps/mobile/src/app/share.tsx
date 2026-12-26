@@ -1,9 +1,9 @@
 import { MAX_UPLOAD_BYTES } from "@forget-me-not/schema";
 import { Image } from "expo-image";
 import { Stack, useRouter } from "expo-router";
-import { type ResolvedSharePayload, useIncomingShare } from "expo-sharing";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { clearSharedPayloads, getResolvedSharedPayloadsAsync, getSharedPayloads, type ResolvedSharePayload, type SharePayload } from "expo-sharing";
+import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { fileSize } from "@/capture/fileSize";
 import { queue } from "@/capture/queue";
@@ -25,6 +25,8 @@ interface Shared {
   tooLarge: number;
 }
 
+const NOTHING: Shared = { text: "", files: [], skipped: 0, unreadable: 0, tooLarge: 0 };
+
 function kindOf(payload: ResolvedSharePayload): CapturedFile["kind"] | null {
   const mime = (payload.contentMimeType ?? payload.mimeType ?? "").toLowerCase();
   if (payload.contentType === "image" || mime.startsWith("image/")) return "photo";
@@ -35,19 +37,31 @@ function kindOf(payload: ResolvedSharePayload): CapturedFile["kind"] | null {
 
 const FALLBACK_MIME: Record<CapturedFile["kind"], string> = { photo: "image/jpeg", audio: "audio/mp4", video: "video/mp4" };
 
+/**
+ * Words and links are taken as they are. Only files have to be fetched from the
+ * other app. The same call opens a link, which fails without a connection and
+ * makes a file of a link to a picture.
+ */
+async function read(payloads: SharePayload[]): Promise<Shared> {
+  if (payloads.every(({ shareType }) => shareType === "text" || shareType === "url")) {
+    const words = payloads.map(({ value }) => value.trim()).filter(Boolean);
+    return { ...NOTHING, text: words.join("\n\n") };
+  }
+  try {
+    return sortOut(await getResolvedSharedPayloadsAsync());
+  } catch {
+    return { ...NOTHING, unreadable: payloads.length };
+  }
+}
+
 function sortOut(payloads: ResolvedSharePayload[]): Shared {
-  const words: string[] = [];
   const files: CapturedFile[] = [];
   let skipped = 0;
   let unreadable = 0;
   let tooLarge = 0;
   for (const payload of payloads) {
-    if (payload.contentType === "website" || payload.contentType === "text" || !payload.contentUri) {
-      if (payload.value.trim()) words.push(payload.value.trim());
-      continue;
-    }
     const kind = kindOf(payload);
-    if (!kind) {
+    if (!kind || !payload.contentUri) {
       skipped += 1;
       continue;
     }
@@ -67,7 +81,7 @@ function sortOut(payloads: ResolvedSharePayload[]): Shared {
       name: "originalName" in payload ? payload.originalName : null,
     });
   }
-  return { text: words.join("\n\n"), files, skipped, unreadable, tooLarge };
+  return { ...NOTHING, files, skipped, unreadable, tooLarge };
 }
 
 function describe(files: CapturedFile[]): string {
@@ -89,20 +103,32 @@ export default function ShareScreen() {
   const headerHeight = useHeaderHeight();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const typing = useBoxInSight(scroller);
-  const incoming = useIncomingShare();
+  const [reading, setReading] = useState(false);
   const [shared, setShared] = useState<Shared | null>(null);
   const [words, setWords] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // Take what was shared once it has been read. Later changes to the hook do not overwrite typed words.
-  useEffect(() => {
-    if (shared || incoming.isResolving || incoming.resolvedSharedPayloads.length === 0) return;
-    const sorted = sortOut(incoming.resolvedSharedPayloads);
-    setShared(sorted);
-    setWords(sorted.text);
-  }, [shared, incoming.isResolving, incoming.resolvedSharedPayloads]);
+  // Take what was shared. Later shares do not overwrite typed words. Done before the page is drawn, or it would say for a moment that there is nothing.
+  useLayoutEffect(() => {
+    if (shared || reading) return;
+    const look = () => {
+      const payloads = getSharedPayloads();
+      if (payloads.length === 0) return;
+      setReading(true);
+      void read(payloads).then((sorted) => {
+        setShared(sorted);
+        setWords(sorted.text);
+        setReading(false);
+      });
+    };
+    look();
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") look();
+    });
+    return () => listener.remove();
+  }, [shared, reading]);
 
   function close() {
     if (router.canGoBack()) router.back();
@@ -116,7 +142,7 @@ export default function ShareScreen() {
     try {
       await queue.save({ text: words, files: shared.files, mayBecomeSeveral: true });
       // Only now that the note and its files are kept is the shared copy let go.
-      incoming.clearSharedPayloads();
+      clearSharedPayloads();
       setSaved(true);
     } catch (error) {
       setProblem(errorMessage(error));
@@ -126,37 +152,29 @@ export default function ShareScreen() {
   }
 
   function discard() {
-    incoming.clearSharedPayloads();
+    clearSharedPayloads();
     close();
   }
 
-  const nothing = !incoming.isResolving && !shared && incoming.sharedPayloads.length === 0;
   const empty = shared !== null && shared.files.length === 0 && !words.trim();
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <Stack.Screen options={{ title: "Add to your log" }} />
-      {saved ? (
+      {reading ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={theme.muted} />
+        </View>
+      ) : saved ? (
         <View style={styles.center}>
           <Text style={styles.big}>Saved</Text>
           <Text style={styles.muted}>It goes into your log by itself.</Text>
           <BigButton label="Done" onPress={close} />
         </View>
-      ) : nothing ? (
+      ) : !shared ? (
         <View style={styles.center}>
           <Text style={styles.muted}>Nothing was shared. Use Share in another app and pick Forget Me Not.</Text>
           <BigButton label="Close" onPress={close} />
-        </View>
-      ) : !shared ? (
-        <View style={styles.center}>
-          {incoming.error ? (
-            <>
-              <Problem message={`Could not read what was shared. ${incoming.error.message}`} />
-              <BigButton label="Close" onPress={discard} />
-            </>
-          ) : (
-            <ActivityIndicator color={theme.muted} />
-          )}
         </View>
       ) : (
         <ScrollView ref={scroller} {...typing} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
