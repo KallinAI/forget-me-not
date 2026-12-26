@@ -1,6 +1,6 @@
 import { MAX_UPLOAD_BYTES } from "@forget-me-not/schema";
 import { Image } from "expo-image";
-import { Stack, useRouter } from "expo-router";
+import { Stack, useIsFocused, useRouter } from "expo-router";
 import { clearSharedPayloads, getResolvedSharedPayloadsAsync, getSharedPayloads, type ResolvedSharePayload, type SharePayload } from "expo-sharing";
 import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -15,6 +15,7 @@ import { useBoxInSight } from "@/lib/useBringUp";
 
 /** What was shared, sorted into words and files the log can keep. */
 interface Shared {
+  /** What was shared as words, and whatever is typed with it. */
   text: string;
   files: CapturedFile[];
   /** Things the log has no place for, such as a PDF. */
@@ -84,6 +85,14 @@ function sortOut(payloads: ResolvedSharePayload[]): Shared {
   return { ...NOTHING, files, skipped, unreadable, tooLarge };
 }
 
+const together = (one: Shared, other: Shared): Shared => ({
+  text: [one.text.trim(), other.text].filter(Boolean).join("\n\n"),
+  files: [...one.files, ...other.files],
+  skipped: one.skipped + other.skipped,
+  unreadable: one.unreadable + other.unreadable,
+  tooLarge: one.tooLarge + other.tooLarge,
+});
+
 function describe(files: CapturedFile[]): string {
   const count = (kind: CapturedFile["kind"]) => files.filter((file) => file.kind === kind).length;
   const parts = [
@@ -103,23 +112,27 @@ export default function ShareScreen() {
   const headerHeight = useHeaderHeight();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const typing = useBoxInSight(scroller);
+  const showing = useIsFocused();
   const [reading, setReading] = useState(false);
   const [shared, setShared] = useState<Shared | null>(null);
-  const [words, setWords] = useState("");
+  /** What the page took last. The phone keeps handing it out until it is let go. */
+  const taken = useRef("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // Take what was shared. Later shares do not overwrite typed words. Done before the page is drawn, or it would say for a moment that there is nothing.
+  // Take what was shared. What comes while something is not saved yet goes with it.
+  // Done before the page is drawn, or it would say for a moment that there is nothing.
   useLayoutEffect(() => {
-    if (shared || reading) return;
+    if (!showing || reading || busy) return;
     const look = () => {
       const payloads = getSharedPayloads();
-      if (payloads.length === 0) return;
+      const these = JSON.stringify(payloads);
+      if (payloads.length === 0 || these === taken.current) return;
+      taken.current = these;
       setReading(true);
-      void read(payloads).then((sorted) => {
-        setShared(sorted);
-        setWords(sorted.text);
+      void read(payloads).then((more) => {
+        setShared((before) => (before ? together(before, more) : more));
         setSaved(false);
         setReading(false);
       });
@@ -129,7 +142,7 @@ export default function ShareScreen() {
       if (state === "active") look();
     });
     return () => listener.remove();
-  }, [shared, reading]);
+  }, [showing, reading, busy]);
 
   function close() {
     if (router.canGoBack()) router.back();
@@ -141,9 +154,10 @@ export default function ShareScreen() {
     setBusy(true);
     setProblem(null);
     try {
-      await queue.save({ text: words, files: shared.files, mayBecomeSeveral: true });
-      // Only now that the note and its files are kept is the shared copy let go.
-      clearSharedPayloads();
+      await queue.save({ text: shared.text, files: shared.files, mayBecomeSeveral: true });
+      // Only now that the note and its files are kept is the shared copy let go. Something shared in the meantime stays.
+      if (JSON.stringify(getSharedPayloads()) === taken.current) clearSharedPayloads();
+      taken.current = "";
       // The page can stay open behind another app, and the next thing that is shared comes to this same one.
       setShared(null);
       setSaved(true);
@@ -159,7 +173,7 @@ export default function ShareScreen() {
     close();
   }
 
-  const empty = shared !== null && shared.files.length === 0 && !words.trim();
+  const empty = shared !== null && shared.files.length === 0 && !shared.text.trim();
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
@@ -219,14 +233,14 @@ export default function ShareScreen() {
           ) : null}
           <TextInput
             style={styles.words}
-            value={words}
-            onChangeText={setWords}
+            value={shared.text}
+            onChangeText={(text) => setShared((now) => now && { ...now, text })}
             placeholder={shared.files.length > 0 ? "Add a few words (optional)" : "What is this?"}
             placeholderTextColor={theme.muted}
             multiline
             accessibilityLabel="Words for this note"
           />
-          <SeveralNotes text={words} files={shared.files.length} />
+          <SeveralNotes text={shared.text} files={shared.files.length} />
           <Problem message={problem} />
           <BigButton label="Save" onPress={() => void save()} busy={busy} disabled={empty} />
           <BigButton label="Discard" onPress={discard} quiet disabled={busy} />
