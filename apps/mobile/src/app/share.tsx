@@ -1,8 +1,8 @@
 import { MAX_UPLOAD_BYTES } from "@forget-me-not/schema";
 import { Image } from "expo-image";
-import { Stack, useIsFocused, useRouter } from "expo-router";
+import { Stack, useIsFocused, useNavigation, useRouter } from "expo-router";
 import { clearSharedPayloads, getResolvedSharedPayloadsAsync, getSharedPayloads, type ResolvedSharePayload, type SharePayload } from "expo-sharing";
-import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { fileSize } from "@/capture/fileSize";
@@ -144,6 +144,19 @@ export default function ShareScreen() {
     return () => listener.remove();
   }, [showing, reading, busy]);
 
+  /** The phone keeps what was shared until this, also when Android closes the app. Something shared after what this page took stays. */
+  function letGo() {
+    if (JSON.stringify(getSharedPayloads()) === taken.current) clearSharedPayloads();
+    taken.current = "";
+  }
+
+  // Left with Back, it does not come up again either. That is told after the page is gone, so what listens for it goes a moment later.
+  const navigation = useNavigation();
+  useEffect(() => {
+    const stop = navigation.addListener("removed", letGo);
+    return () => queueMicrotask(stop);
+  }, [navigation]);
+
   function close() {
     if (router.canGoBack()) router.back();
     else router.replace("/");
@@ -155,9 +168,8 @@ export default function ShareScreen() {
     setProblem(null);
     try {
       await queue.save({ text: shared.text, files: shared.files, mayBecomeSeveral: true });
-      // Only now that the note and its files are kept is the shared copy let go. Something shared in the meantime stays.
-      if (JSON.stringify(getSharedPayloads()) === taken.current) clearSharedPayloads();
-      taken.current = "";
+      // Only now that the note and its files are kept is the shared copy let go.
+      letGo();
       // The page can stay open behind another app, and the next thing that is shared comes to this same one.
       setShared(null);
       setSaved(true);
@@ -169,7 +181,7 @@ export default function ShareScreen() {
   }
 
   function discard() {
-    clearSharedPayloads();
+    letGo();
     close();
   }
 

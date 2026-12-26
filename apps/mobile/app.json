@@ -112,7 +112,8 @@
           "icon": "./assets/images/flower-notice.png",
           "color": "#769FE2"
         }
-      ]
+      ],
+      "./plugins/withOpenedBy"
     ],
     "experiments": {
       "typedRoutes": true,
