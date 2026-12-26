@@ -22,13 +22,14 @@ import { RecentTrip } from "@/components/TripsFound";
 import { Unclaimed, Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
-import { formatDay, plural, today } from "@/lib/format";
+import { formatDay, plural } from "@/lib/format";
 import { countQuestions } from "@/lib/questions";
 import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { caption, display, heading, MAX_WIDTH, space, type Theme, useTheme, walnut } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useButtonInSight } from "@/lib/useBringUp";
+import { useToday } from "@/lib/useToday";
 import { refreshEvening } from "@/notify/evening";
 
 /** How many lists to show here before "All your lists". */
@@ -48,7 +49,7 @@ export default function HomeScreen() {
   const writing = useButtonInSight(scroller);
   const { data: session } = authClient.useSession();
   const client = useQueryClient();
-  const now = today();
+  const now = useToday();
   // All of it goes stale together when an entry changes, so it all sits under "log".
   const filters = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters });
   const assistant = filters.data?.asks ?? false;

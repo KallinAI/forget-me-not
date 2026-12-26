@@ -4,8 +4,9 @@ import { type Href, Link } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
-import { formatDay, inDays, today } from "@/lib/format";
+import { formatDay, inDays } from "@/lib/format";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { useToday } from "@/lib/useToday";
 import { birthdaysAvailable, refreshBirthdays } from "@/notify/birthdays";
 import { useBirthdayReminder } from "./PhoneSettings";
 import { TextLink } from "./ui";
@@ -31,7 +32,7 @@ interface Coming {
 export function ComingUp() {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const now = today();
+  const now = useToday();
   const people = useQuery({ queryKey: ["log", "birthdays"], queryFn: api.birthdays }).data;
   const holidays = useQuery({ queryKey: ["log", "holidays", now], queryFn: () => api.holidays(now) }).data;
   const reminder = useBirthdayReminder();

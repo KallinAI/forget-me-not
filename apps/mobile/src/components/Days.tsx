@@ -4,8 +4,9 @@ import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api, UNREACHABLE } from "@/lib/api";
-import { formatDay, plural, readDay, today } from "@/lib/format";
+import { formatDay, plural, readDay } from "@/lib/format";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { useToday } from "@/lib/useToday";
 import { Field, TextLink } from "./ui";
 
 /** How many past days the start screen lists, and from how far back. Any other is reached by its date, or from the log. */
@@ -23,7 +24,7 @@ export function Days() {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const days = useQuery({ queryKey: ["days"], queryFn: api.days });
-  const now = today();
+  const now = useToday();
   // With no connection the start screen already says so once. An empty list of days would only mislead.
   if (days.error && !days.data && days.error.message === UNREACHABLE) return null;
   const listed = days.data ?? [];

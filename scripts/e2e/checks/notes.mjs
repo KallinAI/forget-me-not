@@ -193,6 +193,16 @@ await page.goto(`${base}/log`, { waitUntil: "networkidle" });
 await seen("Dinner at Joe's with Priya", false);
 await shot("notes-log");
 
+// ── Left open past midnight ────────────────────────────────────────────────
+const LATE = "2026-03-04";
+const halfAMinuteBefore = new Date(`${LATE}T23:59:30-06:00`);
+await page.clock.install({ time: halfAMinuteBefore });
+await page.goto(base, { waitUntil: "networkidle" });
+say("the start page has today", await seen("Today · Wed, Mar 4", true) && await seen("March 4", true));
+await page.clock.fastForward(60_000);
+say("and moves on at midnight", await seen("Today · Thu, Mar 5", true, 20) && await seen("March 5", true, 20));
+await shot("notes-past-midnight");
+
 const real = errors.filter((text) => !/status of 4\d\d/.test(text));
 say("nothing went wrong in the page", real.length === 0, real.join(" | "));
 await browser.close();

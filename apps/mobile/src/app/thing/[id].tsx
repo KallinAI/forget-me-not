@@ -13,11 +13,12 @@ import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api } from "@/lib/api";
-import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, today, WORK_MEDIUM_WORDS } from "@/lib/format";
+import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
+import { useToday } from "@/lib/useToday";
 
 const KIND_LABELS: Record<ThingKind, string> = { person: "Person", place: "Place", dish: "Dish", work: "Book, film or show" };
 
@@ -33,19 +34,19 @@ const TIMES: Record<ThingKind, (count: number) => string> = {
 const SOON = 30;
 
 /** "Birthday Mar 14, 1937 · turns 90 in 6 days". */
-function birthdayFact(birthday: string): string {
-  const next = nextBirthday(birthday, today());
+function birthdayFact(birthday: string, now: string): string {
+  const next = nextBirthday(birthday, now);
   const soon = next && next.away <= SOON ? ` · ${next.turns === null ? "" : `turns ${next.turns} `}${inDays(next.away)}` : "";
   return `Birthday ${formatBirthday(birthday)}${soon}`;
 }
 
 /** The few facts kept about a thing, as short lines. */
-function facts(thing: ThingDTO): string[] {
+function facts(thing: ThingDTO, now: string): string[] {
   const lines: (string | null | undefined)[] = [];
   if (thing.aliases.length > 0) lines.push(`Also called ${thing.aliases.join(", ")}`);
   if (thing.kind === "person") {
     const data = thing.data as PersonData;
-    lines.push(data.relationship, data.birthday ? birthdayFact(data.birthday) : null, data.notes);
+    lines.push(data.relationship, data.birthday ? birthdayFact(data.birthday, now) : null, data.notes);
   } else if (thing.kind === "place") {
     const data = thing.data as PlaceData;
     lines.push(data.category ? PLACE_WORDS[data.category] : null, [data.city, data.region, data.country].filter(Boolean).join(", "), data.address);
@@ -110,6 +111,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
   const label = lastTime({ kind: thing.kind, medium: work?.medium ?? null });
   const cover = work?.cover;
   const [changing, setChanging] = useState(false);
+  const now = useToday();
 
   if (changing) return <ThingForm page={page} onSaved={() => setChanging(false)} onCancel={() => setChanging(false)} />;
   return (
@@ -126,7 +128,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
               </Pressable>
             </Link>
           ) : null}
-          {facts(thing).map((line) => (
+          {facts(thing, now).map((line) => (
             <Text key={line} style={styles.muted}>
               {line}
             </Text>

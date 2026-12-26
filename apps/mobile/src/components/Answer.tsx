@@ -10,8 +10,8 @@ import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { type Headline, headline, headlineFromLists, headlineFromTag, lookedFor, lookedInTag, lookedOnLists } from "@/lib/answerText";
 import { api } from "@/lib/api";
-import { today } from "@/lib/format";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { useToday } from "@/lib/useToday";
 
 const FIRST_THINGS = 8;
 const FIRST_ENTRIES = 5;
@@ -23,7 +23,7 @@ const KEEP_MS = 5 * 60_000;
 export function Answer({ question }: { question: string }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const day = today();
+  const day = useToday();
   const answer = useQuery({
     queryKey: ["log", "ask", question, day],
     queryFn: () => api.ask({ question, today: day }),

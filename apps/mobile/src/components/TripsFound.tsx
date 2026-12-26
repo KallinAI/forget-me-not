@@ -8,6 +8,7 @@ import { today } from "@/lib/format";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { TRIPS } from "@/lib/trips";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
+import { useToday } from "@/lib/useToday";
 import { photoSource } from "./Photos";
 
 /** How long after a trip the start page asks about it. */
@@ -17,7 +18,7 @@ const RECENT_DAYS = 14;
 export function RecentTrip() {
   const styles = makeStyles(useTheme());
   const headers = useSessionHeaders();
-  const now = today();
+  const now = useToday();
   const trip = useQuery({ queryKey: [...TRIPS, now], queryFn: () => api.trips({ today: now, since: addDays(now, -RECENT_DAYS) }) }).data?.[0];
   if (!trip) return null;
   const [photo] = trip.photos;

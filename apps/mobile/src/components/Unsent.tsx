@@ -5,8 +5,9 @@ import { queue } from "@/capture/queue";
 import type { LocalNote } from "@/capture/types";
 import { errorMessage } from "@/capture/ui";
 import { UNREACHABLE } from "@/lib/api";
-import { formatDay, formatTime, plural, today, writtenOn } from "@/lib/format";
+import { formatDay, formatTime, plural, writtenOn } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useToday } from "@/lib/useToday";
 import { type NoteFile, NoteFiles } from "./NoteFiles";
 import { TextLink } from "./ui";
 
@@ -107,9 +108,10 @@ export function Unclaimed() {
 /** One note as the phone has it, with what can be done about it. */
 function OnPhone({ note, children }: { note: LocalNote; children: ReactNode }) {
   const styles = makeStyles(useTheme());
+  const now = useToday();
   return (
     <View style={styles.card}>
-      <Text style={styles.time}>{when(note)}</Text>
+      <Text style={styles.time}>{when(note, now)}</Text>
       {note.text ? <Text style={styles.text}>{note.text}</Text> : null}
       {note.photos ? <Text style={styles.time}>About photos in Immich</Text> : null}
       <NoteFiles files={filesOf(note)} />
@@ -118,10 +120,10 @@ function OnPhone({ note, children }: { note: LocalNote; children: ReactNode }) {
   );
 }
 
-function when(note: LocalNote): string {
+function when(note: LocalNote, now: string): string {
   const time = formatTime(note.capturedAt);
   if (note.day !== writtenOn(note)) return `For ${formatDay(note.day, "short")}`;
-  return note.day === today() ? time : `${formatDay(note.day, "short")}, ${time}`;
+  return note.day === now ? time : `${formatDay(note.day, "short")}, ${time}`;
 }
 
 const filesOf = (note: LocalNote): NoteFile[] =>
