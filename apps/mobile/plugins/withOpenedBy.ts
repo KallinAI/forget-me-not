@@ -6,9 +6,14 @@ import { CodeGenerator, type ConfigPlugin, withMainActivity } from "expo/config-
  * first time: a button of the widget, or something shared, that was dealt with
  * long ago. React Native would open it once more, so it is let go here.
  *
+ * What you come back with is told a moment later. React Native drops that while
+ * its code is loading, and asks what the app was opened with when it is done. So
+ * it goes in the place of the first. The icon brings nothing of its own.
+ *
  * Something shared that was neither saved nor discarded is still there.
  */
 const IMPORTS = `import android.content.Intent
+import android.net.Uri
 import androidx.core.os.BundleCompat
 import expo.modules.sharing.SharingSingleton`;
 
@@ -17,7 +22,17 @@ const ON_CREATE = `    if (savedInstanceState != null || intent.flags and Intent
     }
     SharingSingleton.intent = null`;
 
-const METHODS = `  override fun onSaveInstanceState(outState: Bundle) {
+const METHODS = `  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    when (intent.action) {
+      Intent.ACTION_MAIN -> {}
+      Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE ->
+        setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.share_into_scheme) + "://expo-sharing")))
+      else -> setIntent(intent)
+    }
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     outState.putParcelable("shared", SharingSingleton.intent)
   }`;
