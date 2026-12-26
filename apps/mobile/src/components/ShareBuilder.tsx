@@ -1,8 +1,7 @@
 import { aboutOf, daysAround, type LoosePhoto, namedIn, namesOn, pageOf, type ShareableEntry, type ShareChoices, type ShareDTO, type ShareLookDTO, type SharePhoto, versionOf, wordsOf } from "@forget-me-not/schema";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Image } from "expo-image";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { api, ApiError } from "@/lib/api";
 import { keepPageDraft } from "@/lib/drafts";
@@ -10,7 +9,7 @@ import { formatDate, formatDay, listed, plural } from "@/lib/format";
 import { countOn, HOW_LONG, type PageDraft, photosBesides, sharedPhotoSource } from "@/lib/shares";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
-import { useSessionHeaders } from "@/lib/useSessionHeaders";
+import { PhotoToggles } from "./PhotoToggles";
 import { SharedPreview } from "./SharedPreview";
 import { Chip, Field, TextLink } from "./ui";
 
@@ -288,64 +287,20 @@ function Besides(props: { date: string; /** That day has nothing else. */ isAll:
 function Photos(props: { photos: readonly SharePhoto[]; on: readonly string[]; /** Whose photos they are, to say aloud. */ of: string; isOffer?: boolean; theme: Theme; onChange: (on: string[]) => void }) {
   const { photos, on, of, isOffer = false, theme, onChange } = props;
   const styles = makeStyles(theme);
-  const atFirst = isOffer ? MORE_AT_FIRST : PHOTOS_AT_FIRST;
-  const [all, setAll] = useState(isOffer && photos.slice(atFirst).some(({ id }) => on.includes(id)));
-  // Never a strip that ends in "1 more": that one fits where the words would be.
-  const shown = all || photos.length <= atFirst + 1 ? photos : photos.slice(0, atFirst);
-  const hidden = photos.length - shown.length;
   const isFull = on.length === photos.length;
   const clears = isOffer ? isFull : on.length > 0;
   return (
     <>
-      <View style={styles.photos}>
-        {shown.map((photo, at) => {
-          const isIn = on.includes(photo.id);
-          return <PhotoToggle key={photo.id} photo={photo} label={`Photo ${at + 1} of ${photos.length}`} isIn={isIn} isOffer={isOffer} onToggle={() => onChange(isIn ? on.filter((id) => id !== photo.id) : [...on, photo.id])} theme={theme} />;
-        })}
-        {hidden > 0 ? (
-          <Pressable onPress={() => setAll(true)} style={styles.more} accessibilityRole="button" accessibilityLabel={`Show ${plural(hidden, "more photo", "more photos")}`}>
-            <Text style={styles.moreText}>+{hidden}</Text>
-          </Pressable>
-        ) : null}
-      </View>
+      <PhotoToggles photos={photos} on={on} isOffer={isOffer} atFirst={isOffer ? MORE_AT_FIRST : PHOTOS_AT_FIRST} source={(photo, headers) => sharedPhotoSource(photo, "small", headers)} onChange={onChange} />
       <View style={styles.links}>
         <Text style={styles.note}>{isFull ? "Tap a photo to leave it out." : isOffer && on.length === 0 ? "Tap the ones you want on the page." : `${on.length} of ${plural(photos.length, "photo", "photos")} on the page.`}</Text>
-        {photos.length > 2 ? (
-          <TextLink
-            label={clears ? "None of them" : "All of them"}
-            onPress={() => {
-              // What goes on the page is to be seen.
-              if (!clears) setAll(true);
-              onChange(clears ? [] : photos.map(({ id }) => id));
-            }}
-            accessibilityLabel={`${clears ? "None" : "All"} of the photos of ${of}`}
-          />
-        ) : null}
+        {photos.length > 2 ? <TextLink label={clears ? "None of them" : "All of them"} onPress={() => onChange(clears ? [] : photos.map(({ id }) => id))} accessibilityLabel={`${clears ? "None" : "All"} of the photos of ${of}`} /> : null}
       </View>
     </>
   );
 }
 
-function PhotoToggle({ photo, label, isIn, isOffer, onToggle, theme }: { photo: SharePhoto; label: string; isIn: boolean; isOffer: boolean; onToggle: () => void; theme: Theme }) {
-  const styles = makeStyles(theme);
-  const headers = useSessionHeaders();
-  return (
-    <Pressable onPress={onToggle} accessibilityRole="checkbox" accessibilityLabel={label} aria-checked={isIn}>
-      {headers ? <Image source={sharedPhotoSource(photo, "small", headers)} style={isIn || isOffer ? styles.photo : styles.photoOut} contentFit="cover" cachePolicy="disk" recyclingKey={photo.id} /> : <View style={styles.photo} />}
-      {isIn ? (
-        <View style={styles.tick}>
-          <Text style={styles.tickText}>✓</Text>
-        </View>
-      ) : isOffer ? (
-        <View style={styles.ring} />
-      ) : null}
-    </Pressable>
-  );
-}
-
 function makeStyles(theme: Theme) {
-  const photo = { width: 84, height: 84, borderRadius: 12, backgroundColor: theme.chip } as const;
-  const corner = { position: "absolute", top: 5, right: 5, width: 22, height: 22, borderRadius: 11 } as const;
   return StyleSheet.create({
     section: { gap: space.sm },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
@@ -362,14 +317,5 @@ function makeStyles(theme: Theme) {
     out: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, borderColor: theme.border, borderWidth: 1, borderStyle: "dashed", borderRadius: 16, paddingHorizontal: space.lg, paddingVertical: space.md },
     grow: { flex: 1 },
     about: { color: theme.accent, fontSize: 15, lineHeight: 21 },
-    photos: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.xs },
-    photo,
-    photoOut: { ...photo, opacity: 0.3 },
-    more: { ...photo, alignItems: "center", justifyContent: "center" },
-    moreText: { color: theme.accent, fontSize: 17, fontWeight: "700" },
-    tick: { ...corner, alignItems: "center", justifyContent: "center", backgroundColor: theme.accent },
-    // It has to be seen on any photo, light or dark.
-    ring: { ...corner, borderWidth: 2, borderColor: "#fff", backgroundColor: "rgba(0, 0, 0, 0.3)" },
-    tickText: { color: theme.onAccent, fontSize: 13, lineHeight: 17, fontWeight: "700" },
   });
 }

@@ -10,5 +10,10 @@ const AROUND = ["days", "log", "things", "thing", "entry", "photos", "events", "
  */
 export function refreshLog(client: QueryClient): Promise<unknown> {
   for (const key of AROUND) void client.invalidateQueries({ queryKey: [key] });
+  return refreshEntries(client);
+}
+
+/** The entries on screen alone, for when only the assistant did something to them. */
+export function refreshEntries(client: QueryClient): Promise<unknown> {
   return Promise.all(ENTRIES.map((key) => client.invalidateQueries({ queryKey: [key] })));
 }

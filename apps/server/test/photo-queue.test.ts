@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type AboutPhotos, bySet, type DayDTO, type EntryDTO, type ImportReport, type NoteUploadResult, type PhotoGroupDTO, type PhotoHistoryDTO, type PhotoQueueDTO, type ThingDTO } from "@forget-me-not/schema";
+import { type AboutPhotos, bySet, type DayDTO, type EntryDTO, type ImportReport, type NoteUploadResult, type PhotoGroupDTO, type PhotoHistoryDTO, type PhotoQueueDTO, type PhotoRef, type ThingDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Save } from "../src/assist/change.ts";
@@ -282,6 +282,28 @@ describe("old photos to write about", () => {
     expect(asked).toMatchObject([{ kind: "list" }]);
     await answer(asked[0], valueOf(asked[0], "Yes"));
     expect((await day("2018-08-12")).entries).toMatchObject([{ id }]);
+  });
+
+  it("are without the ones you took off their day", async () => {
+    const [one] = (await startOver()).groups as [PhotoGroupDTO];
+    const [morning, noon, evening] = one.photos as [PhotoRef, PhotoRef, PhotoRef];
+    const put = (off: boolean, ...photos: PhotoRef[]) => send("PUT", `/api/days/${one.date}/photos`, { photos: photos.map(({ id }) => id), off });
+    await put(true, one.photos.find(({ id }) => id === one.lead) as PhotoRef, noon);
+    const left = [morning, noon, evening].filter(({ id }) => id !== one.lead && id !== noon.id);
+    const now = await first(one.date);
+    expect(now.photos).toEqual(left);
+    expect(now.count).toEqual({ photos: left.length, videos: 0 });
+    expect(left.map(({ id }) => id)).toContain(now.lead);
+    // What you write about them gets those, and the rest once they are back.
+    const entry = await tell(now, "A long walk by the lake");
+    expect(entry.sources.photos).toEqual(left);
+
+    // A group of which nothing is left does not come up.
+    await startOver();
+    await put(true, ...one.photos);
+    expect(dates(await queue())).not.toContain(one.date);
+    await put(false, ...one.photos);
+    expect(dates(await queue())).toContain(one.date);
   });
 
   it("are left out, or left for later, one or all that go together", async () => {

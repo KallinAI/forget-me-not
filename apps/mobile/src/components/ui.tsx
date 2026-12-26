@@ -8,6 +8,8 @@ export function TextLink(props: {
   onPress: () => void;
   disabled?: boolean;
   danger?: boolean;
+  /** Beside something you do more often. */
+  quiet?: boolean;
   accessibilityLabel?: string;
 }) {
   const theme = useTheme();
@@ -22,7 +24,7 @@ export function TextLink(props: {
     >
       <Text
         style={{
-          color: props.danger ? theme.danger : theme.accent,
+          color: props.danger ? theme.danger : props.quiet ? theme.muted : theme.accent,
           fontSize: 15,
           fontWeight: "600",
           opacity: props.disabled ? 0.4 : 1,

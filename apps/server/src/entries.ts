@@ -9,6 +9,7 @@ import type { z } from "zod";
 import { setFace } from "./connect/connections.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, media, notes, taggings, tags } from "./db/schema.ts";
+import { photosTakenOff } from "./photosOff.ts";
 import { dropEntries, dropUnused, keepTheRest, settleNotes, takeOver, thingsIn } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
 import { saveValues } from "./tags.ts";
@@ -143,8 +144,9 @@ export async function saveEntry(
     await settleNotes(tx, ownerId, [...new Set([...before, ...noteIds])], "place");
 
     // Photos and events that were not mentioned stay as they are. An older app on a phone does not know about them,
-    // and saving an entry there should not take them off.
-    const photos = [...new Map((input.photos ?? []).map((photo) => [photo.id, photo])).values()];
+    // and saving an entry there should not take them off. What you took off its day in the meantime does not come back this way.
+    const off = input.photos?.length ? await photosTakenOff(tx, ownerId) : new Set<string>();
+    const photos = [...new Map((input.photos ?? []).map((photo) => [photo.id, photo])).values()].filter(({ id }) => !off.has(id));
     if (input.photos) await tx.delete(entryPhotos).where(eq(entryPhotos.entryId, entryId));
     if (photos.length > 0) {
       await tx.insert(entryPhotos).values(

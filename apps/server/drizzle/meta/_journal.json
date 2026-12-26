@@ -253,6 +253,13 @@
       "when": 1798148118209,
       "tag": "0035_screenshots",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798326537847,
+      "tag": "0036_photos_off",
+      "breakpoints": true
     }
   ]
 }

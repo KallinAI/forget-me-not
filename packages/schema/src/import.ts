@@ -214,6 +214,8 @@ export const importDay = z.strictObject({
   told: z.string().min(1).optional(),
   /** You said whether it was part of a trip, so you are not asked again. */
   tripSettled: z.literal(true).optional(),
+  /** Photos in Immich that you took off it, by their id there. */
+  photosOff: z.array(z.uuid().toLowerCase()).optional(),
 });
 
 /** Export: a quick note, with its photos and recordings. It is not read back in. */

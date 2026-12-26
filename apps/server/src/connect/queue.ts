@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { entries, photoGroups, things } from "../db/schema.ts";
 import { logSince } from "../days.ts";
+import { photosTakenOff } from "../photosOff.ts";
 import { placeKey } from "../shown.ts";
 import { isNoStar } from "../things.ts";
 import { townName } from "./cities.ts";
@@ -128,6 +129,7 @@ export async function photoQueue(db: Db, connect: Connect, ownerId: string): Pro
   if (!account.key) return none("problem", { problem: RECONNECT });
 
   // What an entry with words has photos of was written about already. It has no more of them than a group shows, so half of those will do.
+  const off = await photosTakenOff(db, ownerId);
   const waiting = await db.execute<Next>(sql`
     with told as (
         select distinct p.immich_id as id from entry_photos as p join entries as e on e.id = p.entry_id
@@ -139,6 +141,7 @@ export async function photoQueue(db: Db, connect: Connect, ownerId: string): Pro
       )
     select g.id, coalesce(g.later_at > now() - ${LATER}::interval, false) as later from photo_groups as g left join hits on hits.id = g.id
     where g.owner_id = ${ownerId} and g.state = 'waiting' and coalesce(hits.count, 0) * 2 < least(${MOST_PHOTOS}::int, cardinality(g.photo_ids))
+      and exists (select 1 from jsonb_array_elements(g.photos) as photo where photo ->> 'id' <> all(${sql.param([...off])}::text[]))
     order by later, g.position`);
   const albums = account.grouped?.albums ?? true;
   if (waiting.rows.length === 0) {
@@ -147,7 +150,7 @@ export async function photoQueue(db: Db, connect: Connect, ownerId: string): Pro
     if (library?.state === "problem") return none("problem", { problem: library.problem, read: library.read, albums });
     return none(account.grouped ? "ready" : "idle", { albums });
   }
-  return none("ready", { groups: await groupsToWriteAbout(db, ownerId, waiting.rows.slice(0, NEXT), account), left: waiting.rows.length, albums });
+  return none("ready", { groups: await groupsToWriteAbout(db, ownerId, waiting.rows.slice(0, NEXT), account, off), left: waiting.rows.length, albums });
 }
 
 interface Next extends Record<string, unknown> {
@@ -155,7 +158,7 @@ interface Next extends Record<string, unknown> {
   later: boolean;
 }
 
-async function groupsToWriteAbout(db: Db, ownerId: string, next: Next[], account: { name: string | null; leaveOut: string[] }): Promise<PhotoGroupDTO[]> {
+async function groupsToWriteAbout(db: Db, ownerId: string, next: Next[], account: { name: string | null; leaveOut: string[] }, off: ReadonlySet<string>): Promise<PhotoGroupDTO[]> {
   const rows = await db.select().from(photoGroups).where(and(eq(photoGroups.ownerId, ownerId), inArray(photoGroups.id, next.map(({ id }) => id))));
   const sets = [...new Set(rows.map(({ set }) => set))];
   const parts = await db.execute<{ id: string; at: number; of: number }>(sql`
@@ -189,6 +192,10 @@ async function groupsToWriteAbout(db: Db, ownerId: string, next: Next[], account
     const part = partOf.get(id);
     const tag = row.album && tagFor(row.album);
     const isRoutine = ({ id: placeId }: ThingSummary) => mine.find((place) => place.id === placeId)?.data.routine === true;
+    // Without the ones you took off their day since.
+    const photos = row.photos.filter((photo) => !off.has(photo.id));
+    const gone = row.photoIds.filter((photoId) => off.has(photoId));
+    const goneVideos = row.photos.filter((photo) => photo.kind === "video" && off.has(photo.id)).length;
     const places = row.spot ? placesAt(row.spot, mine).filter((place) => !isRoutine(place)) : [];
     return [
       {
@@ -208,9 +215,9 @@ async function groupsToWriteAbout(db: Db, ownerId: string, next: Next[], account
           if (!person && (nobody.has(immichId) || isYou(name, account.name))) return [];
           return [{ immichId, name, person, candidates: person ? [] : goingBy(name, persons) }];
         }),
-        photos: row.photos,
-        lead: row.lead,
-        count: { photos: row.photoIds.length - row.videos, videos: row.videos },
+        photos,
+        lead: off.has(row.lead) ? (photos[0]?.id ?? row.lead) : row.lead,
+        count: { photos: row.photoIds.length - row.videos - (gone.length - goneVideos), videos: row.videos - goneVideos },
         later,
         logged: said.filter(({ day }) => day === row.day).slice(0, MOST_LOGGED).map(({ id: entryId, title, body }) => ({ id: entryId, title: title ?? firstWords(body ?? "") })),
       },

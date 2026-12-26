@@ -154,6 +154,38 @@ describe("photos of a day", () => {
     expect(photosOf(await only(date))).toEqual([one.id, other.id]);
   });
 
+  it("that you took off the day say nothing any more, and all of it again once you put them back", async () => {
+    const date = "2026-01-05";
+    await say(date, "20:40", "Dinner at long last");
+    const [table, card] = [taken(date, "19:05", JOES, DANA), taken(date, "19:30", JOES, GRANDMA)];
+    const change = (off: boolean, ...its: FakePhoto[]) => send("PUT", `/api/days/${date}/photos`, { photos: its.map(({ id }) => id), off });
+    await look(date);
+    const before = await only(date);
+    expect(said(before)).toEqual(["with Dana Whitfield photos in_person", "with Grandma photos in_person", "at Joe's Diner photos"]);
+
+    await change(true, card);
+    expect(photosOf(await only(date))).toEqual([table.id]);
+    // Who was only on that one is off the entry with the next look, which is due now.
+    expect(await ctx.db.select({ at: days.lookedAroundAt }).from(days).where(eq(days.day, date))).toEqual([{ at: null }]);
+    expect(await look(date)).toMatchObject({ changed: 1 });
+    expect(said(await only(date))).toEqual(["with Dana Whitfield photos in_person", "at Joe's Diner photos"]);
+    expect(await people()).not.toContain("Grandma");
+    expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
+    // It is still the assistant's, since nobody wrote anything into it.
+    expect((await only(date)).filledIn).toBe(true);
+
+    await change(true, table);
+    await look(date);
+    expect(await only(date)).toMatchObject({ links: [], sources: { photos: [] } });
+    await change(false, table, card);
+    expect(photosOf(await only(date))).toEqual([table.id, card.id]);
+    await look(date);
+    expect(said(await only(date))).toEqual(said(before));
+    // The log does not know her for the ones after this.
+    await change(true, card);
+    await look(date);
+  });
+
   it("change nothing about an entry of yours, and are not given to another", async () => {
     const date = "2026-02-05";
     await say(date, "20:40", "Dinner was fine");
@@ -454,6 +486,25 @@ describe("photos that may be of an entry", () => {
     expect(await lookedAt()).toEqual([false, false]);
     await answer(question, "no");
     expect(await lookedAt()).toEqual([true, true]);
+  });
+
+  it("are not asked about any more once you took them off the day", async () => {
+    const date = "2026-01-07";
+    const { its, question } = await maybe(date, DANA);
+    const [first, second] = its as [FakePhoto, FakePhoto];
+    expect(question?.photos?.map(({ id }) => id)).toEqual([first.id, second.id]);
+    const change = (off: boolean, ...its: FakePhoto[]) => send("PUT", `/api/days/${date}/photos`, { photos: its.map(({ id }) => id), off });
+    await change(true, second);
+    // Asked anew, about the one that is left.
+    expect(await askedOn(date)).toEqual([]);
+    await look(date);
+    expect((await askedOn(date)).map(({ photos }) => photos?.map(({ id }) => id))).toEqual([[first.id]]);
+    await change(true, first);
+    await look(date);
+    expect(await askedOn(date)).toEqual([]);
+    await change(false, first, second);
+    await look(date);
+    expect((await askedOn(date)).map(({ photos }) => photos?.map(({ id }) => id))).toEqual([[first.id, second.id]]);
   });
 
   it("are not asked about once nobody remembers", async () => {
@@ -862,6 +913,24 @@ describe("which days are looked at", () => {
     expect(lines).toEqual([]);
   });
 
+  it("are done right after you took photos off one, and not only in the next run", async () => {
+    const date = "2026-05-09";
+    await ctx.pool.query("update days set looked_around_at = now(), gone_over_at = now()");
+    await say(date, "20:40", "Dinner in the garden");
+    const its = [taken(date, "19:05", JOES, DANA), taken(date, "19:20", JOES, GRANDMA)] as const;
+    await ctx.db.insert(days).values({ ownerId, day: date, goneOverAt: new Date() });
+    await look(date);
+    expect(said(await only(date))).toHaveLength(3);
+    // The next run by itself would be tomorrow.
+    const nights = startNights({ db: ctx.db, assistant, connect: ctx.connect, everyMs: 86_400_000, soonMs: 20 });
+    await send("PUT", `/api/days/${date}/photos`, { photos: [its[1].id], off: true });
+    nights.nudge();
+    nights.nudge();
+    await expect.poll(async () => said(await only(date)), { timeout: 5000 }).toEqual(["with Dana Whitfield photos in_person", "at Joe's Diner photos"]);
+    await nights.stop();
+    nights.nudge();
+  });
+
   it("are nobody else's", async () => {
     const date = "2026-05-08";
     await send<{ note: NoteDTO }>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: clock(date, "20:40"), timezone: "America/Chicago", text: "Dinner of somebody else" }, 201, other);
@@ -933,6 +1002,22 @@ describe("a photo on a note", () => {
     expect(photosOf(await only(date))).toEqual([]);
     // Still used, for being on the note.
     expect((await stopsOn(date))[0]?.usedIn).toMatchObject([{ id: entry.id }]);
+  });
+
+  it("is still that note's when you took it off the day", async () => {
+    const date = "2026-01-09";
+    const [another, its] = [taken(date, "19:05", JOES, DANA), ownOne(date, "19:20", JOES, GRANDMA)];
+    await sayWith(date, "22:30", "Seconds, please", [its]);
+    await look(date);
+    await send("PUT", `/api/days/${date}/photos`, { photos: [another.id, its.id], off: true });
+    await look(date);
+    // Nobody who was only on the other one is left, and what the one on the note says stays.
+    const entry = await only(date);
+    expect(said(entry)).toEqual(["with Grandma photos in_person", "at Joe's Diner photos"]);
+    expect(photosOf(entry)).toEqual([]);
+    expect(filesOf(entry)).toEqual([clock(date, "19:20")]);
+    expect(await stopsOn(date)).toEqual([]);
+    expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
   });
 
   it("says so without a word, and for a video", async () => {

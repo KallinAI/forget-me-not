@@ -744,6 +744,29 @@ export const entryPhotos = pgTable(
 );
 
 /**
+ * Photos in Immich that you took off their day, because they have nothing to do
+ * with it (photosOff.ts). They stay in Immich, and here nothing goes by them.
+ */
+export const photosOff = pgTable(
+  "photos_off",
+  {
+    ownerId: text("owner_id").notNull(),
+    /** The photo's id in Immich. */
+    immichId: uuid("immich_id").notNull(),
+    day: date("day", { mode: "string" }).notNull(),
+    /** What it was on when you took it off, so that putting it back puts it there again. */
+    wasOn: jsonb("was_on").$type<{ entryId: string; kind: (typeof PHOTO_KINDS)[number]; takenAt: string; lat: number | null; lng: number | null }[]>().notNull().default([]),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerId, t.immichId] }),
+    index("photos_off_day_idx").on(t.ownerId, t.day),
+    // What an import said of a day goes with it when that is undone.
+    foreignKey({ columns: [t.ownerId, t.day], foreignColumns: [days.ownerId, days.day], name: "photos_off_day_fk" }).onDelete("cascade"),
+  ],
+);
+
+/**
  * Pages you shared. The page itself is a folder of files named after `token`
  * (share/shares.ts), and what takes it down is that those are deleted. No row
  * brings one back: only sharing it does.

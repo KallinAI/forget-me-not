@@ -6,6 +6,7 @@ import { knownFaces, setFace } from "./connect/connections.ts";
 import { placesAt } from "./connect/photos.ts";
 import type { DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, importRecords, notes, photoGroups, type ShownInPhotos, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { photosTakenOff } from "./photosOff.ts";
 import { addThings, tagTarget, townAmong } from "./things.ts";
 
 /**
@@ -150,10 +151,11 @@ export async function shownIn(tx: DbOrTx, ownerId: string, noteId: string): Prom
   const { links, tags, photos } = found.shown;
   const mine = await tx.select({ id: things.id, isTown: sql<boolean>`${things.data} ->> 'category' is not distinct from 'city'` }).from(things).where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"])));
   const off = found.tagsOff.map(norm);
+  const takenOff = await photosTakenOff(tx, ownerId);
   return {
     links: links.filter(({ thingId }) => mine.some(({ id }) => id === thingId)),
     tags: tags.filter((tag) => !off.includes(norm(tag))),
-    photos,
+    photos: photos.filter(({ id }) => !takenOff.has(id)),
     towns: new Set(mine.flatMap(({ id, isTown }) => (isTown ? [id] : []))),
   };
 }

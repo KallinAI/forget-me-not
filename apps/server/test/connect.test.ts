@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ConnectionsDTO, DayDTO, DayPhotosDTO, EntryDTO, EntrySave, StopDTO, ThingDTO } from "@forget-me-not/schema";
+import type { ConnectionsDTO, DayDTO, DayPhotosDTO, EntryDTO, EntrySave, MorePhotosDTO, PhotoRef, StopDTO, ThingDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { distance, groupStops, middle } from "../src/connect/stops.ts";
 import { createVault } from "../src/secrets.ts";
@@ -105,7 +105,7 @@ describe("connecting Immich", () => {
   it("is off until a key is given, and the day says so without asking Immich anything", async () => {
     const before = immich.seen.length;
     expect(await read<ConnectionsDTO>("/api/connections")).toEqual({ immich: { available: true, connected: false, name: null, people: [] }, calendars: [] });
-    expect(await photosOn("2026-12-20")).toEqual({ state: "off", problem: null, stops: [] });
+    expect(await photosOn("2026-12-20")).toEqual({ state: "off", problem: null, stops: [], removed: [] });
     expect((await ctx.get(`/api/photos/${randomUUID()}/image`, { cookie })).status).toBe(404);
     expect(immich.seen.length).toBe(before);
   });
@@ -346,6 +346,95 @@ describe("an entry made from photos", () => {
   it("refuses half a location and a photo id that is none", async () => {
     expect((await save({ date: day, photos: [{ ...photo(JOES), longitude: null }] })).status).toBe(400);
     expect((await save({ date: day, photos: [{ ...photo(JOES), id: "../../etc" }] })).status).toBe(400);
+  });
+});
+
+describe("photos taken off a day", () => {
+  const day = "2026-06-10";
+  const change = (its: { id: string }[], off: boolean, as: string | null = cookie, on = day) => send("PUT", `/api/days/${on}/photos`, { photos: its.map(({ id }) => id), off }, as);
+  const idsIn = ({ stops }: DayPhotosDTO) => stops.map(({ photos }) => photos.map(({ id }) => id));
+  const its = async (id: string) => (await read<DayDTO>(`/api/days/${day}`)).entries.find((entry) => entry.id === id)?.sources.photos.map((photo) => photo.id);
+
+  it("are no longer on it, however often it is said, and are put back where they were", async () => {
+    const [market, receipt, stall] = ["10:00", "10:20", "10:40"].map((time) => immich.add(`${day}T${time}:00`, { spot: JOES, town: AUSTIN })) as [FakePhoto, FakePhoto, FakePhoto];
+    const parking = immich.add(`${day}T15:00:00`, { spot: HOME, town: AUSTIN });
+    const screenshot = immich.add(`${day}T16:00:00`, { name: "Screenshot_20260610_160000_Maps.jpg" });
+    const before = await photosOn(day);
+    expect(idsIn(before)).toEqual([[market.id, receipt.id, stall.id], [parking.id], [screenshot.id]]);
+    expect(before.removed).toEqual([]);
+
+    expect(await (await change([receipt], true)).json()).toEqual({ ok: true });
+    expect((await change([receipt, receipt], true)).status).toBe(200);
+    let now = await photosOn(day);
+    expect(idsIn(now)).toEqual([[market.id, stall.id], [parking.id], [screenshot.id]]);
+    // With all there is to show it by, for putting it back.
+    expect(now.removed).toEqual([before.stops[0]?.photos[1]]);
+    // A group of them can go as a whole, and screenshots too. The picture itself still comes from Immich.
+    await change([parking, screenshot], true);
+    now = await photosOn(day);
+    expect(idsIn(now)).toEqual([[market.id, stall.id]]);
+    expect(now.removed?.map(({ id }) => id)).toEqual([receipt.id, parking.id, screenshot.id]);
+    expect((await ctx.get(`/api/photos/${parking.id}/image`, { cookie })).status).toBe(200);
+    // On a day with nothing left it says so.
+    await change([market, stall], true);
+    expect(await photosOn(day)).toMatchObject({ state: "ready", stops: [], removed: { length: 5 } });
+
+    await change([market, receipt, stall, parking, screenshot], false);
+    await change([receipt], false);
+    expect(await photosOn(day)).toEqual(before);
+  });
+
+  it("are off the entry that has them, and on it again after that", async () => {
+    const { photos } = (await photosOn(day)).stops[0] as StopDTO;
+    const [market, receipt] = photos as [PhotoRef, PhotoRef, ...PhotoRef[]];
+    const { entry } = await save({ date: day, title: "Market", body: "Peaches at last", photos });
+    const { entry: other } = await save({ date: day, title: "Money", photos: photos.slice(1, 2) });
+    await change([receipt], true);
+    expect(await its(entry.id)).toEqual([market.id, photos[2]?.id]);
+    expect(await its(other.id)).toEqual([]);
+    // Nothing else about the entry has changed, so it can be saved from a page that was open. That does not bring the photo back.
+    const saved = await save({ date: day, title: "Market", body: "Peaches at last", photos }, entry.id);
+    expect(saved.status).toBe(200);
+    expect(saved.entry.sources.photos.map(({ id }) => id)).toEqual([market.id, photos[2]?.id]);
+    // Neither does an entry that never had it.
+    const { entry: late } = await save({ date: day, title: "Later", photos: photos.slice(1, 2) });
+    expect(late.sources.photos).toEqual([]);
+
+    // One that is gone by then has nothing to go back to.
+    await send("DELETE", `/api/entries/${other.id}`);
+    expect((await change([receipt], false)).status).toBe(200);
+    expect(await its(entry.id)).toEqual(photos.map(({ id }) => id));
+    expect(await its(late.id)).toEqual([]);
+    for (const id of [entry.id, late.id]) await send("DELETE", `/api/entries/${id}`);
+  });
+
+  it("are not offered for a page to share", async () => {
+    const [stop] = (await photosOn(day)).stops as [StopDTO];
+    const more = async () => ((await (await send("POST", "/api/shares/photos", { days: [day] })).json()) as MorePhotosDTO).photos.map(({ id }) => id);
+    const all = await more();
+    expect(all).toContain(stop.photos[1]?.id);
+    await change(stop.photos.slice(1, 2), true);
+    expect(await more()).toEqual(all.filter((id) => id !== stop.photos[1]?.id));
+    await change(stop.photos.slice(1, 2), false);
+  });
+
+  it("are yours alone to take off, with a login, and only what can be a photo", async () => {
+    const [stop] = (await photosOn(day)).stops as [StopDTO];
+    // Somebody else says it of the same one, which changes nothing about yours.
+    expect((await change(stop.photos, true, otherCookie)).status).toBe(200);
+    expect((await photosOn(day)).stops[0]?.photos).toHaveLength(stop.photos.length);
+    await change(stop.photos, true);
+    await change(stop.photos, false, otherCookie);
+    expect((await photosOn(day)).removed).toHaveLength(stop.photos.length);
+    await change(stop.photos, false);
+    expect((await photosOn(day)).removed).toEqual([]);
+
+    expect((await change(stop.photos, true, null)).status).toBe(401);
+    expect((await change([{ id: "../../etc" }], true)).status).toBe(400);
+    expect((await change([], true)).status).toBe(400);
+    expect((await change(stop.photos, true, cookie, "2026-02-30")).status).toBe(400);
+    expect((await send("PUT", `/api/days/${day}/photos`, { photos: stop.photos.map(({ id }) => id) })).status).toBe(400);
+    expect((await photosOn(day)).removed).toEqual([]);
   });
 });
 

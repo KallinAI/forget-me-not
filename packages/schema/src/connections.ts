@@ -66,6 +66,10 @@ export const eventRef = z.strictObject({
 });
 export type EventRef = z.infer<typeof eventRef>;
 
+/** Takes photos off a day that have nothing to do with it, or puts them back. In Immich they stay the way they are. */
+export const photosOffChange = z.strictObject({ photos: z.array(id).min(1).max(5000), off: z.boolean() });
+export type PhotosOffChange = z.infer<typeof photosOffChange>;
+
 /** Someone Immich recognized whom you just named as someone new: remembered when the entry that adds them is saved. */
 export const photoPersonNamed = z.strictObject({ immichId: id, personId: id });
 
@@ -111,6 +115,8 @@ export interface DayPhotosDTO {
   /** What went wrong, in plain words. */
   problem: string | null;
   stops: StopDTO[];
+  /** The ones you took off the day, to put back. They are at no stop and on no entry. */
+  removed: PhotoRef[];
 }
 
 /** Something in your calendar that day. Planned, which does not mean it happened. */

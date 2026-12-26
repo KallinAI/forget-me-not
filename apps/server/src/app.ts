@@ -33,6 +33,7 @@ import {
   photoGroupChange,
   photoHistoryStart,
   photoPersonChange,
+  photosOffChange,
   type QuestionQueueDTO,
   shareOf,
   shareSave,
@@ -91,6 +92,7 @@ import type { Lookup } from "./lookup/lookup.ts";
 import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
 import { changeNote, listNotes, openMedia, saveJournal, saveNote, storeMedia, tellDay, UploadProblem } from "./notes.ts";
 import { answerOlder, lookAgain, lookFor, olderOffers } from "./older.ts";
+import { takePhotosOff } from "./photosOff.ts";
 import { justOwnWords, readAgain, takeApart } from "./placing.ts";
 import { entriesById, getEntry, getThingPage, listBirthdays, listEntries, listThings } from "./queries.ts";
 import { allThatFit, logFilters, onThisDay, searchLog } from "./search.ts";
@@ -116,6 +118,8 @@ interface AppDeps {
   assistant?: Assistant | null;
   /** Called when a note is waiting to be filled in, so that starts straight away. */
   onNoteWaiting?: () => void;
+  /** Called when a day's photos are to be held against its entries again, so that does not wait for the night. */
+  onLookAgain?: () => void;
   /** Why the model cannot be asked just now. */
   modelTrouble?: () => ModelTrouble | null;
 }
@@ -133,7 +137,7 @@ function refused(c: Context, error: unknown) {
 /** An app from before notes were entries. It gets by, except for what it can no longer do. */
 const UPDATE_APP = "This works differently now: notes are in your log right away. Update the app to go on here.";
 
-export function createApp({ db, auth, env, connect, lookup, shares, onRecordingStored, assistant, onNoteWaiting, modelTrouble }: AppDeps) {
+export function createApp({ db, auth, env, connect, lookup, shares, onRecordingStored, assistant, onNoteWaiting, onLookAgain, modelTrouble }: AppDeps) {
   const app = new Hono();
   const assisted = Boolean(assistant);
 
@@ -597,6 +601,16 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const date = c.req.param("date");
       if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
       return c.json(await dayPhotos(db, connect, c.get("user").id, date));
+    })
+    // Takes some off that have nothing to do with the day, or puts them back. In Immich they stay.
+    .put("/days/:date/photos", async (c) => {
+      const date = c.req.param("date");
+      if (!isDay(date)) return c.json({ error: "Expected a date like 2026-12-21" }, 400);
+      const body = photosOffChange.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      await takePhotosOff(db, c.get("user").id, date, body.data);
+      onLookAgain?.();
+      return c.json({ ok: true });
     })
     // What was in your calendars that day. Its own request for the same reason.
     .get("/days/:date/events", async (c) => {

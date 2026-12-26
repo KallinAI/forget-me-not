@@ -9,6 +9,7 @@ import { peopleIn, placesAt } from "../connect/photos.ts";
 import { groupStops, mostCommon, type Stop } from "../connect/stops.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, type AskedAbout, days, entries, entryEvents, entryPhotos, notes, photoGroups, things } from "../db/schema.ts";
+import { photosTakenOff } from "../photosOff.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { isNoStar, learnWhere, type NamedThing, sameNameThings } from "../things.ts";
@@ -99,6 +100,8 @@ interface Outside {
   /** None when the photos cannot be looked at. */
   screenshots: Screenshot[];
   events: EventDTO[] | null;
+  /** Photos that you took off the day. One of them that is on a note is here all the same, since it is that note's. */
+  off: ReadonlySet<string>;
   /** Whose photos they are, by their name in Immich, and who in them is to be left out. */
   account: { name: string | null; leaveOut: string[] };
   isAway: boolean;
@@ -137,12 +140,15 @@ async function readAll(photos: readonly ImmichPhoto[], day: string, written: rea
 async function readOutside(db: Db, connect: Connect, ownerId: string, day: string): Promise<Outside> {
   const { state, events } = await dayEvents(db, connect, ownerId, day);
   const account = await openImmich(db, connect, ownerId);
-  const outside: Outside = { photos: null, screenshots: [], events: state === "off" ? null : events, account: account ?? { name: null, leaveOut: [] }, isAway: state === "problem" };
+  const off = await photosTakenOff(db, ownerId);
+  const outside: Outside = { photos: null, screenshots: [], events: state === "off" ? null : events, off, account: account ?? { name: null, leaveOut: [] }, isAway: state === "problem" };
   if (!account) return outside;
   const { immich, key, userId } = account;
   if (!key) return { ...outside, isAway: true };
   try {
-    const all = (await immich.photosOn(key, userId, day, addDays(day, 1), { screenshots: true })).filter(({ takenLocal }) => isThatDay(hoursInto(day, takenLocal)));
+    const its = (await immich.photosOn(key, userId, day, addDays(day, 1), { screenshots: true })).filter(({ takenLocal }) => isThatDay(hoursInto(day, takenLocal)));
+    const onANote = its.some(({ id }) => off.has(id)) ? (await onNotes(db, ownerId, its)).map(({ photoId }) => photoId) : [];
+    const all = its.filter(({ id }) => !off.has(id) || onANote.includes(id));
     const { screenshot = [], photo = [] } = Object.groupBy(all, ({ kind }) => (kind === "screenshot" ? kind : "photo"));
     const written = await db.select({ capturedAt: notes.capturedAt, timezone: notes.timezone }).from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.day, [day, addDays(day, 1)]), ne(notes.status, "dismissed")));
     const { screenshots, isAway } = await readAll(screenshot, day, written.map((note) => hoursInto(day, clockAt(note))), (id) => immich.wordsIn(key, id));
@@ -396,7 +402,7 @@ async function lookAtBoth(db: Db, connect: Connect, ownerId: string, day: string
 }
 
 async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, now: Date): Promise<LookedAround> {
-  const { photos, screenshots, events, account, isAway } = await readOutside(db, connect, ownerId, day);
+  const { photos, screenshots, events, off, account, isAway } = await readOutside(db, connect, ownerId, day);
   const stops = groupStops((photos ?? []).filter(({ isFromCamera }) => isFromCamera), BREAK_MS);
 
   return db.transaction(async (tx) => {
@@ -544,7 +550,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
         }
         save.links = once(own).slice(0, 60);
         save.newThings = newThings.filter(({ id }) => save.links.some(({ thingId }) => thingId === id));
-        if (photos) save.photos = [...gone.photos, ...[...photosIn(got.moments).filter(({ id }) => !isNoted.has(id)), ...shotsIn(onScreen[at]?.its ?? [])].map(refOf)].slice(0, 500);
+        if (photos) save.photos = [...gone.photos, ...[...photosIn(got.moments).filter(({ id }) => !isNoted.has(id)), ...shotsIn(onScreen[at]?.its ?? [])].filter(({ id }) => !off.has(id)).map(refOf)].slice(0, 500);
         if (events) save.events = [...new Map([...gone.events, ...kept, ...got.plans.flatMap((plan) => planned[plan] ?? []).map(eventRefOf)].map((event) => [event.id, event])).values()].slice(0, 60);
         if (saysThat(asIs, save)) return false;
         isNew = true;

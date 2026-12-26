@@ -16,7 +16,7 @@ import {
   THING_KINDS,
   withoutEmpty,
 } from "@forget-me-not/schema";
-import { and, asc, eq, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import {
   comparisons,
@@ -30,6 +30,7 @@ import {
   lists,
   media,
   notes,
+  photosOff,
   tagDetails,
   taggings,
   taggingValues,
@@ -132,7 +133,6 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
       }),
     );
   }
-  for (const { day, status, journal, tripSettled } of log.days) records.push(withoutEmpty<ImportDay>({ type: "day", id: day, status, told: journal ?? undefined, tripSettled: tripSettled || undefined }));
   /** What an entry has photos of. One on its notes that is in Immich too is one of them, since an import brings no notes. */
   const photosOf = (id: string) => {
     const onNotes = (log.sources.get(id) ?? []).flatMap(({ noteId, mediaId }) => (mediaId ? log.media.filter((file) => file.id === mediaId) : (filesOf.get(noteId) ?? [])));
@@ -140,6 +140,13 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
     const all = new Map([...its, ...(log.photos.get(id) ?? [])].map((photo) => [photo.immichId, photo]));
     return [...all.values()].sort((a, b) => a.takenAt.getTime() - b.takenAt.getTime() || inOrder(a.immichId, b.immichId));
   };
+  // One you took off its day that is on a note goes along with that note's entry, and there it is one like any other.
+  const onEntries = new Set(log.entries.flatMap(({ id }) => photosOf(id).map(({ immichId }) => immichId)));
+  for (const { day, status, journal, tripSettled } of log.days) {
+    const off = (log.off.get(day) ?? []).map(({ immichId }) => immichId).filter((id) => !onEntries.has(id));
+    if (status === "open" && !journal && !tripSettled && off.length === 0) continue;
+    records.push(withoutEmpty<ImportDay>({ type: "day", id: day, status, told: journal ?? undefined, tripSettled: tripSettled || undefined, photosOff: off }));
+  }
   for (const entry of log.entries) {
     records.push(
       withoutEmpty<ImportEntry>({
@@ -266,8 +273,9 @@ async function readLog(tx: DbOrTx, ownerId: string) {
   const myDays = await tx
     .select({ day: days.day, status: days.status, journal: days.journal, tripSettled: days.tripSettled })
     .from(days)
-    .where(and(eq(days.ownerId, ownerId), or(ne(days.status, "open"), and(isNotNull(days.journal), ne(days.journal, "")), days.tripSettled)))
+    .where(eq(days.ownerId, ownerId))
     .orderBy(asc(days.day));
+  const off = await tx.select({ day: photosOff.day, immichId: photosOff.immichId }).from(photosOff).where(eq(photosOff.ownerId, ownerId)).orderBy(asc(photosOff.day), asc(photosOff.immichId));
   const myNotes = await tx.select().from(notes).where(eq(notes.ownerId, ownerId)).orderBy(asc(notes.capturedAt), asc(notes.id));
   const files = await tx
     .select({
@@ -335,6 +343,7 @@ async function readLog(tx: DbOrTx, ownerId: string) {
     events: Map.groupBy(events, ({ entryId }) => entryId),
     sources: Map.groupBy(sources, ({ entryId }) => entryId),
     days: myDays,
+    off: Map.groupBy(off, ({ day }) => day),
     notes: myNotes,
     media: files,
     lists: myLists.sort(byName),

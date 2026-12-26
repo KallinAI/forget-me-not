@@ -1,4 +1,4 @@
-import { addDays, type EventDTO, isDay, type StopDTO } from "@forget-me-not/schema";
+import { addDays, type EventDTO, isDay, type PhotoRef, type StopDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -11,6 +11,7 @@ import { type Draft, draftOf, draftOfEvent, draftOfStop, EntryEditor, joinInto, 
 import { EventCard } from "@/components/EventCard";
 import { HeldUp } from "@/components/HeldUp";
 import { RankOffers } from "@/components/RankOffers";
+import { JustRemoved, RemovedPhotos } from "@/components/RemovedPhotos";
 import { ShareLink } from "@/components/ShareLink";
 import { StopCard } from "@/components/StopCard";
 import { TickOffers } from "@/components/TickOffers";
@@ -101,6 +102,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const photos = useQuery({ queryKey: ["photos", date], queryFn: () => api.dayPhotos(date) });
   const events = useQuery({ queryKey: ["events", date], queryFn: () => api.dayEvents(date) });
   const things = useQuery({ queryKey: ["things"], queryFn: api.things });
+  /** What you took off the day while this page is open, to undo it where it was. */
+  const [justRemoved, setJustRemoved] = useState<PhotoRef[][]>([]);
 
   const putBack = useMutation({
     mutationFn: (id: string) => api.changeNote(id, { status: "inbox" }),
@@ -226,6 +229,8 @@ function Day({ date, userId }: { date: string; userId: string }) {
   ) : null;
 
   const stops = photos.data?.stops ?? [];
+  const removed = photos.data?.removed ?? [];
+  const removedBefore = removed.filter(({ id }) => !justRemoved.flat().some((other) => other.id === id));
   const planned = events.data?.events ?? [];
   // What your photos and your calendar have, in the order it was.
   const timeline = [
@@ -248,12 +253,18 @@ function Day({ date, userId }: { date: string; userId: string }) {
       card: (
         <StopCard
           key={stop.id}
+          date={date}
           stop={stop}
           inDraft={draft ? allIn(stop) : null}
           onMake={(answers) => startDraft(draftOfStop(date, stop, answers))}
           onToggle={() => toggleStop(stop)}
+          onRemoved={(gone) => setJustRemoved((all) => [...all, gone])}
         />
       ),
+    })),
+    ...justRemoved.map((gone) => ({
+      at: Date.parse(gone[0]?.takenAt ?? ""),
+      card: <JustRemoved key={`without ${gone[0]?.id}`} date={date} photos={gone} onBack={() => setJustRemoved((all) => all.filter((other) => other !== gone))} />,
     })),
   ].sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
   const troubles = [
@@ -261,13 +272,14 @@ function Day({ date, userId }: { date: string; userId: string }) {
     { source: events, problem: events.data?.problem ?? null, label: "Look in your calendar again" },
   ].filter(({ problem }) => problem);
   // What was looked for and is not there. A service that could not be read says so itself.
-  const nothingOf = [...(photos.data?.state === "ready" ? ["photos"] : []), ...(events.data?.state === "ready" ? ["calendar events"] : [])];
+  const nothingOf = [...(photos.data?.state === "ready" && removed.length === 0 ? ["photos"] : []), ...(events.data?.state === "ready" ? ["calendar events"] : [])];
   const isConnected = [photos.data, events.data].some((source) => source !== undefined && source.state !== "off");
   const signals = isConnected ? (
     <View style={styles.column}>
       <Text style={styles.heading}>From your {eitherOf([...(photos.data?.state !== "off" ? ["photos"] : []), ...(events.data?.state !== "off" ? ["calendar"] : [])]).replace(" or ", " and ")}</Text>
       {timeline.length === 0 && nothingOf.length > 0 && !photos.isPending && !events.isPending ? <Text style={styles.muted}>No {eitherOf(nothingOf)} from this day.</Text> : null}
       {timeline.map((item) => item.card)}
+      {removedBefore.length > 0 ? <RemovedPhotos date={date} photos={removedBefore} /> : null}
       {troubles.map(({ source, problem, label }) => (
         <View key={label} style={styles.row}>
           <Text style={styles.small}>{problem}</Text>

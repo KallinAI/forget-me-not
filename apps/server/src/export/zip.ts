@@ -34,18 +34,18 @@ export async function zipOf(log: CollectedLog, today: string): Promise<{ stream:
   return { stream, size };
 }
 
-const COUNTED: { type: ImportRecord["type"]; one: string; many: string }[] = [
+const COUNTED: { type: ImportRecord["type"]; one: string; many: string; of?: (record: ImportRecord) => boolean }[] = [
   { type: "entry", one: "entry", many: "entries" },
   { type: "thing", one: "person, place, dish or title", many: "people, places, dishes and titles" },
   { type: "tag", one: "tag", many: "tags" },
   { type: "list", one: "list", many: "lists" },
-  { type: "day", one: "day you told something about", many: "days you told something about" },
+  { type: "day", one: "day you told something about", many: "days you told something about", of: (record) => record.type === "day" && (record.status !== "open" || record.told !== undefined || record.tripSettled === true) },
   { type: "note", one: "quick note", many: "quick notes" },
 ];
 
 function readMe({ records, files, missing }: CollectedLog, today: string): string {
-  const inIt = COUNTED.flatMap(({ type, one, many }) => {
-    const count = records.filter((record) => record.type === type).length;
+  const inIt = COUNTED.flatMap(({ type, one, many, of = () => true }) => {
+    const count = records.filter((record) => record.type === type && of(record)).length;
     return count > 0 ? [`  ${count} ${count === 1 ? one : many}`] : [];
   });
   return `${[

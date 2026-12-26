@@ -11,6 +11,7 @@ import { queuePhotos } from "../connect/queue.ts";
 import type { Db } from "../db/client.ts";
 import { things } from "../db/schema.ts";
 import { logSince } from "../days.ts";
+import { photosTakenOff } from "../photosOff.ts";
 import { called, daysKnown } from "./known.ts";
 
 /**
@@ -34,7 +35,9 @@ export async function readPhotoHistory(db: Db, connect: Connect, ownerId: string
   const since = await logSince(db, ownerId);
   const before = since ? Date.parse(`${since}T00:00:00Z`) + AHEAD_MS : Date.now() + AHEAD_MS;
   connect.libraries.read(ownerId, async (onRead) => {
-    const photos = await immich.history(key, userId, new Date(before), onRead);
+    const all = await immich.history(key, userId, new Date(before), onRead);
+    const off = await photosTakenOff(db, ownerId);
+    const photos = all.filter(({ id }) => !off.has(id));
     const albums = await immich.albums(key, userId);
     // Whatever goes wrong with the groups to write about, who and where can still come in.
     await queuePhotos(db, connect, ownerId, { userId, photos, albums }).catch((error: unknown) => console.error("Old photos could not be put into groups:", error));

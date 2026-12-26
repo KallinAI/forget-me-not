@@ -151,6 +151,7 @@ A place's name and coordinates come from you: the name from your words, the coor
 | `entry_links` | Entry to thing | `role`, `detail` |
 | `entry_sources` | Which notes, media and signals an entry was built from | entry, source record |
 | `entry_photos` | Which photos and screenshots in Immich belong to an entry | entry, its id in Immich, kind (photo, video, screenshot), when and where it was taken |
+| `photos_off` | Photos you took off their day | the photo's id in Immich, the day, which entries had it |
 | `entry_events` | Which calendar events an entry was built from | entry, the event's id, its title and start |
 | `photo_groups` | Old photos to write about, a group each | day, album or town, the photos and who is in them, `state` (waiting, done, skipped), the note that was written about them |
 | `days` | One row per date | `status` (open, reviewed, skipped, reopened), raw journal text, one-line summary, whether you gave an answer about a trip on it |
@@ -395,7 +396,7 @@ What only an export says, under the source `clio` (what the app was called when 
 - An entry also has `written` (the moment it was written down), `photos` and `events` (what it was built from in Immich and the calendar), and `fromNotes` and `fromFiles` (the quick notes it was built from).
 - A thing on a list also has `doneBy` and `notBy` (the entries that did it, and the ones you said did not), `guess` (on a ranked list, its place is not settled) and `fromNote`. A list also has `fromNote` (the note that asked for it), `leaveOut` (things you did not want on it) and `better` (which of two was better, in the order you said so).
 - Every tag has a record, and its details have ids. So a tag or a detail that has another name since is still the same one.
-- `{"type":"day","id":"2026-12-20","status":"reviewed","told":"..."}` is what you told about a day and whether you are done with it.
+- `{"type":"day","id":"2026-12-20","status":"reviewed","told":"..."}` is what you told about a day and whether you are done with it. `photosOff` has the photos you took off it.
 - `{"type":"note",...}` is a quick note with its files. Notes are there to be read and are not imported.
 
 Importers, each of which converts a source into this format:
@@ -590,6 +591,7 @@ Immich, built 2026-12-22 and checked against a throwaway Immich of the same vers
 - The model is told nothing about photos. Which entry they belong to, and who and where come from them, is worked out by fixed rules in the run each night (step 4). So "went out for dinner, had the ramen" becomes the dinner at Joe's with Priya, and "coffee with Sam" becomes the right Sam.
 - Photos of something you did not tell about are never made into an entry. The day page offers them as stops, one tap from one.
 - A photo on a note is known again in Immich and counts once (step 4).
+- What has nothing to do with the day can be taken off it, one photo or many, asked for on 2026-12-24. It is gone from the day page and from every entry that had it, is not put on one again, is never offered as an old photo or for a page to share, and says nothing about who was there or where. In Immich nothing happens to it. The day keeps a line that says how many there are, with the way back, and then they are where they were, entries included. One that you put on a note yourself stays on that note.
 
 The calendar feed, built 2026-12-22 and checked with a made-up calendar. What was settled while building it:
 

@@ -28,6 +28,8 @@ import { type Told, whichTogether } from "./together.ts";
 
 /** Someone may still be writing about that day. */
 const QUIET_MS = 10 * 60_000;
+/** After something was changed about the photos of a day, it is looked at this much later: one photo taken off is often followed by the next. */
+const SOON_MS = 3000;
 /** More questions than this about what belongs together are no help. */
 const MOST_PAIRS = 3;
 /** Photos without words belong to what was written there within this time, or right then when it is not known where they were taken. */
@@ -221,15 +223,18 @@ export async function daysToLookAround(db: DbOrTx, { now = new Date(), ownerId, 
 }
 
 export interface Nights {
+  /** There is something to look at, so not to wait for the next time. */
+  nudge(): void;
   stop(): Promise<void>;
 }
 
 /** Looks every so often for a day to go over. Most come up at four in the morning, and one you add to later a while after that. */
-export function startNights(options: { db: Db; assistant: Assistant; connect: Connect; everyMs?: number; log?: (line: string) => void }): Nights {
-  const { db, assistant, connect, everyMs = QUIET_MS, log = console.log } = options;
+export function startNights(options: { db: Db; assistant: Assistant; connect: Connect; everyMs?: number; soonMs?: number; log?: (line: string) => void }): Nights {
+  const { db, assistant, connect, everyMs = QUIET_MS, soonMs = SOON_MS, log = console.log } = options;
   /** A day that cannot be gone over is left alone after a few tries, until the server starts again. */
   const failed = new Map<string, number>();
   let running: Promise<void> | null = null;
+  let soon: NodeJS.Timeout | undefined;
   let stopped = false;
 
   /** Does something with each of some days in turn, until it says that there is no point in going on for that owner. */
@@ -264,16 +269,27 @@ export function startNights(options: { db: Db; assistant: Assistant; connect: Co
     await each("held against photos and calendar", await daysToLookAround(db), async (ownerId, day) => !(await lookAround(db, connect, ownerId, day)).isAway);
   }
 
-  const timer = setInterval(() => {
+  const start = () => {
     running ??= look()
       .catch((error) => log(`Looking for days to go over failed: ${error instanceof Error ? error.message : String(error)}`))
       .finally(() => (running = null));
-  }, everyMs);
+    return running;
+  };
+
+  const timer = setInterval(() => void start(), everyMs);
   timer.unref();
   return {
+    nudge() {
+      if (stopped) return;
+      clearTimeout(soon);
+      // A look that is under way may be past that day already, so the next one waits for it.
+      soon = setTimeout(() => void (running ?? Promise.resolve()).then(() => (stopped ? undefined : start())), soonMs);
+      soon.unref();
+    },
     async stop() {
       stopped = true;
       clearInterval(timer);
+      clearTimeout(soon);
       await running;
     },
   };

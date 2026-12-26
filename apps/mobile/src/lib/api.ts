@@ -40,6 +40,7 @@ import type {
   PhotoHistoryDTO,
   PhotoPersonChange,
   PhotoQueueDTO,
+  PhotosOffChange,
   QuestionQueueDTO,
   ReadNote,
   SameNameProblem,
@@ -251,6 +252,8 @@ export const api = {
   tagOff: (id: string, tag: string) => request<{ ok: true }>("POST", `/api/entries/${id}/tags/off`, { tag }),
   /** The day's photos from Immich, grouped into stops. Apart from the day itself, because Immich may be slow or away. */
   dayPhotos: (date: string) => request<DayPhotosDTO>("GET", `/api/days/${date}/photos`),
+  /** Takes some of them off the day, or puts them back. In Immich nothing changes. */
+  takePhotosOff: (date: string, change: PhotosOffChange) => request<{ ok: true }>("PUT", `/api/days/${date}/photos`, change),
   photoUrl: (id: string, size: "small" | "large") => `${API_URL}/api/photos/${id}/image?size=${size}`,
   /** What was in your calendars that day. Its own request for the same reason. */
   dayEvents: (date: string) => request<DayEventsDTO>("GET", `/api/days/${date}/events`),

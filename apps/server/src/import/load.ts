@@ -45,6 +45,7 @@ import {
   lists,
   media,
   notes,
+  photosOff,
   tagDetails,
   taggingValues,
   tags,
@@ -52,6 +53,7 @@ import {
   things,
   user,
 } from "../db/schema.ts";
+import { photosTakenOff } from "../photosOff.ts";
 import { settleNotes } from "../placing.ts";
 import { recordsNow } from "../export/log.ts";
 import { hintOf, KIND_WORDS, type NamedThing, sameNameThings, tagTargets } from "../things.ts";
@@ -136,6 +138,7 @@ export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImp
     await insertAll(tx, listItems, rows.items);
     await insertAll(tx, comparisons, rows.comparisons);
     await insertDays(tx, rows.days.map((row) => ({ ...row, ownerId })));
+    for (const some of inChunks(rows.photosOff)) await tx.insert(photosOff).values(some.map((row) => ({ ...row, ownerId }))).onConflictDoNothing();
     await settleNotes(tx, ownerId, [...new Set([...rows.sources, ...rows.items, ...rows.lists].flatMap(({ noteId }) => noteId ?? []))], "place");
     await tagTargets(tx, ownerId, "thing", rows.thingTags);
     await tagTargets(tx, ownerId, "entry", rows.entryTags);
@@ -314,6 +317,9 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
         .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed")))
     : [];
 
+  const offInFile = parsed.days.flatMap(({ record }) => record.photosOff ?? []);
+  const onEntries = offInFile.length === 0 ? [] : await tx.selectDistinct({ id: entryPhotos.immichId }).from(entryPhotos).innerJoin(entries, eq(entries.id, entryPhotos.entryId)).where(and(eq(entries.ownerId, ownerId), sql`${entryPhotos.immichId} = any(${sql.param(offInFile)}::uuid[])`));
+
   const exported = source === EXPORT_SOURCE ? await readForExport(tx, ownerId, parsed, listsById) : null;
   return {
     things: mine,
@@ -325,6 +331,9 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     lists: listsById,
     sameDays: Map.groupBy(sameDays, ({ day, precision }) => `${precision} ${day}`),
     did,
+    /** Photos that were taken off their day here, and those of the file's that an entry here has. */
+    photosOff: await photosTakenOff(tx, ownerId),
+    onEntries: new Set(onEntries.map(({ id }) => id)),
     exported,
   };
 }
@@ -422,6 +431,7 @@ interface Rows {
   items: (typeof listItems.$inferInsert)[];
   comparisons: (typeof comparisons.$inferInsert)[];
   days: New<typeof days, "ownerId">[];
+  photosOff: New<typeof photosOff, "ownerId">[];
   thingTags: { id: string; names: string[] }[];
   entryTags: { id: string; names: string[] }[];
   records: New<typeof importRecords, "ownerId" | "source" | "batchId">[];
@@ -455,6 +465,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     items: [],
     comparisons: [],
     days: [],
+    photosOff: [],
     thingTags: [],
     entryTags: [],
     records: [],
@@ -714,7 +725,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const written = record.written === undefined ? {} : { createdAt: new Date(record.written), updatedAt: new Date(record.written) };
     rows.entries.push({ id: entryId, ...when, title, body, sourceId: record.id, ...written });
     rows.links.push(...links);
-    for (const { id, kind, takenAt, latitude, longitude } of once(record.photos ?? [])) rows.photos.push({ entryId, immichId: id, kind, takenAt: new Date(takenAt), lat: latitude, lng: longitude });
+    for (const { id, kind, takenAt, latitude, longitude } of once(record.photos ?? [])) if (!log.photosOff.has(id)) rows.photos.push({ entryId, immichId: id, kind, takenAt: new Date(takenAt), lat: latitude, lng: longitude });
     for (const { id, title: called, startsAt } of once(record.events ?? [])) rows.events.push({ entryId, eventId: id, title: called, startsAt: startsAt === null ? null : new Date(startsAt) });
     for (const noteId of new Set(record.fromNotes)) if (exported?.notes.has(noteId)) rows.sources.push({ entryId, noteId });
     for (const mediaId of new Set(record.fromFiles)) if (exported?.files.has(mediaId)) rows.sources.push({ entryId, mediaId });
@@ -838,6 +849,8 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     if (knownBefore("day", record.id, record, { line, name: record.id })) continue;
     const id = randomUUID();
     rows.days.push({ id, day: record.id, status: record.status, journal: record.told ?? null, tripSettled: record.tripSettled ?? false });
+    // One that an entry has, here or in the file, was not taken off that.
+    for (const immichId of new Set(record.photosOff)) if (!log.onEntries.has(immichId) && !rows.photos.some((photo) => photo.immichId === immichId)) rows.photosOff.push({ immichId, day: record.id });
     remember("day", record.id, record, id, true);
     inserted.days += 1;
   }

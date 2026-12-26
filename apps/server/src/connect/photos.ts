@@ -1,7 +1,8 @@
-import { addDays, type DayPhotosDTO, formatEntryDate, type MorePhotosDTO, type StopDTO, type StopPersonDTO, type ThingSummary } from "@forget-me-not/schema";
+import { addDays, type DayPhotosDTO, formatEntryDate, type MorePhotosDTO, type PhotoRef, type StopDTO, type StopPersonDTO, type ThingSummary } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Db } from "../db/client.ts";
 import { entries, entryPhotos, entrySources, things } from "../db/schema.ts";
+import { photosTakenOff } from "../photosOff.ts";
 import { isNoStar } from "../things.ts";
 import { type Connect, knownFaces, openImmich } from "./connections.ts";
 import { goingBy, isYou, personOfFace } from "./faces.ts";
@@ -21,23 +22,26 @@ export const RECONNECT = "The Immich key can no longer be read. Connect Immich a
  * A day's photos, fresh from Immich and grouped into stops, and its screenshots
  * by when they were taken. Nothing is kept: what Immich knows can change (a face
  * named later, a photo that was still on its way), so it is read each time the
- * day is looked at.
+ * day is looked at. The ones you took off the day are by themselves.
  */
 export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date: string): Promise<DayPhotosDTO> {
   const account = await openImmich(db, connect, ownerId);
-  if (!account) return { state: "off", problem: null, stops: [] };
-  if (!account.key) return { state: "problem", problem: RECONNECT, stops: [] };
-  let photos: ImmichPhoto[];
+  if (!account) return { state: "off", problem: null, stops: [], removed: [] };
+  if (!account.key) return { state: "problem", problem: RECONNECT, stops: [], removed: [] };
+  let all: ImmichPhoto[];
   try {
-    photos = await account.immich.photosOn(account.key, account.userId, date, date, { screenshots: true });
+    all = await account.immich.photosOn(account.key, account.userId, date, date, { screenshots: true });
   } catch (error) {
-    if (error instanceof ImmichProblem) return { state: "problem", problem: error.message, stops: [] };
+    if (error instanceof ImmichProblem) return { state: "problem", problem: error.message, stops: [], removed: [] };
     throw error;
   }
+  const off = await photosTakenOff(db, ownerId);
+  const removed = all.filter(({ id }) => off.has(id)).map(refOf);
+  const photos = all.filter(({ id }) => !off.has(id));
   const isScreenshot = ({ kind }: ImmichPhoto) => kind === "screenshot";
   const startOf = (stop: Stop) => Date.parse(stop.photos[0]?.takenAt ?? "");
   const stops = [...groupStops(photos.filter((photo) => !isScreenshot(photo))), ...groupStops(photos.filter(isScreenshot))].sort((one, other) => startOf(one) - startOf(other));
-  if (stops.length === 0) return { state: "ready", problem: null, stops: [] };
+  if (stops.length === 0) return { state: "ready", problem: null, stops: [], removed };
 
   const mine = await db
     .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
@@ -69,12 +73,15 @@ export async function dayPhotos(db: Db, connect: Connect, ownerId: string, date:
           if (!person && (nobody.has(id) || isYou(name, account.name))) return [];
           return [{ immichId: id, name, person, candidates: person ? [] : goingBy(name, persons) }];
         }),
-        photos: stop.photos.map(({ id, kind, takenAt, latitude, longitude }) => ({ id, kind, takenAt, latitude, longitude })),
+        photos: stop.photos.map(refOf),
         usedIn: [...usedIn.values()].map((row) => ({ id: row.id, title: row.title, date: formatEntryDate(row.day, row.precision) })),
       };
     }),
+    removed,
   };
 }
+
+const refOf = ({ id, kind, takenAt, latitude, longitude }: ImmichPhoto): PhotoRef => ({ id, kind, takenAt, latitude, longitude });
 
 /** Which entries have which of some photos, on their own or on one of their notes, the first one made first. */
 async function usesOf(db: Db, ownerId: string, photos: readonly ImmichPhoto[]) {
@@ -100,7 +107,7 @@ async function usesOf(db: Db, ownerId: string, photos: readonly ImmichPhoto[]) {
 /** So many stretches of days are asked for at once. */
 const AT_ONCE = 4;
 
-/** Everything you took a photo of on some days, to put more of it on a page. */
+/** Everything you took a photo of on some days, to put more of it on a page. What you took off its day is not among it. */
 export async function photosOfDays(db: Db, connect: Connect, ownerId: string, days: readonly string[]): Promise<MorePhotosDTO> {
   const account = await openImmich(db, connect, ownerId);
   if (!account) return { state: "off", problem: null, photos: [], onNotes: [] };
@@ -124,7 +131,8 @@ export async function photosOfDays(db: Db, connect: Connect, ownerId: string, da
     if (error instanceof ImmichProblem) return { state: "problem", problem: error.message, photos: [], onNotes: [] };
     throw error;
   }
-  const its = photos.filter(({ kind }) => kind === "photo").sort((one, other) => Date.parse(one.takenAt) - Date.parse(other.takenAt));
+  const off = await photosTakenOff(db, ownerId);
+  const its = photos.filter(({ id, kind }) => kind === "photo" && !off.has(id)).sort((one, other) => Date.parse(one.takenAt) - Date.parse(other.takenAt));
   return {
     state: "ready",
     problem: null,
