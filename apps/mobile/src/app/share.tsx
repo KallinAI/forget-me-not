@@ -120,6 +120,7 @@ export default function ShareScreen() {
       void read(payloads).then((sorted) => {
         setShared(sorted);
         setWords(sorted.text);
+        setSaved(false);
         setReading(false);
       });
     };
@@ -143,6 +144,8 @@ export default function ShareScreen() {
       await queue.save({ text: words, files: shared.files, mayBecomeSeveral: true });
       // Only now that the note and its files are kept is the shared copy let go.
       clearSharedPayloads();
+      // The page can stay open behind another app, and the next thing that is shared comes to this same one.
+      setShared(null);
       setSaved(true);
     } catch (error) {
       setProblem(errorMessage(error));
