@@ -6,14 +6,16 @@ import { VoiceCapture } from "@/capture/VoiceCapture";
 import { captureLabel, parseCaptureKind } from "@/lib/capture";
 import { formatDay } from "@/lib/format";
 import { readAbout } from "@/lib/photoGroups";
+import { useToday } from "@/lib/useToday";
 
 /** Where a widget button lands: straight into typing, the camera, or a running recorder. */
 export default function CaptureScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ kind?: string; day?: string; photos?: string }>();
   const kind = parseCaptureKind(params.kind);
-  // Opened from an earlier day, it is about that one.
-  const day = typeof params.day === "string" && isDay(params.day) ? params.day : undefined;
+  const now = useToday();
+  // Opened from an earlier day, it is about that one. So it is when the day it was opened from ends in the meantime.
+  const day = typeof params.day === "string" && isDay(params.day) && params.day !== now ? params.day : undefined;
   // Or about some of your old photos.
   const photos = readAbout(params.photos);
 

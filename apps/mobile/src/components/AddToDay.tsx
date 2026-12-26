@@ -9,6 +9,7 @@ import type { CaptureKind } from "@/lib/capture";
 import { today } from "@/lib/format";
 import { keepWords, keptWords } from "@/lib/keep";
 import { prose, space, type Theme, useTheme } from "@/lib/theme";
+import { useToday } from "@/lib/useToday";
 import { Field, TextLink } from "./ui";
 
 /**
@@ -23,21 +24,21 @@ export function AddToDay({ date, userId, hint }: { date: string; userId: string;
   const [text, setText] = useState(() => keptWords(place));
   // The same one until it is known to be sent, so pressing Add again after a lost answer adds nothing twice.
   const [id, setId] = useState(() => Crypto.randomUUID());
-  const isToday = date === today();
-  const about = isToday ? {} : { day: date };
+  const isToday = date === useToday();
 
   function change(words: string) {
     setText(words);
     keepWords(place, words);
   }
   const add = useMutation({
-    mutationFn: (words: string) => queue.save({ id, text: words, ...about, mayBecomeSeveral: true }),
+    // It is about the day this page is of, also when that ended while it was being written.
+    mutationFn: (words: string) => queue.save({ id, text: words, ...(date === today() ? {} : { day: date }), mayBecomeSeveral: true }),
     onSuccess: () => {
       change("");
       setId(Crypto.randomUUID());
     },
   });
-  const capture = (kind: CaptureKind) => router.push({ pathname: "/capture", params: { kind, ...about } });
+  const capture = (kind: CaptureKind) => router.push({ pathname: "/capture", params: { kind, day: date } });
 
   return (
     <View style={styles.block}>

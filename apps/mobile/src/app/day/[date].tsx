@@ -27,6 +27,7 @@ import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBringUp, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
+import { useToday } from "@/lib/useToday";
 
 /** Something may arrive from the phone while the page is open on the computer. */
 const LOOK_AGAIN_MS = 30_000;
@@ -132,7 +133,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
     });
   }
 
-  const isToday = date === today();
+  const isToday = date === useToday();
   const entries = data?.entries ?? [];
   // Normally the entry being edited is in the list and the card opens in its place. A new one, or one
   // that has since been deleted somewhere else, has no place there, so its card goes at the end.

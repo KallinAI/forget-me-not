@@ -202,6 +202,14 @@ say("the start page has today", await seen("Today · Wed, Mar 4", true) && await
 await page.clock.fastForward(60_000);
 say("and moves on at midnight", await seen("Today · Thu, Mar 5", true, 20) && await seen("March 5", true, 20));
 await shot("notes-past-midnight");
+await page.clock.setSystemTime(halfAMinuteBefore);
+await page.goto(`${base}/day/${LATE}`, { waitUntil: "networkidle" });
+await box("What happened?").fill("Late snack with Dana");
+await page.clock.fastForward(60_000);
+say("the page of a day stays with its day, and is not today's any more", await seen("What happened that day?", true, 20) && await has("Wednesday, March 4, 2026", true) && (await button("Today").count()) === 1);
+await button("Add to this day").click();
+say("so what is written there is about that day", await until(async () => (await day(LATE)).entries.length === 1, 30) && (await day("2026-03-05")).entries.length === 0 && await seen("with Dana · in person", true, 30));
+await shot("notes-past-midnight-day");
 
 const real = errors.filter((text) => !/status of 4\d\d/.test(text));
 say("nothing went wrong in the page", real.length === 0, real.join(" | "));
