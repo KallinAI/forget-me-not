@@ -1,16 +1,17 @@
 import { inOwnWords } from "../placing.ts";
-import type { Shown } from "../shown.ts";
+import type { ByHand, Shown } from "../shown.ts";
 import type { Save } from "./change.ts";
-import { once } from "./join.ts";
+import { mergedDetail, once } from "./join.ts";
 import { type KnownThing, nameKey, nearlyCalled, nearNames, norm } from "./match.ts";
 import type { NotePart } from "./readNote.ts";
 
 /**
  * A note about old photos: what your words say and what the photos show, put
- * together by rules. No database.
+ * together by rules. And an entry that you wrote by hand: what your words say,
+ * and what you put there yourself. No database.
  */
 
-/** A name means the one in the photos when that is the only one there who could go by it. What you answered for that day counts for more. */
+/** A name means the one in the photos, or the one you put there, when that is the only one there who could go by it. What you answered for that day counts for more. */
 export function namedByPhotos({ links }: Shown, parts: readonly Pick<NotePart, "links">[], mine: readonly KnownThing[], decided: Record<string, string>): Record<string, string> {
   const there = mine.filter(({ id }) => links.some(({ thingId }) => thingId === id));
   const settled: Record<string, string> = {};
@@ -56,5 +57,40 @@ export function withShown(save: Save, { links, tags, photos, towns }: Shown): Sa
     links: once([...save.links, ...links.filter((link) => !(says && isExact(link)))]).slice(0, 60),
     tags: [...save.tags.slice(0, 30 - missing.length), ...missing],
     photos,
+  };
+}
+
+type Link = Save["links"][number];
+
+/**
+ * Adds what your words say to an entry that you wrote by hand. What you put
+ * there stays the way you put it, and what is found about one of those is only
+ * added to it. `now` is the entry as it is: it keeps a title it has, and what it
+ * has from photos and the calendar until those are looked at again.
+ */
+export function withGiven(save: Save, links: readonly Link[], byHand: ByHand, now: { title: string | null; links: readonly Link[] }): Save {
+  const isIn = (all: readonly Link[], { thingId }: Link) => all.some((other) => other.thingId === thingId);
+  const yours = links.map((link) => {
+    const found = save.links.find(({ role, thingId }) => role === link.role && thingId === link.thingId);
+    return { ...link, detail: found ? mergedDetail(found.detail, link.detail) : link.detail };
+  });
+  const found = save.links.filter((link) => !isIn(yours, link));
+  const outside = now.links.filter((link) => link.detail.from !== undefined && !isIn([...yours, ...found], link));
+  const all = [...yours, ...found, ...outside].slice(0, 60);
+  const values: NonNullable<Save["tagValues"]> = [
+    ...byHand.values.map(({ tag, detail, thingId, words, set }) => ({ tag, detail, ...(thingId ? { thingId } : { words: words ?? "" }), set })),
+    ...(save.tagValues ?? []).filter(({ tag }) => !byHand.detailed.includes(norm(tag))),
+  ];
+  const used = new Set([...all.map(({ thingId }) => thingId), ...values.flatMap(({ thingId }) => thingId ?? [])]);
+  const isUsed = ({ id }: { id: string }) => used.has(id) || save.newThings.some((dish) => dish.placeId === id && used.has(dish.id));
+  // A short note is its own title. Here you said yourself what is the title and what is not.
+  const isPut = byHand.title !== null || byHand.body !== null;
+  const made = save.body === null ? null : save.title;
+  return {
+    ...save,
+    ...(isPut ? { title: byHand.title ?? now.title ?? made, body: byHand.body } : {}),
+    links: all,
+    newThings: save.newThings.filter(isUsed),
+    tagValues: values.slice(0, 100),
   };
 }

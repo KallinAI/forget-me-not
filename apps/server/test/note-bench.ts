@@ -195,6 +195,7 @@ beforeAll(async () => {
   known = Object.fromEntries(things.map(({ name, id }) => [name, id]));
   const links = things.map(({ id, kind }) => (kind === "place" ? { thingId: id, role: "at" } : { thingId: id, role: "with", detail: { medium: "in_person" } }));
   await send("PUT", `/api/entries/${randomUUID()}`, { date: "2019-05-12", title: "Before all this", newThings: things, links }, 201);
+  await ctx.settled();
 });
 afterAll(() => ctx.cleanup());
 beforeEach(() => {

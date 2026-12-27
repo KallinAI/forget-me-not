@@ -1,13 +1,13 @@
 import { type CheckedEntry, entrySave, type HeldUpDTO, type ReadLink } from "@forget-me-not/schema";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { asked, notes } from "../db/schema.ts";
+import { asked, entryLinks, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { lookNext } from "../older.ts";
 import { dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, thingsIn, wordsOfNote } from "../placing.ts";
-import { shownIn } from "../shown.ts";
-import { SaveProblem } from "../things.ts";
-import type { Save } from "./change.ts";
+import { isTakenOff, shownIn } from "../shown.ts";
+import { SaveProblem, townIds } from "../things.ts";
+import { dishesTo, type Save } from "./change.ts";
 import { answerFromDay, applyAnswers, decisions } from "./clarify.ts";
 import { tieDetails } from "./details.ts";
 import { askGaps, askMedium, askWhich, type Doubt, guessIn, keepDoubts, oftenWith, placesAround } from "./doubts.ts";
@@ -22,7 +22,7 @@ import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, type Trou
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
 import { seeToBirthdays } from "./seeToBirthdays.ts";
 import { withStarters } from "./wishDrafts.ts";
-import { asOne, namedByPhotos, withShown } from "./withPhotos.ts";
+import { asOne, namedByPhotos, withGiven, withShown } from "./withPhotos.ts";
 
 /**
  * Fills in the entries that notes are: who, where and what, from your words.
@@ -121,9 +121,10 @@ function drafted(note: NoteRow, entryId: string, { title, body, tags, details }:
 /** Makes entries of a note the way it was read, in place of the one in its own words. */
 async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteReading): Promise<void> {
   const { ownerId, id: noteId } = note;
-  // About old photos it is one entry with them, however much it tells.
+  // About old photos it is one entry with them, however much it tells. So is one that you wrote as one, by hand.
   const shown = await shownIn(tx, ownerId, noteId);
-  const read = shown ? reading.parts.map(wasThere) : reading.parts;
+  const byHand = shown?.byHand ?? null;
+  const read = shown && !byHand ? reading.parts.map(wasThere) : reading.parts;
   const its = await entriesOfNote(tx, noteId);
   // You were quicker, or it is part of an entry with other notes: that stays as it is.
   if (its.length === 0 || its.some((entry) => !entry.untouched || entry.noteIds.length > 1)) return;
@@ -170,12 +171,12 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
       const nearly = nearlyCalled(mine, { kind, name, placeId: kind === "dish" ? placeId : null });
       return nearly.length > 0 ? { ...one, candidates: nearly, nearly: true } : one;
     });
-    const built = await withGuesses(tx, ownerId, near, mine, decided, before, note.day);
+    const built = (await withGuesses(tx, ownerId, near, mine, decided, before, note.day)).filter(({ link: { thing } }) => !isTakenOff(shown, thing));
     const { save, doubts: names } = drafted(note, entryId, part, built, mine, decided);
     doubts.push(...names);
     await learnWho(tx, built);
     if (shown) {
-      // The photos say who was there and where, so there is no more to ask.
+      // The photos say who was there and where, or you do, so there is no more to ask.
       saves.push(save);
       continue;
     }
@@ -190,9 +191,19 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
     gaps.push(...askGaps({ entryId, part, links: built }, { ...around, often: [...new Set([...comesUp, ...setAside, ...around.often])].slice(0, 4) }));
   }
   const [first, ...others] = saves;
-  if (shown && first && its[0]) {
-    await saveEntry(tx, ownerId, its[0].id, withShown(asOne([first, ...others], words), shown), { sourceId: partOf(noteId, 0), keep });
-    kept.push(its[0].id);
+  const [entry] = its;
+  if (shown && first && entry) {
+    const all = asOne([first, ...others], words);
+    if (byHand) {
+      const links = await tx.select({ role: entryLinks.role, thingId: entryLinks.thingId, detail: entryLinks.detail }).from(entryLinks).where(eq(entryLinks.entryId, entry.id)).orderBy(asc(entryLinks.position), asc(entryLinks.id));
+      const save = withGiven(all, shown.links, byHand, { title: entry.title, links });
+      await saveEntry(tx, ownerId, entry.id, save, { sourceId: partOf(noteId, 0), keep, severalPlaces: true });
+      // You said where it was, and your words what you had there.
+      const towns = await townIds(tx, ownerId);
+      const [place, another] = save.links.filter(({ role, thingId }) => role === "at" && !towns.has(thingId));
+      if (place && !another) await dishesTo(tx, ownerId, entry.id, place.thingId);
+    } else await saveEntry(tx, ownerId, entry.id, withShown(all, shown), { sourceId: partOf(noteId, 0), keep });
+    kept.push(entry.id);
   }
   await dropEntries(tx, its.map(({ id }) => id).filter((id) => !kept.includes(id)));
   await applyAnswers(tx, ownerId, noteId, kept);
@@ -281,8 +292,11 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
       return "done";
     }
     const [names, own] = [await namesInLog(db, note.ownerId), await listsOf(db, note.ownerId)];
-    const aboutPhotos = (await shownIn(db, note.ownerId, note.id)) !== null;
-    const reading = await readNote(asking, { date: note.day, text: words, aboutPhotos }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse: await tagsInUse(db, note.ownerId) });
+    const shown = await shownIn(db, note.ownerId, note.id);
+    const aboutPhotos = shown !== null && shown.byHand === null;
+    // Whoever puts a tag on an entry by hand and says no more about it may have done so in the words.
+    const put = shown?.byHand ? note.tagsOn.filter((tag) => !shown.byHand?.detailed.includes(norm(tag))) : [];
+    const reading = await readNote(asking, { date: note.day, text: words, aboutPhotos, put }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse: await tagsInUse(db, note.ownerId) });
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(waiting).for("update");
       // It was deleted meanwhile, or its words changed. Then it is still waiting, and read again.

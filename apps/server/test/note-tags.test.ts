@@ -58,8 +58,9 @@ describe("tags from what a note says", () => {
 
   it("are not crowded out by those of many trips", async () => {
     const save = (date: string, title: string, tag: string) => send("PUT", `/api/entries/${randomUUID()}`, { date, title, tags: [tag] }, 201);
-    for (let trip = 1; trip <= 42; trip += 1) for (const date of ["2019-01-01", "2019-01-02"]) await save(date, "Away", `Trip ${trip} 2019`);
-    await save("2019-01-03", "Fixed the oboe", "oboe");
+    // Without a day none of them is read, and there is nothing to wait for.
+    for (let trip = 1; trip <= 42; trip += 1) for (const date of ["2019-01", "2019-02"]) await save(date, "Away", `Trip ${trip} 2019`);
+    await save("2019-03", "Fixed the oboe", "oboe");
     const names = async () => (await tagsInUse(ctx.db, ownerId)).map(({ name }) => name);
     expect(await names()).toContain("oboe");
     expect((await names()).filter((name) => name.startsWith("Trip"))).toEqual([]);
@@ -70,7 +71,7 @@ describe("tags from what a note says", () => {
 
     // Of the others only those you use most are there, and any that is asked about.
     const others = Array.from({ length: 42 }, (_, at) => `often ${at}`);
-    for (const date of ["2019-01-04", "2019-01-05"]) for (const from of [0, 21]) await send("PUT", `/api/entries/${randomUUID()}`, { date, title: "Often", tags: others.slice(from, from + 21) }, 201);
+    for (const date of ["2019-04", "2019-05"]) for (const from of [0, 21]) await send("PUT", `/api/entries/${randomUUID()}`, { date, title: "Often", tags: others.slice(from, from + 21) }, 201);
     expect(await names()).not.toContain("oboe");
     expect((await tagsInUse(ctx.db, ownerId, ["oboe"])).map(({ name }) => name)).toContain("oboe");
   });

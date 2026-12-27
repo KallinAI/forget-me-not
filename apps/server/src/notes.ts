@@ -74,6 +74,7 @@ export function toNoteDTO(row: NoteRow, files: MediaRow[]): NoteDTO {
     status: row.status,
     reading: row.readState,
     media: files.map(toMediaDTO),
+    ...(row.given ? { byHand: true as const } : {}),
   };
 }
 
@@ -191,12 +192,12 @@ export async function tellDay(db: DbOrTx, ownerId: string, date: string, text: s
   });
 }
 
-/** Days that were told before that made a note, and that nothing came of yet. Done once, when the server starts. */
+/** Days that were told before that made a note, and that nobody made an entry for by hand. Done once, when the server starts. */
 export async function placeTold(db: Db): Promise<number> {
   const told = await db
     .select({ ownerId: days.ownerId, day: days.day, journal: days.journal })
     .from(days)
-    .where(and(isNotNull(days.journal), sql`not exists (select 1 from ${entries} where ${entries.ownerId} = ${days.ownerId} and ${entries.day} = ${days.day} and ${entries.source} <> 'note')`));
+    .where(and(isNotNull(days.journal), sql`not exists (select 1 from ${entries} where ${entries.ownerId} = ${days.ownerId} and ${entries.day} = ${days.day} and (${entries.source} <> 'note' or exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id} and n.given is not null)))`));
   for (const { ownerId, day, journal } of told) if (journal?.trim()) await tellDay(db, ownerId, day, journal);
   return told.length;
 }

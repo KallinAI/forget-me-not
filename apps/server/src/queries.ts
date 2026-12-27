@@ -317,20 +317,27 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
   // Who, where and which tags you said yourself, next to old photos you wrote about.
   const groupRows = noteIds.length > 0 && photoRows.length > 0 ? await db.select({ noteId: photoGroups.noteId, shown: photoGroups.shown }).from(photoGroups).where(and(eq(photoGroups.ownerId, ownerId), inArray(photoGroups.noteId, noteIds))) : [];
   const shownWith = new Map(groupRows.map(({ noteId, shown }) => [noteId, shown]));
-  const putOn = new Map(noteRows.map(({ id, tagsOn }) => [id, tagsOn]));
+  // And all that you put on an entry you wrote by hand.
+  const behind = new Map(noteRows.map(({ id, tagsOn, given }) => [id, { tagsOn, given }]));
   /** Whether anything in it is the assistant's. In your own words alone nothing is: a short note is its title, a long one its text, and its tags have a #. */
   const isFilledIn = ({ id, clioAt, title, body }: EntryRow): boolean => {
     if (clioAt === null) return false;
-    const yours = (sourceNotes.get(id) ?? []).flatMap((noteId) => shownWith.get(noteId) ?? []);
-    const yourTags = [...yours.flatMap(({ tags: put }) => put), ...(sourceNotes.get(id) ?? []).flatMap((noteId) => putOn.get(noteId) ?? [])].map((name) => name.toLowerCase());
+    const its = sourceNotes.get(id) ?? [];
+    const shown = its.flatMap((noteId) => shownWith.get(noteId) ?? []);
+    const byHand = its.flatMap((noteId) => behind.get(noteId)?.given ?? []);
+    const yours = [...shown, ...byHand];
+    const yourTags = [...shown.flatMap(({ tags: put }) => put), ...its.flatMap((noteId) => behind.get(noteId)?.tagsOn ?? [])].map((name) => name.toLowerCase());
     const said = `${title}\n${body}`.toLowerCase();
-    const isYourPhoto = (photo: PhotoRef) => yours.some(({ photos }) => photos.some((other) => other.id === photo.id));
+    const isAmong = (all: readonly { id: string }[], { id: one }: { id: string }) => all.some((other) => other.id === one);
+    const isYours = ({ thing, detail }: EntryLinkDTO) => yours.some(({ links }) => links.some((link) => link.thingId === thing.id)) && (byHand.length === 0 || byHand.some(({ links }) => links.some((link) => link.thingId === thing.id && Object.keys(detail).every((key) => key in link.detail))));
     return (
-      (title !== null && body !== null) ||
-      (photosByEntry.get(id) ?? []).some((photo) => !isYourPhoto(photo)) ||
-      eventsByEntry.has(id) ||
-      (linksByEntry.get(id) ?? []).some(({ thing }) => !yours.some(({ links }) => links.some(({ thingId }) => thingId === thing.id))) ||
-      (tagsByEntry.get(id) ?? []).some((tag) => !said.includes(`#${tag.toLowerCase()}`) && !yourTags.includes(tag.toLowerCase()))
+      (title !== null && body !== null && !byHand.some((given) => given.title === title)) ||
+      (photosByEntry.get(id) ?? []).some((photo) => !yours.some(({ photos }) => isAmong(photos, photo))) ||
+      (eventsByEntry.get(id) ?? []).some((event) => !byHand.some(({ events }) => isAmong(events, event))) ||
+      (linksByEntry.get(id) ?? []).some((link) => !isYours(link)) ||
+      (tagsByEntry.get(id) ?? []).some((tag) => !said.includes(`#${tag.toLowerCase()}`) && !yourTags.includes(tag.toLowerCase())) ||
+      // With a tag that you put there yourself, what it says more about may still be the assistant's.
+      (byHand.length > 0 && (valuesByEntry.get(id) ?? []).some(({ detailId, thing, words }) => !byHand.some(({ values }) => values.some((value) => value.detailId === detailId && value.thingId === (thing?.id ?? null) && value.words === words))))
     );
   };
 

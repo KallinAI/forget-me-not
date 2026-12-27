@@ -80,6 +80,28 @@ export const entryLinkSave = z
     }
   });
 
+/** All that an entry says, and what it was built from. */
+const entrySays = {
+  /** At the precision it is known, or "unknown". */
+  date: entryDate,
+  title: z.string().max(300).nullish(),
+  body: z.string().max(50_000).nullish(),
+  tags: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  /** What it says for the details of its tags. Left out by an app that knows of none: the entry keeps what it says there. */
+  tagValues: z.array(tagValueSave).max(100).optional(),
+  links: z.array(entryLinkSave).max(60).default([]),
+  /** Quick notes this entry was built from. */
+  noteIds: z.array(id).max(100).default([]),
+  /** Files this entry was built from that are not already covered by one of those notes. */
+  mediaIds: z.array(id).max(200).default([]),
+  /** Photos in Immich this entry was built from. Left out by an app that knows of none: the entry keeps the ones it has. */
+  photos: z.array(photoRef).max(500).optional(),
+  /** Calendar events this entry was built from. Left out, the entry keeps the ones it has. */
+  events: z.array(eventRef).max(60).optional(),
+};
+export const entryAsOpened = z.strictObject(entrySays);
+export type EntryAsOpened = z.output<typeof entryAsOpened>;
+
 /**
  * A whole entry as it should be after saving: its words, links, tags and what
  * it was built from. Saving replaces all of them. The app makes up the entry's
@@ -87,27 +109,21 @@ export const entryLinkSave = z
  */
 export const entrySave = z
   .strictObject({
-    /** At the precision it is known, or "unknown". */
-    date: entryDate,
-    title: z.string().max(300).nullish(),
-    body: z.string().max(50_000).nullish(),
+    ...entrySays,
     /** Only confirmed entries are part of the log. */
     status: z.enum(ENTRY_STATUSES).default("confirmed"),
-    tags: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
-    /** What it says for the details of its tags. Left out by an app that knows of none: the entry keeps what it says there. */
-    tagValues: z.array(tagValueSave).max(100).optional(),
-    links: z.array(entryLinkSave).max(60).default([]),
     newThings: z.array(newThing).max(30).default([]),
-    /** Quick notes this entry was built from. */
-    noteIds: z.array(id).max(100).default([]),
-    /** Files this entry was built from that are not already covered by one of those notes. */
-    mediaIds: z.array(id).max(200).default([]),
-    /** Photos in Immich this entry was built from. Left out by an app that knows of none: the entry keeps the ones it has. */
-    photos: z.array(photoRef).max(500).optional(),
-    /** Calendar events this entry was built from. Left out, the entry keeps the ones it has. */
-    events: z.array(eventRef).max(60).optional(),
     /** Who the new people in this entry are in Immich, so its photos of them are recognized from now on. */
     photoPeople: z.array(photoPersonNamed).max(30).default([]),
+    /**
+     * What the entry said when it was opened to be changed. Then only what is
+     * different from that is changed, and whatever became of the entry in the
+     * meantime stays (`onTopOf`). Left out for one that was never saved before,
+     * and by an app that does not know of this.
+     */
+    opened: entryAsOpened.optional(),
+    /** Where it is written, as a timezone name such as America/Chicago. */
+    timezone: z.string().min(1).max(64).optional(),
   })
   .superRefine((entry, ctx) => {
     if (!entry.title?.trim() && !entry.body?.trim() && entry.links.length === 0 && !entry.tagValues?.length) {

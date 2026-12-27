@@ -1,8 +1,10 @@
 import {
+  type EntryAsOpened,
   type EntryDTO,
   type EntrySave,
   type EventDTO,
   type EventRef,
+  isDay,
   type LinkDetail,
   type LinkRole,
   type LookupHit,
@@ -35,6 +37,7 @@ import {
   PROGRESS_CHOICES,
   REACTION_CHOICES,
   readWhen,
+  thisTimezone,
   typedWhen,
   workWord,
 } from "@/lib/format";
@@ -82,6 +85,8 @@ export interface Draft {
   events: EventRef[];
   /** Other entries that became part of it, and go once it is saved. */
   joined: string[];
+  /** What it said when it was opened. Only what you change about that is changed, so nothing gets lost that was added to it meanwhile. */
+  opened?: EntryAsOpened;
 }
 
 /** A blank entry for a day. */
@@ -154,7 +159,7 @@ export function draftOfEvent(date: string, event: EventDTO): Draft {
 }
 
 export function draftOf(entry: EntryDTO): Draft {
-  return {
+  const draft: Draft = {
     id: entry.id,
     existing: true,
     when: typedWhen(entry.date),
@@ -169,6 +174,7 @@ export function draftOf(entry: EntryDTO): Draft {
     events: entry.sources.events,
     joined: [],
   };
+  return { ...draft, opened: whatItSays(draft) };
 }
 
 /** Makes another entry part of the one being written: its words, who and what, and everything it was built from. */
@@ -191,28 +197,38 @@ export function joinInto(draft: Draft, entry: EntryDTO): Draft {
   };
 }
 
+/** What is said for the details of the tags it has. A tag that was taken out takes along what was said for it. */
+function valuesIn(draft: Draft): DraftValue[] {
+  const tags = typedTags(draft.tags);
+  return draft.values.filter((value) => valueText(value).trim() !== "" && tags.some((tag) => norm(tag) === norm(value.tag)));
+}
+
+/** Everything the entry says the way it is written here. */
+const whatItSays = (draft: Draft): EntryAsOpened => ({
+  date: readWhen(draft.when) ?? "",
+  title: draft.title.trim() || null,
+  body: draft.body.trim() || null,
+  tags: typedTags(draft.tags),
+  tagValues: valuesIn(draft).map((value) => ({ tag: value.tag, detail: value.detail, ...(value.thing ? { thingId: value.thing.id } : { words: valueText(value).trim() }), set: value.set })),
+  links: draft.links.map((link) => ({ thingId: link.thing.id, role: link.role, detail: link.detail })),
+  noteIds: draft.notes.map((note) => note.id),
+  mediaIds: draft.mediaIds,
+  photos: draft.photos,
+  events: draft.events,
+});
+
 /** What gets sent when the entry is saved. */
 export function toSave(draft: Draft): EntrySave {
   // A new dish belongs to the place this entry is at.
   const place = draft.links.find((link) => link.role === "at")?.thing;
-  const tags = typedTags(draft.tags);
-  // A tag that was taken out takes what was said for it along.
-  const values = draft.values.filter((value) => valueText(value).trim() !== "" && tags.some((tag) => norm(tag) === norm(value.tag)));
   const fresh = new Map<string, DraftThing>();
-  for (const { thing } of [...draft.links, ...values]) if (thing?.fresh) fresh.set(thing.id, thing);
+  for (const { thing } of [...draft.links, ...valuesIn(draft)]) if (thing?.fresh) fresh.set(thing.id, thing);
   return {
-    date: readWhen(draft.when) ?? "",
-    title: draft.title.trim() || null,
-    body: draft.body.trim() || null,
+    ...whatItSays(draft),
     status: "confirmed",
-    tags,
-    tagValues: values.map((value) => ({ tag: value.tag, detail: value.detail, ...(value.thing ? { thingId: value.thing.id } : { words: valueText(value).trim() }), set: value.set })),
-    links: draft.links.map((link) => ({ thingId: link.thing.id, role: link.role, detail: link.detail })),
     newThings: [...fresh.values()].map((thing) => toNewThing(thing, place)),
-    noteIds: draft.notes.map((note) => note.id),
-    mediaIds: draft.mediaIds,
-    photos: draft.photos,
-    events: draft.events,
+    ...(draft.opened ? { opened: draft.opened } : {}),
+    timezone: thisTimezone(),
     photoPeople: draft.links.flatMap((link) =>
       link.immichId && link.role === "with" ? [{ immichId: link.immichId, personId: link.thing.id }] : [],
     ),
@@ -400,6 +416,9 @@ export function EntryEditor(props: {
     save.reset();
   }
 
+  // The words of an entry you wrote by hand are the ones in the boxes below.
+  const notes = draft.notes.filter(({ byHand }) => !byHand);
+  const comesBack = notes.length > 0 ? "your note" : draft.notes.length > 0 && isDay(readWhen(draft.when) ?? "") ? "it" : null;
   const place = draft.links.find((link) => link.role === "at")?.thing ?? null;
   const pending = [...draft.links.map((link) => link.thing), ...draft.values.flatMap(({ thing }) => thing ?? [])];
   const problem = missing ?? (sameName.length > 0 ? null : (save.error?.message ?? remove.error?.message ?? null));
@@ -409,10 +428,10 @@ export function EntryEditor(props: {
     <View style={styles.card}>
       <Text style={styles.cardTitle}>{draft.existing ? "Edit entry" : "New entry"}</Text>
 
-      {draft.notes.length > 0 ? (
+      {notes.length > 0 ? (
         <View style={styles.sources}>
-          <Text style={styles.label}>From your {draft.notes.length === 1 ? "note" : "notes"}</Text>
-          {draft.notes.map((note) => (
+          <Text style={styles.label}>From your {notes.length === 1 ? "note" : "notes"}</Text>
+          {notes.map((note) => (
             <View key={note.id} style={styles.sourceRow}>
               <Text style={styles.sourceText} numberOfLines={3}>
                 <Text style={styles.sourceTime}>{formatTime(note.capturedAt, note.timezone)} </Text>
@@ -536,8 +555,8 @@ export function EntryEditor(props: {
       {confirmingDelete ? (
         <View style={styles.question}>
           <Text style={styles.questionText}>
-            {draft.notes.length > 0
-              ? "Delete this entry? You can put your note back at the bottom of its day. People and places you added yourself stay."
+            {comesBack
+              ? `Delete this entry? You can put ${comesBack} back at the bottom of its day. People and places you added yourself stay.`
               : "Delete this entry? People and places stay."}
           </Text>
           <View style={styles.actions}>

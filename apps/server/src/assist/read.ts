@@ -3,7 +3,7 @@ import type { z } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { norm, SMALL, words } from "./match.ts";
 import { buildRequest, type DayMaterial, type SavedEntry } from "./prompt.ts";
-import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
+import { type Assistant, AssistantProblem, type AssistantRequest, NoLongerThere } from "./provider.ts";
 import { alike, tidyReply } from "./reply.ts";
 import { checkWishes, linesThatAsk, wishRequest, withoutWishes } from "./wishes.ts";
 
@@ -138,6 +138,8 @@ export function asker(assistant: Assistant, transcript: StoredExchange[]): { ask
         invalid: true,
       });
     } catch (error) {
+      // Nothing went wrong with the model: what it was to be asked about was deleted or written anew.
+      if (error instanceof NoLongerThere) throw error;
       const problem =
         error instanceof AssistantProblem
           ? error

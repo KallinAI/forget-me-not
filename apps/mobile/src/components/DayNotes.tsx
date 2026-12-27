@@ -91,14 +91,14 @@ export function BirthdaysDown({ notes, asked }: { notes: DayNoteDTO[]; asked: As
   );
 }
 
-/** Notes you deleted, to put back. Nothing you jotted down is ever really gone. */
+/** Notes you deleted, and entries you wrote by hand, to put back. Nothing you jotted down is ever really gone. */
 export function DeletedNotes(props: { notes: DayNoteDTO[]; onPutBack: (id: string) => void; busy: boolean; problem: string | null }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const [open, setOpen] = useState(false);
   const deleted = props.notes.filter((note) => note.status === "dismissed");
   if (deleted.length === 0) return null;
-  const count = plural(deleted.length, "deleted note", "deleted notes");
+  const count = deleted.some(({ byHand }) => byHand) ? plural(deleted.length, "deleted entry", "deleted entries") : plural(deleted.length, "deleted note", "deleted notes");
   return (
     <View style={styles.block}>
       <View style={styles.start}>

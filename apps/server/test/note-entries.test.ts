@@ -387,6 +387,19 @@ describe("what you deleted", () => {
     expect((await day(date)).notes).toMatchObject([{ reading: "done" }]);
   });
 
+  it("is read in its new words right away when you change it just then", async () => {
+    const date = "2026-02-27";
+    lined.notes.set("Sledding", [form("Sledding", { people: ["Dana"], how: "in_person" })]);
+    const open = holdModel();
+    const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: `${date}T18:00:00Z`, timezone: "UTC", text: "Sledding with Dana" }, 201);
+    await expect.poll(() => shapes.length).toBe(1);
+    await send("PATCH", `/api/notes/${note.id}`, { text: "Sledding with Dana, twice" });
+    open();
+    await ctx.settled();
+    // That is no failed try, after which it would wait.
+    expect(await day(date)).toMatchObject({ entries: [{ title: "Sledding with Dana, twice", filledIn: true }], notes: [{ reading: "done" }] });
+  });
+
   it("is not read when only a list is left of it", async () => {
     const date = "2026-02-13";
     lined.lists.set("Dune", [{ name: "Dune", list: "To read", workMedium: "book" }]);
@@ -790,7 +803,7 @@ describe("from before notes were entries", () => {
     await placeTold(ctx.db);
     await ctx.settled();
     expect(await day("2026-05-02")).toMatchObject({ journal: null, entries: [{ body: "Dinner with Dana.\nLate night." }], notes: [{ day: "2026-05-02" }] });
-    expect(await day("2026-05-03")).toMatchObject({ journal: "A day with an entry", entries: [{ title: "By hand" }], notes: [] });
+    expect(await day("2026-05-03")).toMatchObject({ journal: "A day with an entry", entries: [{ title: "By hand" }], notes: [{ text: "By hand", byHand: true }] });
   });
 
   it("an app that asks for suggestions gets the day as entries, once", async () => {

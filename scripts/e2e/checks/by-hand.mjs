@@ -1,4 +1,4 @@
-// Writing entries by hand in a real browser: new people and places, the "is this the same one?" question, editing and deleting.
+// Writing entries by hand in a real browser: new people and places, the "is this the same one?" question, what is filled in, editing and deleting.
 //   node by-hand.mjs <base> <email> <stack log> <shots folder>
 import { readFileSync } from "node:fs";
 import { open } from "./session.mjs";
@@ -11,6 +11,8 @@ const shot = (name) => page.screenshot({ path: `${shots}/${name}.png` });
 let failed = 0;
 const say = (what, ok) => { if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${what}`); };
 const has = async (text) => (await page.getByText(text, { exact: false }).count()) > 0;
+const seen = (text) => page.getByText(text, { exact: false }).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+const gone = (text) => page.getByText(text, { exact: false }).first().waitFor({ state: "detached", timeout: 15000 }).then(() => true, () => false);
 const button = (name) => page.getByRole("button", { name, exact: true });
 const api = (method, path, body) => page.evaluate(async ({ method, path, body }) => {
   const res = await fetch(path, { method, credentials: "include", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -120,6 +122,46 @@ const after = (await api("GET", `/api/days/${day}`)).json;
 say("the entry is gone, and the others stay", !after.entries.some((e) => e.title === "Started The Dispossessed") && after.entries.length === 3);
 things = (await api("GET", "/api/things")).json;
 say("the book it mentioned stays in the log", things.some((t) => t.name === "The Dispossessed"));
+
+// ---- What you write is read, too, and what you put there stays ---------------------------
+const evening = "2026-12-15";
+const entryThere = async () => (await api("GET", `/api/days/${evening}`)).json.entries[0];
+await page.goto(`${base}/day/${evening}`, { waitUntil: "networkidle" });
+await button("Write an entry by hand").click();
+await page.getByLabel("Title").fill("Dinner with Priya at Joe's");
+await page.getByLabel("More about it").fill("The short rib was as good as ever.");
+await button("Add: With someone").click();
+await page.getByLabel("Who were you with?").fill("sam");
+await button("Choose Sam Rivera").click();
+await button("In person").click();
+await page.getByRole("textbox", { name: "Tags", exact: true }).fill("food");
+await button("Save").click();
+say("what you write by hand is filled in", (await seen("Filled in for you.")) && (await has("with Priya · in person")) && (await has("at Joe's Diner")) && (await has("ate Short rib")));
+say("next to what you put there yourself", (await has("with Sam Rivera · in person")) && (await has("#food")));
+await shot("13-filled-in");
+await button("Just what I put there for Dinner with Priya at Joe's").click();
+say("one press takes off what was added", (await gone("with Priya · in person")) && !(await has("Filled in for you.")) && !(await has("ate Short rib")));
+say("and nothing else", (await has("with Sam Rivera · in person")) && (await has("#food")) && (await has("The short rib was as good as ever.")));
+await button("Fill in Dinner with Priya at Joe's for me").click();
+say("it can be filled in again", (await seen("with Priya · in person")) && (await has("with Sam Rivera · in person")));
+
+// Something is added to it elsewhere while you have it open.
+await button("Edit Dinner with Priya at Joe's").click();
+say("its own words are not a note that could be taken out", !(await has("From your note")));
+await api("POST", "/api/tags/winter/entries", { entries: [(await entryThere()).id], on: true });
+await page.getByLabel("Title").fill("Late dinner with Priya at Joe's");
+await button("Save").click();
+await button("Edit Late dinner with Priya at Joe's").waitFor({ timeout: 15000 });
+const late = await entryThere();
+say(`saving keeps what was added meanwhile (${late.tags.join(", ")})`, late.tags.includes("winter") && late.tags.includes("food") && late.links.some(({ thing }) => thing.name === "Priya"));
+
+await button("Edit Late dinner with Priya at Joe's").click();
+await button("Delete").click();
+say("deleting it says how to get it back", await has("You can put it back at the bottom of its day."));
+await button("Yes, delete it").click();
+await button("Show 1 deleted entry").click();
+await page.getByRole("button", { name: /^Put back: Late dinner/ }).click();
+say("and it comes back with everything on it", (await seen("with Sam Rivera · in person")) && (await seen("with Priya · in person")) && (await has("#food")) && (await entryThere()).id === late.id);
 
 // ---- Going to another day ----------------------------------------------------------------
 await page.goto(`${base}/day/2026-12-18`, { waitUntil: "networkidle" });

@@ -1,5 +1,5 @@
 import { type EntryDTO, formatEntryDate, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@forget-me-not/schema";
-import { and, desc, eq, exists, gte, isNotNull, lte, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, exists, gte, isNotNull, isNull, lte, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";
 import type { Db } from "./db/client.ts";
@@ -172,7 +172,8 @@ async function findTexts(db: Db, ownerId: string, look: Look, when: When): Promi
     .select({ date: notes.day, text: sql<string>`concat_ws(' ', ${notes.text}, ${said.words})`.as("text") })
     .from(notes)
     .leftJoinLateral(said, sql`true`)
-    .where(and(eq(notes.ownerId, ownerId), ne(notes.status, "dismissed"), isDayOf(notes.day, when), ...look.map(word), noEntrySaysSo(notes.day)))
+    // The words of an entry you wrote by hand are found with that.
+    .where(and(eq(notes.ownerId, ownerId), ne(notes.status, "dismissed"), isNull(notes.given), isDayOf(notes.day, when), ...look.map(word), noEntrySaysSo(notes.day)))
     .orderBy(desc(notes.day), desc(notes.capturedAt))
     .limit(TEXTS)
     .as("in_notes");

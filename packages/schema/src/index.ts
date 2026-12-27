@@ -17,6 +17,7 @@ export * from "./names.ts";
 export * from "./noteParts.ts";
 export * from "./notes.ts";
 export * from "./oldNotes.ts";
+export * from "./onTop.ts";
 export * from "./pasted.ts";
 export * from "./pastedFile.ts";
 export { NOT_FOR_THE_LOG, sortIn, useIn } from "./pastedLines.ts";

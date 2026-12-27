@@ -62,6 +62,7 @@ import { type Assistant, AssistantProblem } from "./assist/provider.ts";
 import { takeOffBirthday } from "./assist/seeToBirthdays.ts";
 import { areSame } from "./assist/verify.ts";
 import type { Auth } from "./auth.ts";
+import { keepAdded, saveByHand } from "./byHand.ts";
 import {
   answerFace,
   type Connect,
@@ -77,7 +78,7 @@ import { dayPhotos, photoImage, photosOfDays } from "./connect/photos.ts";
 import { changeGroup, photoQueue } from "./connect/queue.ts";
 import { getDay, listDays, setDayStatus } from "./days.ts";
 import type { Db } from "./db/client.ts";
-import { confirmEntry, deleteEntry, saveEntry } from "./entries.ts";
+import { confirmEntry, deleteEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
 import { collectLog } from "./export/log.ts";
 import { zipOf } from "./export/zip.ts";
@@ -471,8 +472,8 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const body = entrySave.safeParse(sent);
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       try {
-        const result = await saveEntry(db, c.get("user").id, id.data, body.data);
-        // A note you took out of an entry is one of its own again.
+        const result = await saveByHand(db, c.get("user").id, id.data, body.data, { isRead: assisted });
+        // Its words are there to be read, and a note you took out of an entry is one of its own again.
         onNoteWaiting?.();
         return c.json(result.entry, result.created ? 201 : 200);
       } catch (error) {
@@ -492,6 +493,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const there =
         id.success &&
         (await db.transaction(async (tx) => {
+          await keepAdded(tx, ownerId, id.data);
           if (!(await confirmEntry(tx, ownerId, id.data))) return false;
           await confirmGuesses(tx, ownerId, id.data);
           return true;

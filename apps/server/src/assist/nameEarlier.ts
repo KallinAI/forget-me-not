@@ -3,7 +3,7 @@ import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, entryLinks, notes, things } from "../db/schema.ts";
 import { entriesOfNote, type PlacedEntry, wordsOfNote } from "../placing.ts";
-import { shownIn } from "../shown.ts";
+import { isTakenOff, shownIn } from "../shown.ts";
 import { addThings, SaveProblem } from "../things.ts";
 import { answerFromDay, decisions } from "./clarify.ts";
 import { type Doubt, guessIn, keepDoubts } from "./doubts.ts";
@@ -95,7 +95,7 @@ async function putThere(tx: DbOrTx, note: NoteRow, its: readonly PlacedEntry[], 
     const isOfNote = (name: string) => entry.noteIds.length < 2 || isNamedIn(words, name);
     const links = part.links.filter(({ role, name }) => role === "mentioned" && isOfNote(name)).map((link) => ({ ...link, name: asSaid(link.name, mine, part.words) }));
     const fresh = buildLinks(noteId, { title: "", body: null, tags: [], notes: [], photos: [], links: links.filter(({ name }) => !isLeftOut(name, mine, decided, before)).map(mention) }, mine, decided);
-    const all = (await withGuesses(tx, ownerId, [...known, ...fresh], mine, decided, before, note.day)).filter(({ link: { role, thing } }) => role === "mentioned" && !there.some(({ id }) => id === thing.id));
+    const all = (await withGuesses(tx, ownerId, [...known, ...fresh], mine, decided, before, note.day)).filter(({ link: { role, thing } }) => role === "mentioned" && !there.some(({ id }) => id === thing.id) && !isTakenOff(shown, thing));
 
     await addThings(tx, ownerId, all.flatMap(({ link: { thing } }) => (thing.fresh ? [{ id: thing.id, kind: thing.kind, name: thing.name, ...thing.fresh }] : [])), "note");
     if (all.length > 0) await tx.insert(entryLinks).values(all.map(({ link }, index) => ({ entryId: entry.id, thingId: link.thing.id, role: link.role, detail: link.detail, position: 100 + index })));

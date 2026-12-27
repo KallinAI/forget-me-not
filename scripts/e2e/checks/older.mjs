@@ -103,8 +103,9 @@ await shot("older-other-words");
 await until(async () => (await older("leaks")).lookedAt !== null);
 
 // ── One that is known only by what has it ──────────────────────────────────
-await byHand("2025-12-01", { title: "Tomatoes on the windowsill", tags: ["plants"] });
-await byHand("2025-12-02", { title: "Watered the plants" });
+// Without a day they are not read when they are written, or they would have the tag by now.
+await byHand("2025-12", { title: "Tomatoes on the windowsill", tags: ["plants"] });
+await byHand("2025-12", { title: "Watered the plants" });
 await page.goto(`${base}/tag/plants`, { waitUntil: "networkidle" });
 say("without a word on what it is for, it looks when you ask", await seen("Look for older entries it fits") && !(await has("Does #plants fit")));
 await button("Look for older entries it fits").click();
@@ -115,8 +116,8 @@ say("a no says so", await seen("None of them got #plants.") && (await tagged("pl
 await shot("older-none");
 
 // ── What the tag says more about ───────────────────────────────────────────
-await byHand("2025-12-03", { title: "Got Dana a teapot for her birthday" });
-await byHand("2025-12-04", { title: "Gift from Omar: a scarf", tags: ["gift"] });
+await byHand("2025-12", { title: "Got Dana a teapot for her birthday" });
+await byHand("2025-12", { title: "Gift from Omar: a scarf", tags: ["gift"] });
 await page.goto(`${base}/tag/gift`, { waitUntil: "networkidle" });
 await button("Look for older entries it fits").click();
 say("what it says for the details is there to see", await seen("Does #gift fit this older entry?") && await has("teapot") && await has("To: Dana"), await page.locator("body").innerText());
@@ -163,6 +164,8 @@ await page.unroute("**/api/tags/leaks/older");
 
 // ── Many ───────────────────────────────────────────────────────────────────
 for (let at = 1; at <= 11; at++) await byHand(`2025-10-${String(at).padStart(2, "0")}`, { title: `Balcony, part ${at}` });
+// One that is read after the tag is made would have it already.
+await until(async () => (await day("2025-10-11")).notes.every(({ reading }) => reading === "done"));
 await api("PUT", "/api/tags/outside", { about: "whatever we do on our balcony" });
 await until(async () => (await api("GET", "/api/tags/outside/older")).json.found.length === 11);
 await page.goto(`${base}/tag/outside`, { waitUntil: "networkidle" });

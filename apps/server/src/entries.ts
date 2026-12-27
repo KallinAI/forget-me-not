@@ -200,8 +200,8 @@ export async function deleteEntry(db: Db, ownerId: string, entryId: string): Pro
     const before = await sourceNoteIds(tx, entryId);
     const linked = await thingsIn(tx, [entryId]);
     await dropEntries(tx, [entryId]);
-    await dropUnused(tx, ownerId, linked);
     await settleNotes(tx, ownerId, before, "dismiss");
+    await dropUnused(tx, ownerId, linked);
     await keepTheRest(tx, before);
     return true;
   });

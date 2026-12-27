@@ -260,6 +260,13 @@
       "when": 1798326537847,
       "tag": "0036_photos_off",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798328512282,
+      "tag": "0037_given_by_hand",
+      "breakpoints": true
     }
   ]
 }

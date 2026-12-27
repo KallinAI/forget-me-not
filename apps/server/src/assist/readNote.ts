@@ -49,7 +49,7 @@ export interface NoteReading {
 
 export async function readNote(
   assistant: Assistant,
-  { date, text, aboutPhotos = false }: { date: string; text: string; aboutPhotos?: boolean },
+  { date, text, aboutPhotos = false, put = [] }: { date: string; text: string; aboutPhotos?: boolean; put?: readonly string[] },
   log: LogNames & { lists: KnownList[]; filled?: FilledList[]; inUse: OwnTag[] },
   transcript: StoredExchange[] = [],
 ): Promise<NoteReading> {
@@ -126,6 +126,11 @@ export async function readNote(
   for (const { before, tag } of logged) {
     const part = before === null ? undefined : (partFor({ tag, words: before }, parts) ?? parts.at(-1));
     if (part) putTag(part, tag);
+  }
+  // What it says for the details of tags that somebody put on it by hand (`put`) is still to be found.
+  for (const tag of put) {
+    const part = partFor({ tag, words: rest }, parts) ?? parts[0];
+    if (part && withDetails(tag, log.inUse)) putTag(part, tag);
   }
   await detailParts(assistant, rest, parts, log.inUse, transcript, log.people);
   return { parts: await withEverybody([...parts, ...(await inLog())]), wishes, list, onlyList };

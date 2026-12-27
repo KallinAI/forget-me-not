@@ -29,6 +29,7 @@ Since 2026-12-24 it has a new name, the flower as its logo, and a new look in th
 Being worked on, in this order:
 
 - [x] Taking photos off a day that have nothing to do with it, with a way back. They stay in Immich
+- [x] Entries written by hand are filled in like notes, also the ones made from photos. The owner's own entries showed that nobody and nothing named in them was found. What you picked yourself stays, and a save no longer undoes what was added while you had the entry open
 - [ ] The owner's own entries as test cases: before an update goes out, every note is read again on a private copy and checked for who, where, what and tags, and then searched the way one would. That copy is never in this repository
 - [ ] Moving something from one list to another in one tap
 - [ ] What testers found on 2026-12-24: sharing into the Android app and its widget after Android has closed the app, and places where words you typed can get lost
@@ -136,6 +137,7 @@ Any day, whenever you like:
 - Questions about what was not clear, like whether "Sam" is Sam Okafor or who was at dinner, on the day and together on a page of their own. The entry is in the log either way, and any question can be skipped
 - The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them, each group one tap from an entry. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once. The day's screenshots are in a group of their own
 - What has nothing to do with the day can be taken off it, a photo or a whole group. It is gone from the day and from its entries, stays in Immich, and can be put back whenever you like
+- An entry written by hand, or started from a group of photos, is filled in as well. Whom and what you picked stays, whoever and whatever else your words name is added next to it, and one tap takes the additions off again
 - What was in your calendar that day, next to your entries. An event is only what was planned: it becomes part of the log when you make an entry of it
 - An evening reminder on the phone, if you want one
 - Birthdays from what you write. "Mom's birthday is March 14" or "Dana turned 40 today" goes on their page, and one tap takes it off again. After "Dana's birthday dinner" you are asked when it is

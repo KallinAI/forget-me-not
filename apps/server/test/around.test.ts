@@ -205,6 +205,31 @@ describe("photos of a day", () => {
     expect(lunch).toMatchObject({ links: [], sources: { photos: [] } });
   });
 
+  it("are on an entry you wrote by hand, unless you picked some yourself", async () => {
+    const save = async (date: string, some: Partial<EntrySave> = {}) => {
+      await send("PUT", `/api/entries/${randomUUID()}`, { date, title: "Dinner was great, we stayed for hours", timezone: "America/Chicago", ...some }, 201);
+      await ctx.settled();
+    };
+    const [without, withOne] = ["2026-02-21", "2026-02-22"];
+    await save(without, { tags: ["treat"] });
+    const its = [taken(without, "19:05", JOES, GRANDMA), taken(without, "20:10", JOES)];
+    expect(await look(without)).toMatchObject({ changed: 1 });
+    const entry = await only(without);
+    expect(said(entry)).toEqual(["with Grandma photos in_person", "at Joe's Diner photos"]);
+    expect(photosOf(entry)).toEqual(its.map(({ id }) => id));
+    expect(entry).toMatchObject({ tags: ["treat"], filledIn: true });
+    // Your tag is on it with your own words too, and the photos are not.
+    await send("POST", `/api/notes/${entry.sources.notes[0]?.id}/own-words`);
+    expect(await only(without)).toMatchObject({ tags: ["treat"], links: [], filledIn: false, sources: { photos: [] } });
+
+    const mine = taken(withOne, "19:05", JOES);
+    taken(withOne, "20:10", JOES, GRANDMA);
+    await save(withOne, { photos: [{ id: mine.id, kind: "photo", takenAt: clock(withOne, "19:05"), latitude: null, longitude: null }] });
+    expect(await look(withOne)).toMatchObject({ changed: 0 });
+    expect(photosOf(await only(withOne))).toEqual([mine.id]);
+    expect(said(await only(withOne))).toEqual([]);
+  });
+
   it("say who an open name is, and how you were with somebody", async () => {
     const date = "2026-02-06";
     const sam = face("Sam Reyes");

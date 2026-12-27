@@ -655,6 +655,18 @@ Built 2026-12-22. What was settled while building it:
 - An app from before keeps working. Where it asks for suggestions it is told to update.
 - Not built: answers that say they rest on something that was filled in for you.
 
+Entries written by hand are filled in too, built 2026-12-26. Until then only notes were read, so a whole story written on a card of photos ("Make an entry") had nobody in it and no tag. What was settled while building it:
+
+- What you put there yourself stays the way you put it: the title, who and where, tags and what they say more about, photos. The assistant only adds what the words name besides, and the entry says that something was filled in. "Just what I put there" takes that off again and nothing else, and "That's right" makes all of it yours.
+- A name in the text means whoever you picked, so nobody asks which Sam it was. What you left out is not asked about either.
+- New words are read when you add them later. What you took off stays off, and a change without a new word in it is not read.
+- One without words, or without a whole date, has nothing to read or no day that it is about, and stays as it is.
+- It is one entry whatever it tells of, and is never joined with others by itself.
+- Behind it is a note, as behind any other entry, with its words and what you put there. It is not shown as one and in no export. Deleting the entry and putting it back brings back the very same entry.
+- Entries from before are read once, when the server starts with this version.
+- An entry can change while you have it open: the assistant got to it just then, or you changed it on another device. Saving changes only what you changed about it. Until then a save undid whatever had come in meanwhile, for every entry.
+- Not built: reading what you add by hand to an entry that came of a note or an import.
+
 The run each night, built 2026-12-22:
 
 - A day is over at four in the morning, where you are. The server looks every ten minutes for days that are over and whose notes changed since it last went over them. So a note added to last Tuesday has that day gone over again about ten minutes after you stop writing.

@@ -29,6 +29,19 @@ export function lookAgainIn(notes: readonly NoteDTO[], assistant: boolean): numb
 
 export const notesOf = (entries: readonly EntryDTO[] | undefined): NoteDTO[] => (entries ?? []).flatMap((entry) => entry.sources.notes);
 
+/** Follows an entry that was just written by hand until it was read, so that its page shows what that added. */
+export function useFollow(entry: EntryDTO | null): void {
+  const showing = useIsFocused();
+  const notesIn = (now: EntryDTO | undefined) => notesOf([now ?? entry ?? []].flat());
+  const { data } = useQuery({
+    queryKey: ["log", "entry", entry?.id],
+    queryFn: () => api.entry(entry?.id ?? ""),
+    enabled: entry !== null,
+    refetchInterval: ({ state }) => showing && lookAgainIn(notesIn(state.data), true),
+  });
+  useRefreshWhenRead(stillToCome(notesIn(data), true) !== null);
+}
+
 /** How often to see whether notes are still held up, as long as some wait. */
 const HELD_UP_MS = 5000;
 

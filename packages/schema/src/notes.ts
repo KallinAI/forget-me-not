@@ -126,6 +126,8 @@ export interface NoteDTO {
   media: MediaDTO[];
   /** With an entry: how many others came of the same note. Left out when there are none. */
   otherEntries?: number;
+  /** You wrote its entry by hand, and these are the words of that. */
+  byHand?: true;
 }
 
 /** What has not been filled in yet, and what is in the way when that is for more than a moment. */

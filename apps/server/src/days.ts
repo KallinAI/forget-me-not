@@ -154,7 +154,7 @@ export async function listDays(db: Db, ownerId: string, filter: { limit?: number
   const limit = Math.min(filter.limit ?? 30, 366);
   const result = await db.execute<DaySummaryDTO & Record<string, unknown>>(sql`
     with seen as (
-      select day from notes where owner_id = ${ownerId} and status <> 'dismissed'
+      select day from notes where owner_id = ${ownerId} and status <> 'dismissed' and given is null
       union
       select day from entries where owner_id = ${ownerId} and date_precision = 'day'
       union
@@ -164,7 +164,7 @@ export async function listDays(db: Db, ownerId: string, filter: { limit?: number
       to_char(seen.day, 'YYYY-MM-DD') as "date",
       coalesce(d.status, 'open') as "status",
       (select count(*) from notes n
-        where n.owner_id = ${ownerId} and n.day = seen.day and n.status <> 'dismissed')::int as "notes",
+        where n.owner_id = ${ownerId} and n.day = seen.day and n.status <> 'dismissed' and n.given is null)::int as "notes",
       (select count(*) from notes n
         where n.owner_id = ${ownerId} and n.day = seen.day and n.status = 'inbox')::int as "waiting",
       (select count(*) from entries e

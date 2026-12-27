@@ -116,7 +116,8 @@ function recordsOf(log: Awaited<ReturnType<typeof readLog>>, files: ReadonlyMap<
     );
   }
   const filesOf = Map.groupBy(log.media, ({ noteId }) => noteId);
-  for (const note of log.notes) {
+  // What is behind an entry that you wrote by hand says nothing that the entry does not.
+  for (const note of log.notes.filter(({ given }) => given === null)) {
     records.push(
       withoutEmpty<ImportNote>({
         type: "note",

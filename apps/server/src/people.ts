@@ -36,12 +36,13 @@ export async function mergePeople(tx: DbOrTx, ownerId: string, from: string, to:
   await tx.execute(sql`insert into taggings (tag_id, target_type, target_id) select tag_id, target_type, ${to}::uuid from taggings where target_type = 'thing' and target_id = ${from} on conflict do nothing`);
   await tx.delete(taggings).where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, from)));
 
-  // What was asked and answered goes by ids too, and so does what was picked next to old photos.
+  // What was asked and answered goes by ids too, and so does what was picked next to old photos, or put on an entry by hand.
   const renamed = (column: string) => sql`${sql.raw(column)} = replace(${sql.raw(column)}::text, ${from}::text, ${to}::text)::jsonb`;
   await tx.execute(sql`
     update asked set ${renamed("about")}, ${renamed("choices")}, ${renamed("made")}, answer = replace(answer, ${from}::text, ${to}::text)
     where owner_id = ${ownerId} and position(${from}::text in concat(about, choices, made, answer)) > 0`);
   await tx.execute(sql`update photo_groups set ${renamed("shown")} where owner_id = ${ownerId} and position(${from}::text in shown::text) > 0`);
+  await tx.execute(sql`update notes set ${renamed("given")} where owner_id = ${ownerId} and position(${from}::text in given::text) > 0`);
 
   // What only the other one knew is not lost.
   if (Object.keys(gone.data).some((key) => stays.data[key] === undefined)) await tx.update(things).set({ data: { ...gone.data, ...stays.data } }).where(eq(things.id, to));

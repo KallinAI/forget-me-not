@@ -1,4 +1,4 @@
-import type { TagPageDTO } from "@forget-me-not/schema";
+import type { EntryDTO, TagPageDTO } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { BigButton } from "@/capture/ui";
 import { api } from "@/lib/api";
 import { draftFor, keepDraft, tagPage } from "@/lib/drafts";
 import { today } from "@/lib/format";
+import { useFollow } from "@/lib/reading";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import type { MakeRoom } from "@/lib/useBringUp";
 import { type Draft, EntryEditor, newDraft } from "./EntryEditor";
@@ -27,6 +28,9 @@ export function AddTagged({ tag, userId, onGrow }: { tag: TagPageDTO; userId: st
     setDraft(next);
   };
   const close = () => change(null);
+  // What its words say for the details of the tag comes a moment later.
+  const [added, setAdded] = useState<EntryDTO | null>(null);
+  useFollow(added);
 
   if (!draft) {
     return (
@@ -38,7 +42,7 @@ export function AddTagged({ tag, userId, onGrow }: { tag: TagPageDTO; userId: st
       </View>
     );
   }
-  if (things.data) return <EntryEditor draft={draft} onChange={change} things={things.data} onSaved={close} onCancel={close} onDeleted={close} onGrow={onGrow} detailsFirst />;
+  if (things.data) return <EntryEditor draft={draft} onChange={change} things={things.data} onSaved={(entry) => (setAdded(entry), close())} onCancel={close} onDeleted={close} onGrow={onGrow} detailsFirst />;
   if (!things.error) return <ActivityIndicator color={theme.muted} />;
   return (
     <View style={styles.section}>

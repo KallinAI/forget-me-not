@@ -20,10 +20,11 @@ async function meant(tag: string, about: string | null, more: object = {}): Prom
 const says = ({ found }: TagLookDTO) => found.map((one) => one.says);
 const answer = (tag: string, put: string[], leave: string[] = []) => send<TagManyDTO>("POST", `/api/tags/${tag}/older`, { put, leave });
 const back = (tag: string, ...ids: string[]) => send<TagManyDTO>("POST", `/api/tags/${tag}/older`, { back: ids });
-/** Writes an entry by hand. */
+/** Writes an entry by hand, and waits until it was read. */
 async function log(date: string, entry: object): Promise<string> {
   const id = randomUUID();
   await send("PUT", `/api/entries/${id}`, { date, ...entry }, 201);
+  await ctx.settled();
   return id;
 }
 const entryOf = (id: string) => get<EntryDTO>(`/api/entries/${id}`);
@@ -227,7 +228,7 @@ describe("What the tag says more about", () => {
     expect(found.map(({ details }) => details.map(({ name, words, set }) => `${set} ${name}: ${words}`))).toEqual([["0 Boat: blue canoe", "0 Who had it: Sam", "1 Boat: red", "1 Who had it: Dana"]]);
     await answer("boats", [id]);
     expect((await entryOf(id)).tagValues.map(({ name, thing, words, set }) => `${set} ${name}: ${thing ? `[${thing.name}]` : words}`)).toEqual(["0 Boat: blue canoe", "0 Who had it: Sam", "1 Boat: red", "1 Who had it: [Dana Whitfield]"]);
-    expect(await isUntouched(id)).toBe(false);
+    expect(await isUntouched(id)).toBe(true);
   });
 
   it("counts for another tag, where an entry has nothing else", async () => {

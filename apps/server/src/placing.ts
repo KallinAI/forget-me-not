@@ -4,7 +4,7 @@ import { madeFor } from "./assist/wishDrafts.ts";
 import { takeBackOfNotes } from "./birthdays.ts";
 import type { DbOrTx } from "./db/client.ts";
 import { asked, entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
-import { putShown } from "./shown.ts";
+import { asWords, putShown } from "./shown.ts";
 import { tagTarget } from "./things.ts";
 
 /**
@@ -42,7 +42,12 @@ export function inOwnWords(words: string): { title: string | null; body: string 
   return { title, body };
 }
 
-const lockNote = async (tx: DbOrTx, ownerId: string, noteId: string) =>
+type NoteRow = typeof notes.$inferSelect;
+
+/** The same for a note. An entry you wrote by hand has the title you gave it, and none when you gave it none. */
+const inYours = ({ given }: NoteRow, words: string) => (given && asWords(given) === words ? { title: given.title, body: given.body } : inOwnWords(words));
+
+const lockNote = async (tx: DbOrTx, ownerId: string, noteId: string): Promise<NoteRow | undefined> =>
   (await tx.select().from(notes).where(and(eq(notes.id, noteId), eq(notes.ownerId, ownerId))).for("update"))[0];
 
 export interface PlacedEntry {
@@ -102,7 +107,7 @@ export async function dropEntries(tx: DbOrTx, entryIds: readonly string[]): Prom
 /**
  * Takes out what the assistant made for a note and nothing uses any more, so
  * that a name it got wrong does not stay among your people. What you made or
- * changed yourself stays.
+ * changed yourself stays, and so does what you left on an entry you wrote on.
  */
 export async function dropUnused(tx: DbOrTx, ownerId: string, thingIds: readonly string[]): Promise<void> {
   if (thingIds.length === 0) return;
@@ -117,14 +122,21 @@ export async function dropUnused(tx: DbOrTx, ownerId: string, thingIds: readonly
         and not exists (select 1 from list_items where thing_id = t.id or suggested_by = t.id)
         and not exists (select 1 from things as dish where dish.place_id = t.id)
         and not exists (select 1 from thing_ids where thing_id = t.id)
-        and not exists (select 1 from taggings where target_type = 'thing' and target_id = t.id)`);
+        and not exists (select 1 from taggings where target_type = 'thing' and target_id = t.id)
+        and not exists (select 1 from notes as n where n.owner_id = t.owner_id and n.status <> 'dismissed' and position(t.id::text in n.given::text) > 0)`);
   }
 }
 
-/** What you said about a note besides its words: what its photos show, and tags. It is on its entry however often that is made. */
-async function putYours(tx: DbOrTx, ownerId: string, note: Pick<typeof notes.$inferSelect, "id" | "tagsOn">, entryId: string): Promise<void> {
-  await putShown(tx, ownerId, note.id, entryId);
+/** What you said about a note besides its words: what its photos show, what you put on its entry by hand, and tags. It is on its entry however often that is made. */
+async function putYours(tx: DbOrTx, ownerId: string, note: NoteRow, entryId: string): Promise<void> {
   await tagTarget(tx, ownerId, "entry", entryId, note.tagsOn);
+  await putShown(tx, ownerId, note.id, entryId);
+}
+
+/** An entry you wrote by hand comes back as the one it was. Any other gets an id of its own. */
+async function idOf(tx: DbOrTx, { given, clientId }: NoteRow): Promise<{ id?: string }> {
+  const isTaken = given === null || (await tx.select({ id: entries.id }).from(entries).where(eq(entries.id, clientId))).length > 0;
+  return isTaken ? {} : { id: clientId };
 }
 
 /** Gives a note an entry of its own, in its own words. With `reading` off, the assistant leaves it at that. */
@@ -138,7 +150,7 @@ export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, rea
     .where(and(eq(entries.ownerId, ownerId), eq(entries.source, "note"), or(eq(entries.sourceId, note.id), sql`${entries.sourceId} like ${`${note.id}:%`}`)));
   const [entry] = await tx
     .insert(entries)
-    .values({ ownerId, day: note.day, datePrecision: "day", ...inOwnWords(await wordsOfNote(tx, note)), source: "note", sourceId: note.id, clioAt: sql`now()` })
+    .values({ ...(await idOf(tx, note)), ownerId, day: note.day, datePrecision: "day", ...inYours(note, await wordsOfNote(tx, note)), source: "note", sourceId: note.id, clioAt: sql`now()` })
     .returning({ id: entries.id });
   if (!entry) throw new Error("a note could not be made an entry");
   await tx.insert(entrySources).values({ entryId: entry.id, noteId: note.id });
@@ -147,12 +159,12 @@ export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, rea
 }
 
 /** Makes one entry of it that says only this, in place of whatever the assistant had made of it. */
-async function reduceTo(tx: DbOrTx, entryId: string, words: string): Promise<void> {
+async function reduceTo(tx: DbOrTx, entryId: string, words: { title: string | null; body: string | null }): Promise<void> {
   await tx.delete(entryLinks).where(eq(entryLinks.entryId, entryId));
   await tx.delete(entryPhotos).where(eq(entryPhotos.entryId, entryId));
   await tx.delete(entryEvents).where(eq(entryEvents.entryId, entryId));
   await tx.delete(taggings).where(and(eq(taggings.targetType, "entry"), eq(taggings.targetId, entryId)));
-  await tx.update(entries).set({ ...inOwnWords(words), clioAt: sql`now()`, updatedAt: sql`now()` }).where(eq(entries.id, entryId));
+  await tx.update(entries).set({ ...words, clioAt: sql`now()`, updatedAt: sql`now()` }).where(eq(entries.id, entryId));
 }
 
 /**
@@ -187,7 +199,7 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
   }
   const before = await thingsIn(tx, its.map(({ id }) => id));
   await dropEntries(tx, others.map(({ id }) => id));
-  await reduceTo(tx, first.id, words);
+  await reduceTo(tx, first.id, inYours(note, words));
   await putYours(tx, ownerId, note, first.id);
   await tx.delete(asked).where(and(eq(asked.noteId, note.id), eq(asked.state, "open")));
   const answers = await namedInAnswers(tx, [note.id]);
@@ -221,13 +233,19 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
   for (const id of noteIds) {
     const its = await entriesOfNote(tx, id);
     const isMine = its.some(({ byAssistant }) => !byAssistant);
+    const [only, another] = its;
     if (isMine) {
       // Part of it is an entry of yours by now, so the rest keeps the words it has.
       const [note] = await tx.update(notes).set({ readState: "off" }).where(eq(notes.id, id)).returning({ tagsOn: notes.tagsOn });
       for (const entry of its.filter(({ byAssistant }) => byAssistant)) {
-        await reduceTo(tx, entry.id, entry.body ?? entry.title ?? "");
+        await reduceTo(tx, entry.id, inOwnWords(entry.body ?? entry.title ?? ""));
         await tagTarget(tx, ownerId, "entry", entry.id, note?.tagsOn ?? []);
       }
+    } else if (note.given && only && !another && only.noteIds.length === 1) {
+      // You made this one, so it stays the same entry.
+      await reduceTo(tx, only.id, inYours(note, await wordsOfNote(tx, note)));
+      await putYours(tx, ownerId, note, only.id);
+      await tx.update(notes).set({ readState: "off", readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, id));
     } else {
       await dropEntries(tx, its.map((entry) => entry.id));
       await placeNote(tx, ownerId, id, "off");
@@ -303,8 +321,8 @@ export async function dismissNote(tx: DbOrTx, ownerId: string, noteId: string): 
   const ids = (await entriesOfNote(tx, noteId)).filter((entry) => entry.untouched && entry.noteIds.length === 1).map(({ id }) => id);
   const before = await thingsIn(tx, ids);
   await dropEntries(tx, ids);
-  await dropUnused(tx, ownerId, before);
   await settleNotes(tx, ownerId, [noteId], "dismiss");
+  await dropUnused(tx, ownerId, before);
 }
 
 /** Has the assistant go over a note again, after "just my words" or when it could not be read. Says why not when it may change nothing: you changed the entry, or another one that came of the same note. */
@@ -312,8 +330,12 @@ export async function readAgain(tx: DbOrTx, ownerId: string, noteId: string): Pr
   const note = await lockNote(tx, ownerId, noteId);
   if (!note || note.status === "dismissed") return "gone";
   const its = await entriesOfNote(tx, note.id);
-  if (its.length === 0) return "gone";
-  if (its.some((entry) => !entry.untouched)) return its.length > 1 ? "other changed" : "changed";
+  const [first] = its;
+  if (!first) return "gone";
+  // What you put on one that you wrote by hand is known, so none of it gets lost.
+  const isByHand = note.given !== null && its.length === 1 && first.noteIds.length === 1;
+  if (isByHand) await tx.update(entries).set({ clioAt: sql`now()`, updatedAt: sql`now()` }).where(eq(entries.id, first.id));
+  else if (its.some((entry) => !entry.untouched)) return its.length > 1 ? "other changed" : "changed";
   if (its.some((entry) => entry.noteIds.length > 1)) return "joined";
   await tx.update(notes).set({ readState: "waiting", readVersion: 0, readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
   return null;

@@ -5,7 +5,7 @@ import { freshId } from "./assist/match.ts";
 import { knownFaces, setFace } from "./connect/connections.ts";
 import { placesAt } from "./connect/photos.ts";
 import type { DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, importRecords, notes, photoGroups, type ShownInPhotos, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, type GivenByHand, importRecords, notes, photoGroups, type ShownInPhotos, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { photosTakenOff } from "./photosOff.ts";
 import { addThings, tagTarget, townAmong } from "./things.ts";
 
@@ -14,6 +14,9 @@ import { addThings, tagTarget, townAmong } from "./things.ts";
  * them, where that was, and the tags you put on. It is kept with the group they
  * were in (connect/queue.ts), and goes on the entry of the note whenever that is
  * made, next to what your words say. Your words stay your own.
+ *
+ * What you put on an entry that you wrote by hand (byHand.ts) goes on it in the
+ * same way.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
@@ -138,29 +141,67 @@ async function replaceImported(tx: DbOrTx, ownerId: string, { photoIds }: Group,
 export interface Shown extends ShownInPhotos {
   /** Which of all your places are towns: someone can be at one and at a place in it. */
   towns: ReadonlySet<string>;
+  /** Only when you put all of it on the entry by hand, and not about old photos. */
+  byHand: ByHand | null;
 }
 
-/** What the photos of a note show. Null when it is not about any. */
+/** What else you put on an entry by hand, and what you took off it. */
+export interface ByHand extends Pick<GivenByHand, "title" | "body" | "events" | "off"> {
+  /** By the names that tags and details have by now. */
+  values: (GivenByHand["values"][number] & { tag: string; detail: string })[];
+  detailed: string[];
+}
+
+/** Whether you took that off the entry. Then nobody puts it there again, whatever your words say. */
+export const isTakenOff = (shown: Shown | null, { id, kind, name }: GivenByHand["off"][number]): boolean =>
+  shown?.byHand?.off.some((one) => one.id === id || (one.kind === kind && norm(one.name) === norm(name))) === true;
+
+/** The words of an entry as those of its note. */
+export const asWords = ({ title, body }: { title: string | null; body: string | null }) => [title, body].filter(Boolean).join("\n\n");
+
+/** What there is on the entry of a note besides what its words say: what its photos show, or what you put there by hand. Null when there is no such thing. */
 export async function shownIn(tx: DbOrTx, ownerId: string, noteId: string): Promise<Shown | null> {
   const [found] = await tx
-    .select({ shown: photoGroups.shown, tagsOff: notes.tagsOff })
-    .from(photoGroups)
-    .innerJoin(notes, eq(notes.id, photoGroups.noteId))
-    .where(and(eq(photoGroups.noteId, noteId), eq(photoGroups.ownerId, ownerId)));
-  if (!found?.shown) return null;
-  const { links, tags, photos } = found.shown;
-  const mine = await tx.select({ id: things.id, isTown: sql<boolean>`${things.data} ->> 'category' is not distinct from 'city'` }).from(things).where(and(eq(things.ownerId, ownerId), inArray(things.kind, ["person", "place"])));
+    .select({ shown: photoGroups.shown, given: notes.given, text: notes.text, tagsOff: notes.tagsOff })
+    .from(notes)
+    .leftJoin(photoGroups, eq(photoGroups.noteId, notes.id))
+    .where(and(eq(notes.id, noteId), eq(notes.ownerId, ownerId)));
+  const its = found?.given ? { ...found.given, tags: [] } : found?.shown;
+  if (!found || !its) return null;
+  const { links, tags: put, photos } = its;
+  const { given } = found;
+  // Once the note itself says something else, there is no telling which of it is the title.
+  const isAsPut = given !== null && asWords(given) === found.text;
+  const mine = await tx.select({ id: things.id, isTown: sql<boolean>`${things.kind} = 'place' and ${things.data} ->> 'category' is not distinct from 'city'` }).from(things).where(eq(things.ownerId, ownerId));
+  const isThere = (id: string | null) => id === null || mine.some((thing) => thing.id === id);
   const off = found.tagsOff.map(norm);
   const takenOff = await photosTakenOff(tx, ownerId);
+  const names = given && given.detailed.length > 0 ? await tx.select({ name: tags.name }).from(tags).where(and(eq(tags.ownerId, ownerId), inArray(tags.id, given.detailed))) : [];
   return {
-    links: links.filter(({ thingId }) => mine.some(({ id }) => id === thingId)),
-    tags: tags.filter((tag) => !off.includes(norm(tag))),
+    // Two people who became one are there once.
+    links: links.filter(({ role, thingId }, at) => isThere(thingId) && links.findIndex((one) => one.role === role && one.thingId === thingId) === at),
+    tags: put.filter((tag) => !off.includes(norm(tag))),
     photos: photos.filter(({ id }) => !takenOff.has(id)),
     towns: new Set(mine.flatMap(({ id, isTown }) => (isTown ? [id] : []))),
+    byHand: given && { ...given, ...(isAsPut ? {} : { title: null, body: null }), values: (await valuesNow(tx, ownerId, given.values)).filter(({ thingId }) => isThere(thingId)), detailed: names.map(({ name }) => norm(name)) },
   };
 }
 
-/** Puts what the photos of a note show on its entry, which so far has nothing but your words. */
+/** What you said for the details of tags. Those that are gone say nothing any more. */
+async function valuesNow(tx: DbOrTx, ownerId: string, values: GivenByHand["values"]): Promise<ByHand["values"]> {
+  if (values.length === 0) return [];
+  const known = await tx
+    .select({ id: tagDetails.id, detail: tagDetails.name, tag: tags.name })
+    .from(tagDetails)
+    .innerJoin(tags, and(eq(tags.id, tagDetails.tagId), eq(tags.ownerId, ownerId)))
+    .where(inArray(tagDetails.id, values.map(({ detailId }) => detailId)));
+  return values.flatMap((value) => {
+    const its = known.find(({ id }) => id === value.detailId);
+    return its ? [{ ...value, tag: its.tag, detail: its.detail }] : [];
+  });
+}
+
+/** Puts that on the entry of a note, which so far has nothing but your words and the tags you put there. */
 export async function putShown(tx: DbOrTx, ownerId: string, noteId: string, entryId: string): Promise<void> {
   const shown = await shownIn(tx, ownerId, noteId);
   if (!shown) return;
@@ -172,4 +213,14 @@ export async function putShown(tx: DbOrTx, ownerId: string, noteId: string, entr
       .onConflictDoNothing();
   }
   await tagTarget(tx, ownerId, "entry", entryId, shown.tags);
+  const { events = [], values = [] } = shown.byHand ?? {};
+  if (events.length > 0) await tx.insert(entryEvents).values(events.map(({ id, title, startsAt }) => ({ entryId, eventId: id, title, startsAt: startsAt === null ? null : new Date(startsAt) })));
+  if (values.length === 0) return;
+  const its = await tx
+    .select({ id: tagDetails.id, tagId: tagDetails.tagId })
+    .from(tagDetails)
+    .innerJoin(taggings, and(eq(taggings.tagId, tagDetails.tagId), eq(taggings.targetType, "entry"), eq(taggings.targetId, entryId)))
+    .where(inArray(tagDetails.id, values.map(({ detailId }) => detailId)));
+  const rows = values.flatMap(({ detailId, thingId, words, set }, position) => its.filter(({ id }) => id === detailId).map(({ tagId }) => ({ tagId, detailId, targetType: "entry" as const, targetId: entryId, thingId, words, set, position })));
+  if (rows.length > 0) await tx.insert(taggingValues).values(rows);
 }

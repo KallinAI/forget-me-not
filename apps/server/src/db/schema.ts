@@ -584,6 +584,8 @@ export const notes = pgTable(
     tagsOff: text("tags_off").array().notNull().default(sql`'{}'`),
     /** Tags you put on all of its entries. They are there however often the assistant makes those anew. */
     tagsOn: text("tags_on").array().notNull().default(sql`'{}'`),
+    /** Only when you wrote its entry by hand: what you put there yourself. */
+    given: jsonb("given").$type<GivenByHand>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -817,6 +819,29 @@ export interface ShownInPhotos {
   links: { role: LinkRole; thingId: string; detail: LinkDetail }[];
   tags: string[];
   photos: PhotoRef[];
+}
+
+/**
+ * What you put on an entry that you wrote by hand (byHand.ts). It stays the way
+ * you put it, next to what your words say. The tags you put there are in
+ * `tags_on` of its note, and the words are those of the note.
+ */
+export interface GivenByHand {
+  title: string | null;
+  body: string | null;
+  links: ShownInPhotos["links"];
+  /** What it says for the details of its tags, by the id of the detail. */
+  values: { detailId: string; thingId: string | null; words: string | null; set: number }[];
+  /** The tags whose details are the way you left them, by their ids, also where that is empty. */
+  detailed: string[];
+  photos: PhotoRef[];
+  events: EventRef[];
+  /** You picked its photos or plans, or took off something that came from there. Then nothing is looked for in either. */
+  picked: boolean;
+  /** Who and what you took off it. The assistant does not put them there again. */
+  off: { id: string; kind: ThingKind; name: string }[];
+  /** Stands for the save that made it, so that this is known again when it is sent once more. */
+  first: string;
 }
 
 /**

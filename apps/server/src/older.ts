@@ -55,7 +55,7 @@ type TellingValue = Pick<TagValueDTO, "tag" | "name" | "words" | "thing" | "set"
  * What an entry tells, for a tag to be held against: its words, and where they
  * do not say so, what was read, eaten and so on, and what the tags it has say
  * more about. One that the assistant made of a note has all of that in the
- * note's own words.
+ * note's own words. One that you wrote by hand need not.
  */
 export function toldBy({ title, body, links, values, isNote }: { title: string | null; body: string | null; links: readonly TellingLink[]; values: readonly TellingValue[]; isNote: boolean }): string {
   const own = body && title && (isNote || body.toLowerCase().includes(title.toLowerCase())) ? body : [title, body].filter(Boolean).join("\n");
@@ -82,7 +82,7 @@ interface Told {
 async function toldIn(db: DbOrTx, ownerId: string, ids: readonly string[]): Promise<Map<string, Told>> {
   if (ids.length === 0) return new Map();
   const rows = await db
-    .select({ id: entries.id, title: entries.title, body: entries.body, day: entries.day, isNote: sql<boolean>`exists (select 1 from entry_sources as s where s.entry_id = entries.id and s.note_id is not null)` })
+    .select({ id: entries.id, title: entries.title, body: entries.body, day: entries.day, isNote: sql<boolean>`exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = entries.id and n.given is null)` })
     .from(entries)
     .where(and(eq(entries.ownerId, ownerId), isOneOf(entries.id, ids)));
   const links = await db

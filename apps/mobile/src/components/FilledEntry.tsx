@@ -32,8 +32,8 @@ export function FilledEntry(props: {
   const client = useQueryClient();
   const { notes } = entry.sources;
   const [first] = notes;
-  // A note about last Tuesday that was written today has no time on that day.
-  const time = first && writtenOn(first) === entry.date ? formatTime(first.capturedAt, first.timezone) : null;
+  // A note about last Tuesday that was written today has no time on that day. Neither has an entry you wrote by hand.
+  const time = first && !first.byHand && writtenOn(first) === entry.date ? formatTime(first.capturedAt, first.timezone) : null;
 
   const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSuccess: () => refreshLog(client) });
   const right = () => act.mutate(() => api.entryIsRight(entry.id));
@@ -47,8 +47,8 @@ export function FilledEntry(props: {
   const unheard = files.filter((file) => file.transcriptState === "failed").map(({ id }) => id);
   const unread = assistant ? notes.find((note) => note.reading === "failed") : undefined;
   // "Just my words" can be taken back, for as long as it is still nothing but those.
-  // An entry about old photos has who and where from those.
-  const nothingMore = entry.links.length === 0 || entry.sources.photos.length > 0;
+  // An entry about old photos has who and where from those, and one you wrote by hand has what you put there.
+  const nothingMore = first?.byHand || entry.links.length === 0 || entry.sources.photos.length > 0;
   const plain = assistant && first?.reading === "off" && notes.length === 1 && !entry.filledIn && nothingMore ? first : undefined;
   const coming = stillToCome(notes, assistant);
   const isHeldUp = useHeldUp(coming !== null) !== null;
@@ -64,6 +64,8 @@ export function FilledEntry(props: {
             ? "Filling this in…"
             : "This is filled in as soon as possible.";
   const named = entry.title ?? "this entry";
+  // Whom you picked yourself stays, too.
+  const mine = first?.byHand ? "Just what I put there" : "Just my words";
 
   return (
     <EntryCard entry={entry} onDay={onDay} time={time} onEdit={props.onEdit} onTagOff={entry.filledIn && !onJoin && !act.isPending ? tagOff : undefined}>
@@ -85,7 +87,7 @@ export function FilledEntry(props: {
       ) : entry.filledIn ? (
         <View style={styles.actions}>
           <TextLink label="That's right" onPress={right} disabled={act.isPending} accessibilityLabel={`${named} is right`} />
-          {first ? <TextLink label="Just my words" onPress={() => myWords(first)} disabled={act.isPending} accessibilityLabel={`Just my words for ${named}`} /> : null}
+          {first ? <TextLink label={mine} onPress={() => myWords(first)} disabled={act.isPending} accessibilityLabel={`${mine} for ${named}`} /> : null}
           {notes.length > 1 ? <TextLink label="Take apart" onPress={apart} disabled={act.isPending} accessibilityLabel={`Take ${named} apart`} /> : null}
         </View>
       ) : plain && !state ? (

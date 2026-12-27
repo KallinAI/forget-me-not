@@ -234,8 +234,8 @@ async function entriesOf(tx: DbOrTx, ownerId: string, day: string): Promise<DayE
     return isOfTheNight === (date === next);
   });
   const noteIds = its.flatMap(({ sources }) => sources.notes.map(({ id }) => id));
-  // "Just my words", one that is still to be read, or one about old photos, which say all there is to say about it.
-  const isLeft = or(inArray(notes.readState, ["off", "waiting"]), sql`exists (select 1 from ${photoGroups} where ${photoGroups.noteId} = ${notes.id})`);
+  // "Just my words", one that is still to be read, and one about old photos or with photos that you picked, which say all there is to say about it.
+  const isLeft = or(inArray(notes.readState, ["off", "waiting"]), sql`exists (select 1 from ${photoGroups} where ${photoGroups.noteId} = ${notes.id})`, sql`${notes.given} -> 'picked' = 'true'::jsonb`);
   const left = noteIds.length === 0 ? [] : await tx.select({ id: notes.id }).from(notes).where(and(inArray(notes.id, noteIds), isLeft));
   return its.map((entry) => {
     const its = rows.find(({ row }) => row.id === entry.id);

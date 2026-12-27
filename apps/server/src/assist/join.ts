@@ -25,7 +25,7 @@ const ABOUT: readonly LinkRole[] = ["with", "at"];
 const rank = (role: LinkRole) => (ABOUT.includes(role) ? ABOUT.indexOf(role) : ABOUT.length);
 
 /** What both say about one link. The later one counts, but "not sure" says nothing. */
-function mergedDetail(before: LinkDetail, after: LinkDetail): LinkDetail {
+export function mergedDetail(before: LinkDetail, after: LinkDetail): LinkDetail {
   const { medium, ...rest } = after;
   return bothDetails(before, { ...rest, ...(medium && (medium !== "unknown" || !before.medium) ? { medium } : {}) });
 }
