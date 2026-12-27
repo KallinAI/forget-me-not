@@ -352,6 +352,9 @@ const isRunning = (words: string, text: string) => RUNNING_THING.test(words) || 
 /** "Mom's lasagna" on the table is hers. "Made Grandma's soup" is not. */
 const THEIR_DISH = /(?:\b(?:mom|mum|dad|grandma|grandpa|nana)|(?<!\p{L})\p{Lu}\p{L}+)['’]s \p{Ll}+/iu;
 const COOKED = /\b(?:made|making|baked|baking|cooked|cooking|grilled|recipe|from scratch)\b/i;
+/** "Had a wonderful lunch of dumplings" does not say who made them. */
+const ATE = /\b(?:had|have|ate|eaten|eating|tried|ordered|shared|devoured)\b/i;
+const AT_THE_STOVE = /\b(?:fried|frying|roast(?:ed|ing)|smoked|brew(?:ed|ing)|simmer\p{L}*|brais\p{L}+|knead\p{L}*|whipped|whisked|chopped|folded|rolled|stirred|marinat\p{L}*|proof(?:ed|ing)|dough|sourdough|starter|oven|stove|skillet|grill|griddle|smoker|home[- ]?made|by hand|my (?:first|second|own|famous|usual)|turned out|came out|leftovers?)\b/iu;
 /** "Mum called, stressed about work": hers. Without a word like "my boss" it could be anyone's. */
 const ON_THE_PHONE = /\b(?:call(?:ed)?|phoned|rang|phone|chat(?:ted)?|texted|caught up)\b/i;
 const MY_JOB = /\b(?:I|my|our|boss|manager|meetings?|colleagues?|co-?workers?|clients?|project|office|interview|raise|promotion)\b/i;
@@ -398,7 +401,7 @@ const UNPACKING = /\b(?:un)?pack(?:ed|ing|s)?\b/i;
 const MOVING_IN = /\b(?:box(?:es)?|mov(?:e|ed|ing|ers?)|kitchen|furniture|shel(?:f|ves)|dishes|(?:new|the|our|my) (?:place|apartment|flat|house|condo|room))\b/i;
 /** What only sounds like it, going by the words that were copied for it. */
 const SOUNDS_LIKE: Record<string, (words: string, text: string) => boolean> = {
-  cooking: (words) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || (THEIR_DISH.test(words) && !COOKED.test(words)),
+  cooking: (words) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || ((THEIR_DISH.test(words) || (ATE.test(words) && !AT_THE_STOVE.test(words))) && !COOKED.test(words)),
   home: (words) => (/\b(?:she|he|they) (?:needs?|wants?|has|have)\b/i.test(words) && !/\b(?:i|we|my|our|me|us)\b/i.test(words)) || (UNPACKING.test(words) && !MOVING_IN.test(words)),
   exercise: (words, text) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || isRunning(words, text),
   travel: onlyOnceBack,

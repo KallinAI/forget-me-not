@@ -400,6 +400,9 @@ describe("what a note is tagged with", () => {
   it("leaves out a dish of somebody else, and what somebody else needs done", async () => {
     expect((await tags("Big spread, Mom's lasagna", [{ words: "Mom's lasagna", tag: "cooking" }])).got).toEqual([]);
     expect((await tags("Made Mom's lasagna", [{ words: "Made Mom's lasagna", tag: "cooking" }])).got).toEqual(["cooking"]);
+    // Nor is what somebody ate, as long as the note does not say that they made it.
+    for (const ate of ["Had a wonderful lunch of dumplings and slaw", "We ate way too many pancakes", "Tried the squid, so good", "Finally ordered the big paella"]) expect((await tags(`Long day. ${ate}.`, [{ words: ate, tag: "cooking" }])).got, ate).toEqual([]);
+    for (const made of ["Had my first go at dumplings, folded them all by hand", "We ate the pancakes I made", "Tried a new recipe for squid", "Had the stove on all day for the paella", "Risotto turned out great", "Loaf number nine, finally an open crumb"]) expect((await tags(`Long day. ${made}.`, [{ words: made, tag: "cooking" }])).got, made).toEqual(["cooking"]);
     expect((await tags("Call with Carol, she needs a new plumber", [{ words: "she needs a new plumber", tag: "home" }])).got).toEqual([]);
     expect((await tags("The plumber came, he has to order a part for our sink", [{ words: "he has to order a part for our sink", tag: "home" }])).got).toEqual(["home"]);
     // A suitcase is no work on the house, and moving boxes are.
