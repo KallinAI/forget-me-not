@@ -12,6 +12,7 @@ import { canPickFile } from "@/lib/pickFile";
 import { SHARES } from "@/lib/shares";
 import { caption, space, useTheme, walnut } from "@/lib/theme";
 import { useKeyboardVisible } from "@/lib/useBarBelow";
+import { logOut } from "@/lib/whosePages";
 import { pauseBirthdays } from "@/notify/birthdays";
 import { pauseEvening } from "@/notify/evening";
 import { Brand, LightSwitch } from "./Brand";
@@ -125,7 +126,7 @@ function Account({ paper = false }: { paper?: boolean }) {
           clearDrafts();
           void pauseEvening();
           void pauseBirthdays();
-          void authClient.signOut();
+          void logOut();
         }}
         accessibilityRole="button"
         hitSlop={6}

@@ -22,7 +22,8 @@ import { display, space, walnut } from "@/lib/theme";
 
 type Step = "email" | "code";
 
-export default function LoginScreen() {
+/** `ended` is for a login that ended by itself. The page they were on is still there under this one. */
+export default function LoginScreen({ ended }: { ended?: boolean }) {
   /** Come from saving something while nobody was logged in. */
   const { saved } = useLocalSearchParams<{ saved?: string }>();
   const wide = useWindowDimensions().width >= 880;
@@ -81,6 +82,7 @@ export default function LoginScreen() {
             {step === "email" ? (
               <>
                 {saved ? <Text style={styles.hint}>Your note is saved on this phone. Log in to add it to your log.</Text> : null}
+                {ended ? <Text style={styles.hint}>Your login has ended. Log in again and go on where you were. What you typed is still there.</Text> : null}
                 <Text style={styles.label}>Email</Text>
                 <TextInput
                   accessibilityLabel="Email"

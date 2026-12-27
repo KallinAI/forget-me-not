@@ -11,12 +11,12 @@ import { ListRows } from "@/components/ListRows";
 import { TellLists } from "@/components/TellLists";
 import { Chip, TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { norm } from "@/lib/draftThing";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
+import { useUserId } from "@/lib/whosePages";
 
 /** All your lists, and making a new one. */
 export default function ListsScreen() {
@@ -32,7 +32,7 @@ export default function ListsScreen() {
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
   // Without a model nobody reads what is said, so then lists are made by hand.
   const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
-  const userId = authClient.useSession().data?.user.id;
+  const userId = useUserId();
   const [making, setMaking] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

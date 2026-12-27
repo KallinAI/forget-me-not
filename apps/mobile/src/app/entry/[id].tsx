@@ -7,12 +7,12 @@ import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, 
 import { type Draft, draftOf, EntryEditor } from "@/components/EntryEditor";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { draftFor, entryPage, keepDraft } from "@/lib/drafts";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
+import { useUserId } from "@/lib/whosePages";
 
 /** One entry by itself, to change it from wherever you came across it. The only way to one that is on no day. */
 export default function EntryScreen() {
@@ -24,7 +24,7 @@ export default function EntryScreen() {
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
-  const userId = authClient.useSession().data?.user.id;
+  const userId = useUserId();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const bringUp = useBringUp(scroller);
   const typing = useBoxInSight(scroller);

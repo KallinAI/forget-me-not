@@ -1,29 +1,37 @@
 import { Fraunces_500Medium } from "@expo-google-fonts/fraunces/500Medium";
 import { SourceSerif4_400Regular } from "@expo-google-fonts/source-serif-4/400Regular";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
+import { BackHandler, Modal } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation, useDesktop } from "@/components/Navigation";
 import { useSyncTriggers } from "@/capture/hooks";
 import { queue } from "@/capture/queue";
 import { authClient } from "@/lib/auth";
 import { refreshLog } from "@/lib/refresh";
+import { PagesOf, useUserId, useWhosePages } from "@/lib/whosePages";
 import { refreshEvening } from "@/notify/evening";
 import { restoreQuickAdd } from "@/notify/quickAdd";
 import { useNotificationTaps } from "@/notify/taps";
 import { display, ReadingLight, useReadingLight, walnut } from "@/lib/theme";
+import LoginScreen from "./login";
 
 SplashScreen.preventAutoHideAsync();
+
+/** Pages that are there without a login. */
+const OPEN_TO_ALL = ["/login", "/capture", "/share"];
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
 });
 
 export default function RootLayout() {
-  return <QueryClientProvider client={queryClient}><App /></QueryClientProvider>;
+  const pagesOf = useWhosePages();
+  return <QueryClientProvider client={queryClient}><PagesOf.Provider value={pagesOf}><App /></PagesOf.Provider></QueryClientProvider>;
 }
 
 function App() {
@@ -34,16 +42,20 @@ function App() {
   const [loaded, fontError] = useFonts({ Fraunces_500Medium, SourceSerif4_400Regular });
   const { data: session, isPending } = authClient.useSession();
   const loggedIn = Boolean(session);
+  const pagesAreOpen = useUserId() !== null;
+  /** The login ended by itself. The pages stay as they are, with what is typed in them, under the login page. */
+  const ended = pagesAreOpen && !loggedIn;
+  const underLogin = ended && !OPEN_TO_ALL.includes(path);
 
   // Only the first login check holds the app back. The check runs again every time
   // you come back to the page, and blanking the app then would rebuild the login
   // screen and lose the code step while you were fetching the code from your email.
   const [checked, setChecked] = useState(false);
   useEffect(() => {
-    if (isPending || (!loaded && !fontError)) return;
+    if (isPending || loggedIn !== pagesAreOpen || (!loaded && !fontError)) return;
     setChecked(true);
     SplashScreen.hideAsync();
-  }, [isPending, loaded, fontError]);
+  }, [isPending, loggedIn, pagesAreOpen, loaded, fontError]);
 
   useSyncTriggers(session ? { account: session.user.id, token: session.session.token } : null);
   useNotificationTaps();
@@ -60,20 +72,23 @@ function App() {
   // A note is an entry as soon as it is sent, so whatever is on screen may have to show it.
   useEffect(() => queue.subscribe(() => void refreshLog(queryClient)), []);
 
+  // Under the login page nothing is read, since all that a page would hear is that nobody is logged in. Afterwards it is.
+  useEffect(() => focusManager.setFocused(ended ? false : undefined), [ended]);
+
   // Records belong to whoever is logged in, so drop them when that changes.
   useEffect(() => {
-    if (!loggedIn) {
+    if (!pagesAreOpen) {
       queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== "on this phone" || queryKey[1] !== "appearance" });
       queryClient.getMutationCache().clear();
     }
-  }, [loggedIn]);
+  }, [pagesAreOpen]);
 
   if (!checked) return null;
 
   return (
     <ReadingLight.Provider value={light}>
       <ThemeProvider value={theme.dark ? DarkTheme : DefaultTheme}>
-        <StatusBar style={!desktop || theme.dark || path === "/login" ? "light" : "dark"} />
+        <StatusBar style={!desktop || theme.dark || path === "/login" || underLogin ? "light" : "dark"} />
         <Navigation loggedIn={loggedIn}>
           <Stack
             screenOptions={{
@@ -84,7 +99,7 @@ function App() {
               contentStyle: { backgroundColor: theme.background },
             }}
           >
-            <Stack.Protected guard={loggedIn}>
+            <Stack.Protected guard={pagesAreOpen}>
               <Stack.Screen name="index" options={{ title: "Forget Me Not", headerShown: false }} />
               <Stack.Screen name="log" options={{ title: "Your log" }} />
               <Stack.Screen name="day/[date]" options={{ title: "Day" }} />
@@ -102,7 +117,7 @@ function App() {
               <Stack.Screen name="connections" options={{ title: "Connections" }} />
               <Stack.Screen name="import" options={{ title: "Import and export" }} />
             </Stack.Protected>
-            <Stack.Protected guard={!loggedIn}>
+            <Stack.Protected guard={!loggedIn || !pagesAreOpen}>
               <Stack.Screen name="login" options={{ headerShown: false }} />
             </Stack.Protected>
             {/* Open to the widget whether or not a session is loaded yet. */}
@@ -111,6 +126,14 @@ function App() {
             <Stack.Screen name="share" options={{ title: "Add to your log", presentation: "modal" }} />
           </Stack>
         </Navigation>
+        {underLogin ? (
+          // A window of its own: it lies over any other that is open, and the keyboard and a screen reader stay in it.
+          <Modal visible presentationStyle="fullScreen" onRequestClose={() => BackHandler.exitApp()}>
+            <SafeAreaProvider>
+              <LoginScreen ended />
+            </SafeAreaProvider>
+          </Modal>
+        ) : null}
       </ThemeProvider>
     </ReadingLight.Provider>
   );

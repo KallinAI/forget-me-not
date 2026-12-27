@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { sessionHeaders } from "./auth";
+import { authClient, sessionHeaders } from "./auth";
 
 /**
  * Where a picture or recording of yours is loaded from. `headers` are those of useSessionHeaders.
@@ -12,8 +12,10 @@ export const fromServer = (uri: string, headers: Record<string, string> | null) 
 /**
  * The headers that let this device fetch your photos and recordings from the
  * server. Null until they are loaded: until then there is nothing to fetch a file with.
+ * Another login has others, and a page can stay open from one to the next.
  */
 export function useSessionHeaders(): Record<string, string> | null {
+  const token = authClient.useSession().data?.session.token;
   const [headers, setHeaders] = useState<Record<string, string> | null>(null);
   useEffect(() => {
     let active = true;
@@ -23,6 +25,6 @@ export function useSessionHeaders(): Record<string, string> | null {
     return () => {
       active = false;
     };
-  }, []);
+  }, [token]);
   return headers;
 }

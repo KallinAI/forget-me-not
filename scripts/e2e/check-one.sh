@@ -33,6 +33,8 @@ case "$name" in
   # The pages are handed out by the real thing, in the same locked box as on the server.
   shares) docker rm -f $PAGES > /dev/null 2>&1
     docker run -d --name $PAGES --user 1000:1000 --read-only --cap-drop ALL --cap-add NET_BIND_SERVICE --security-opt no-new-privileges:true --tmpfs /data:mode=1777 --tmpfs /config:mode=1777 -p 127.0.0.1:$((P + 8)):8080 -v "$REPO/deploy/shares.Caddyfile:/etc/caddy/Caddyfile:ro" -v "$WORK/shares/pages:/srv/pages:ro" caddy:2 > /dev/null || { echo "$name: no server for the pages"; exit 1; } ;;
+  # Somebody else, who logs in where the login of the first one ended.
+  login) (cd apps/server && npx tsx src/cli/create-user.ts other@example.test Other) >> "$log" 2>&1 || { echo "$name: no second account"; exit 1; } ;;
   # Made-up files to pick on the Import page.
   import) (cd apps/server && npx tsx "$CHECKS/files/goodreads.mts" "$WORK/files") >> "$log" 2>&1 || { echo "$name: no files"; exit 1; } ;;
   timeline) (cd apps/server && npx tsx "$CHECKS/files/timeline.mts" "$WORK/files" && python3 "$CHECKS/files/timeline-zip.py" "$WORK/files") >> "$log" 2>&1 || { echo "$name: no files"; exit 1; } ;;

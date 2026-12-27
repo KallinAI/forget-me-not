@@ -21,7 +21,6 @@ import { ShareLink } from "@/components/ShareLink";
 import { RecentTrip } from "@/components/TripsFound";
 import { Unclaimed, Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { formatDay, plural } from "@/lib/format";
 import { countQuestions } from "@/lib/questions";
 import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/reading";
@@ -30,6 +29,7 @@ import { caption, display, heading, MAX_WIDTH, space, type Theme, useTheme, waln
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBringUp, useButtonInSight } from "@/lib/useBringUp";
 import { useToday } from "@/lib/useToday";
+import { useUserId } from "@/lib/whosePages";
 import { refreshEvening } from "@/notify/evening";
 
 /** How many lists to show here before "All your lists". */
@@ -48,7 +48,7 @@ export default function HomeScreen() {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const writing = useButtonInSight(scroller);
   const bringUp = useBringUp(scroller);
-  const { data: session } = authClient.useSession();
+  const userId = useUserId();
   const client = useQueryClient();
   const now = useToday();
   // All of it goes stale together when an entry changes, so it all sits under "log".
@@ -139,9 +139,9 @@ export default function HomeScreen() {
 
         <View style={desktop ? styles.columns : styles.stacked}>
           <View style={desktop ? styles.main : styles.stacked}>
-            {session ? (
+            {userId ? (
               <View {...writing.part}>
-                <Writer key={session.user.id} userId={session.user.id} box={writing.box} />
+                <Writer key={userId} userId={userId} box={writing.box} />
               </View>
             ) : null}
             <Unclaimed />

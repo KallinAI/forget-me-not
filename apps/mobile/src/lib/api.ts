@@ -69,7 +69,7 @@ import type {
   WorkMedium,
 } from "@forget-me-not/schema";
 import { Platform } from "react-native";
-import { sessionHeaders } from "./auth";
+import { lookAtLogin, sessionHeaders } from "./auth";
 import { API_URL } from "./config";
 
 export class ApiError extends Error {
@@ -84,6 +84,8 @@ export class ApiError extends Error {
 }
 
 export const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
+/** Read once you are logged in again: until then the login page is in front of it. */
+const LOGIN_ENDED = "Your login had ended, so that did not go through. Try again.";
 
 /** The longest an ordinary request may take. */
 const ANSWER_WITHIN_MS = 30_000;
@@ -147,6 +149,10 @@ function request<T>(method: string, path: string, body?: unknown, { within = ANS
       });
     } catch {
       throw new ApiError(0, UNREACHABLE);
+    }
+    if (response.status === 401) {
+      lookAtLogin();
+      throw new ApiError(401, LOGIN_ENDED);
     }
     if (!response.ok) {
       const problem = (await response.json().catch(() => null)) as Partial<SameNameProblem> | null;

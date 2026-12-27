@@ -9,7 +9,6 @@ import { BigButton } from "@/capture/ui";
 import { ShareBuilder } from "@/components/ShareBuilder";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { pageDraftFor } from "@/lib/drafts";
 import { dateOf, formatDate, plural } from "@/lib/format";
 import { SEND_LABEL, sendLink } from "@/lib/sendLink";
@@ -18,6 +17,7 @@ import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
+import { useUserId } from "@/lib/whosePages";
 
 /** A page to share: choosing what goes on a new one ("new", with what it is made of), or its link once it is up. */
 export default function SharedPageScreen() {
@@ -28,7 +28,7 @@ export default function SharedPageScreen() {
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
-  const userId = authClient.useSession().data?.user.id;
+  const userId = useUserId();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const bringUp = useBringUp(scroller);
   const typing = useBoxInSight(scroller);

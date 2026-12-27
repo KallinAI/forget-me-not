@@ -15,6 +15,9 @@ export const authClient = createAuthClient({
   plugins: [emailOTPClient(), expoClient({ scheme: APP_SCHEME, storagePrefix: APP_SCHEME, storage: SecureStore })],
 });
 
+/** Asks the server whether this login still holds. When it does not, the login page comes up. */
+export const lookAtLogin = (): void => authClient.$store.notify("$sessionSignal");
+
 /** Headers that identify the logged-in user on requests the app makes itself. */
 export async function sessionHeaders(): Promise<Record<string, string>> {
   if (Platform.OS === "web") return {};

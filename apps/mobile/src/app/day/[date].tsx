@@ -18,7 +18,6 @@ import { TickOffers } from "@/components/TickOffers";
 import { TextLink } from "@/components/ui";
 import { Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { draftFor, keepDraft } from "@/lib/drafts";
 import { eitherOf, formatDay, today } from "@/lib/format";
 import { lookAgainIn, stillToCome, useRefreshWhenRead } from "@/lib/reading";
@@ -28,6 +27,7 @@ import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight, useBringUp, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 import { useToday } from "@/lib/useToday";
+import { useUserId } from "@/lib/whosePages";
 
 /** Something may arrive from the phone while the page is open on the computer. */
 const LOOK_AGAIN_MS = 30_000;
@@ -35,7 +35,7 @@ const LOOK_AGAIN_MS = 30_000;
 export default function DayScreen() {
   const params = useLocalSearchParams<{ date?: string }>();
   const date = typeof params.date === "string" && isDay(params.date) ? params.date : null;
-  const userId = authClient.useSession().data?.user.id;
+  const userId = useUserId();
   const theme = useTheme();
   const styles = makeStyles(theme);
 

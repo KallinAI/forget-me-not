@@ -17,7 +17,6 @@ import { Tagged } from "@/components/Tagged";
 import { ThingPicker } from "@/components/ThingPicker";
 import { TextLink } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { type DraftThing, toNewThing } from "@/lib/draftThing";
 import { type Facet, toggled } from "@/lib/facets";
 import { today } from "@/lib/format";
@@ -27,6 +26,7 @@ import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
+import { useUserId } from "@/lib/whosePages";
 
 /** From this many things on, a list can be searched and narrowed down. Fewer are seen at a glance. */
 const LONG = 6;
@@ -90,7 +90,7 @@ interface Props {
 /** What it is called and how it behaves, and under that what is on it. */
 function ListPage({ list, theme, onGrow, onDeleted }: Props) {
   const styles = makeStyles(theme);
-  const userId = authClient.useSession().data?.user.id;
+  const userId = useUserId();
   const [settings, setSettings] = useState(false);
   const { tagged } = list;
 

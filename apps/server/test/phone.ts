@@ -131,7 +131,7 @@ export async function aPhone(ctx: TestContext) {
     "expo-file-system": { File, Directory, Paths: { document: new Directory("file:///documents"), cache: new Directory("file:///cache") }, UploadType: { BINARY_CONTENT: 0 } },
     "react-native": { Platform: { OS: "android" } },
     "@/lib/config": { API_URL: BASE_URL },
-    "@/lib/auth": { sessionHeaders: async () => (state.cookie ? { Cookie: state.cookie } : {}) },
+    "@/lib/auth": { sessionHeaders: async () => (state.cookie ? { Cookie: state.cookie } : {}), lookAtLogin: () => {} },
   };
   const elsewhere = createRequire(import.meta.url);
   const text = await code;

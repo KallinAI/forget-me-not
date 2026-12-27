@@ -10,7 +10,6 @@ import { PhotoGroup } from "@/components/PhotoGroup";
 import { photoSource } from "@/components/Photos";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { formatDay } from "@/lib/format";
 import { PHOTO_GROUPS, useWrittenHere } from "@/lib/photoGroups";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
@@ -18,6 +17,7 @@ import { useEndOfPage } from "@/lib/useBarBelow";
 import { useButtonInSight, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
+import { useUserId } from "@/lib/whosePages";
 
 /** How often to look how far reading the photos is. */
 const PROGRESS_MS = 1500;
@@ -44,7 +44,7 @@ export default function OldPhotosScreen() {
   const wide = useWindowDimensions().width >= WIDE_FROM;
   const client = useQueryClient();
   const headers = useSessionHeaders();
-  const { data: session } = authClient.useSession();
+  const userId = useUserId();
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const sight = useButtonInSight(page);
 
@@ -122,9 +122,9 @@ export default function OldPhotosScreen() {
           <Text style={styles.muted}>Photos from before your log, a day at a time. A few words make an entry of that day, with the photos, who is in them and where that was.</Text>
         ) : null}
         {change.error ? <Text style={styles.problem}>{change.error.message}</Text> : null}
-        {now && session ? (
+        {now && userId ? (
           <>
-            <PhotoGroup key={now.id} group={now} userId={session.user.id} busy={change.isPending} sight={sight} onSaved={() => onSaved(now)} onLeave={leave(now)} />
+            <PhotoGroup key={now.id} group={now} userId={userId} busy={change.isPending} sight={sight} onSaved={() => onSaved(now)} onLeave={leave(now)} />
             <Text style={styles.muted}>{left > 1 ? `${(left - 1).toLocaleString()} more after this. Stop whenever you like, it goes on where you left off.` : "These are the last ones."}</Text>
           </>
         ) : (

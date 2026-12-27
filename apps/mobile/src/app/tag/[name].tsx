@@ -12,7 +12,6 @@ import { TagForm } from "@/components/TagForm";
 import { Tagged } from "@/components/Tagged";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
 import { whatFor } from "@/lib/tags";
@@ -20,6 +19,7 @@ import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
+import { useUserId } from "@/lib/whosePages";
 
 /** A tag: what it is for, what it says more about, and everything that has it. */
 export default function TagScreen() {
@@ -31,7 +31,7 @@ export default function TagScreen() {
   const router = useRouter();
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
-  const userId = authClient.useSession().data?.user.id;
+  const userId = useUserId();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const bringUp = useBringUp(scroller);
   const typing = useBoxInSight(scroller);
