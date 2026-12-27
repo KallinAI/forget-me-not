@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { pageOf, type ShareDTO, type SharedPage, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharePhoto, type ShareSave, type SharesDTO, versionOf } from "@forget-me-not/schema";
@@ -65,6 +65,8 @@ const AT_ONCE = 3;
 const DAY_MS = 86_400_000;
 /** How often to look for pages whose time is over. */
 const SWEEP_EVERY_MS = 60_000;
+/** A page is written a moment before its row says that it is up. A folder that is newer than this is of another time than the row. */
+const MADE_WITHIN_MS = 60_000;
 
 const NOT_SET_UP = "Sharing is not set up on this server.";
 const NOTHING_ON_IT = "There is nothing on this page yet. Leave in some photos, or say something about one of the entries.";
@@ -258,6 +260,18 @@ export function createShares({
     });
   }
 
+  /**
+   * Takes down pages that were shared again since what the database says of them. After
+   * an older one is put back nobody knows how long you last said they should be up.
+   */
+  async function dropNewer(): Promise<void> {
+    const rows = await db.select({ token: shares.token, publishedAt: shares.publishedAt }).from(shares).where(isNotNull(shares.token));
+    for (const { token, publishedAt } of rows) {
+      const folder = token && TOKEN.test(token) ? await stat(join(pages, token)).catch(() => null) : null;
+      if (token && folder && folder.mtimeMs > (publishedAt?.getTime() ?? 0) + MADE_WITHIN_MS) await takeAway(token);
+    }
+  }
+
   return {
     async list(ownerId) {
       const rows = await db.select().from(shares).where(eq(shares.ownerId, ownerId)).orderBy(desc(shares.createdAt), desc(shares.id));
@@ -307,12 +321,14 @@ export function createShares({
     },
 
     async forget(ownerId, id) {
-      await alone(async () => {
-        const row = await find(ownerId, id);
-        if (row?.token) await takeAway(row.token);
+      const row = await alone(async () => {
+        const found = await find(ownerId, id);
+        if (found?.token) await takeAway(found.token);
         await db.delete(shares).where(mine(ownerId, id));
+        return found;
       });
-      making.delete(id);
+      // It may be somebody else's that is being made under this id.
+      if (row) making.delete(id);
     },
 
     sweep,
@@ -320,6 +336,7 @@ export function createShares({
     async start() {
       await rm(work, { recursive: true, force: true });
       await db.update(shares).set({ makingSince: null, problem: INTERRUPTED }).where(isNotNull(shares.makingSince));
+      await alone(dropNewer);
       await sweep();
       timer = setInterval(() => void sweep().catch((error: unknown) => log(`Shared pages could not be looked through: ${faultOf(error)}`)), SWEEP_EVERY_MS);
       timer.unref();

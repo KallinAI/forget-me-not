@@ -701,6 +701,23 @@ describe("taking it down", () => {
     await after.close();
   });
 
+  it("does not leave one up for longer than you last said, whatever an older database says of it", async () => {
+    const [id, other] = [randomUUID(), await publish()];
+    await publish({ days: null }, { id });
+    const { rows: before } = await ctx.pool.query("select * from shares where id = $1", [id]);
+    // Shared again the next day, at the same address, and for a week only.
+    const share = await publish({ days: 7 }, { id });
+    expect(share.endsAt).not.toBeNull();
+    const [{ published_at: published, choices, seen }] = before;
+    await ctx.pool.query("update shares set ends_at = null, published_at = $2, choices = $3, seen = $4 where id = $1", [id, new Date(published.getTime() - 86_400_000), JSON.stringify(choices), seen]);
+
+    const after = createShares({ db: ctx.db, connect: ctx.connect, env: ctx.env });
+    await after.start();
+    expect([await isUp(share), await isUp(other)]).toEqual([false, true]);
+    expect((await list()).find((one) => one.id === id)).toMatchObject({ url: null, ended: "gone" });
+    await after.close();
+  });
+
   it("does not go on by itself with one that was being made when the server stopped", async () => {
     const share = await publish();
     await ctx.pool.query("update shares set making_since = now() where id = $1", [share.id]);
@@ -759,6 +776,40 @@ it("leaves the pages of others alone", async () => {
   const { error } = await me.send<{ error: string }>("PUT", `/api/shares/${randomUUID()}`, { of: { entries: [theirs.entries[0]?.id] }, choices: { ...theirs, entries: [{ ...theirs.entries[0], text: "Mine now" }] } }, 400);
   expect(error).toMatch(/^There is nothing on this page yet/);
   expect((await ctx.app.request("/api/shares")).status).toBe(401);
+});
+
+it("goes on making a page when somebody else deletes one by its id", async () => {
+  // More photos than are copied at once, or it is past looking whether it is still wanted.
+  const many = [0, 1, 2, 3, 4].map((minute) => immich.add(`2016-04-10T15:0${minute}:00`));
+  await me.entry({
+    date: "2016-04-10",
+    title: "Flying kites",
+    body: null,
+    newThings: [],
+    links: [],
+    tags: ["kites"],
+    noteIds: [],
+    mediaIds: [],
+    photos: many.map(({ id }, at) => ({ id, kind: "photo", takenAt: `2016-04-10T20:0${at}:00.000Z`, latitude: null, longitude: null })),
+  } as unknown as EntrySave);
+  let goOn: () => void = () => undefined;
+  const held = new Promise<void>((done) => (goOn = done));
+  const real = globalThis.fetch;
+  const asked = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    if (String(input).includes("/assets/")) await held;
+    return real(input, init);
+  });
+  const id = randomUUID();
+  const of = { tag: "kites" };
+  const its = await look(of);
+  await me.send("PUT", `/api/shares/${id}`, asSeen(of, firstChoices(its), its));
+  await other.send("DELETE", `/api/shares/${id}`);
+  goOn();
+  await ctx.shares.idle();
+  asked.mockRestore();
+  const share = (await list()).find((one) => one.id === id);
+  expect(share).toMatchObject({ making: null, problem: null });
+  expect(await up()).toContain(tokenOf(share!));
 });
 
 it("knows a photo on a note again among those of that day, and goes by when it was taken", async () => {
