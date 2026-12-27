@@ -193,6 +193,11 @@ say(`in a few seconds (${(took / 1000).toFixed(1)})`, took < 10_000);
 await page.waitForTimeout(500);
 await button("Show more places without a name").click();
 say("places without a name come twelve at a time", (await page.getByLabel(/^What is it, where you were/).count()) === 24, String(await page.getByLabel(/^What is it, where you were/).count()));
+const boxes = page.getByLabel(/^What is it, where you were/);
+await button("Show more places without a name").press("Enter");
+/** Whether what you are at with the keyboard comes before the box for a place, or is that. */
+const isBefore = (box) => box.evaluate((its) => its === document.activeElement || (document.activeElement.compareDocumentPosition(its) & Node.DOCUMENT_POSITION_FOLLOWING) > 0);
+say("with the keyboard you go on at the first of those that came in", await until(async () => (await boxes.count()) > 24, 20) && (await until(async () => (await isBefore(boxes.nth(24))) && !(await isBefore(boxes.nth(23))), 20)), `${await boxes.count()} places`);
 const few = await count();
 const from = Date.now();
 const one = page.getByLabel(/^What is it, where you were/).first();

@@ -8,6 +8,7 @@ import { FILE_HEADINGS } from "@/lib/importText";
 import { mapLink, usuallyThere } from "@/lib/timeline";
 import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type Offer, Offers, pickedOf, spanOf, StartWith, type Turned } from "./Offers";
+import { ShowMore } from "./ShowMore";
 import { Chip, Field, TextLink } from "./ui";
 
 /** How many places to ask about before "Show more", and how many more that is. */
@@ -129,7 +130,7 @@ export function TimelineFound(props: {
           <Text {...asHeading} style={styles.heading}>Places you kept going back to</Text>
           <Text style={styles.muted}>The file does not say what they are. Give the ones that count a name, and each day there becomes an entry. The others stay out.</Text>
           {unnamed.slice(0, shown).map(askAbout)}
-          {unnamed.length > shown ? <TextLink label={`Show more, ${unnamed.length - shown} are left`} onPress={() => setShown(shown + FIRST)} accessibilityLabel="Show more places without a name" /> : null}
+          {unnamed.length > shown ? <ShowMore label={`Show more, ${unnamed.length - shown} are left`} onPress={() => setShown(shown + FIRST)} accessibilityLabel="Show more places without a name" /> : null}
         </View>
       ) : null}
     </>
