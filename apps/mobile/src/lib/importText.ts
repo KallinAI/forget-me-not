@@ -79,8 +79,10 @@ export function staysPut({ matched, skipped, inserted, lists, notes }: ImportRep
 export const whatThereIs = ({ date, existing }: ImportDouble) =>
   existing.map((one) => `In ${one.inFile ? "this file" : "your log"}${one.date === date ? "" : `, ${formatDate(one.date)}`}: ${one.title || one.body ? `“${cut(one.title ?? one.body ?? "")}”` : "without any words"}`);
 
-/** What an import brought in or took away, in one go: "312 things, 240 entries and 75 on lists". */
-export function counts({ things, entries, items, days, tags, birthdays: born }: ImportCounts): string {
+export const NOTHING = "nothing";
+
+/** What an import brought in or took away, in one go: "312 things, 240 entries and 75 on lists". The lists themselves count only when there is nothing else. */
+export function counts({ things, entries, lists, items, days, tags, birthdays: born }: ImportCounts): string {
   const parts = [
     ...(things > 0 ? [plural(things, "thing", "things")] : []),
     ...(entries > 0 ? [plural(entries, "entry", "entries")] : []),
@@ -89,14 +91,15 @@ export function counts({ things, entries, items, days, tags, birthdays: born }: 
     ...(tags > 0 ? [plural(tags, "tag", "tags")] : []),
     ...(born > 0 ? [birthdays(born)] : []),
   ];
-  return parts.length > 0 ? listed(parts) : "nothing";
+  if (parts.length === 0 && lists > 0) return plural(lists, "list", "lists");
+  return parts.length > 0 ? listed(parts) : NOTHING;
 }
 
 /** What an import is called where they are listed. */
 export const importName = ({ source, filename }: ImportBatchDTO) => (filename ? `${sourceName(source)}, ${filename}` : sourceName(source));
 
-/** What something is called that may go by its date: "2026-12-20" becomes "Dec 20, 2026". */
-export const calledBy = (name: string) => (isDay(name) ? formatDate(name) : name);
+/** What something is called that may go by its date: "2026-12-20" becomes "Dec 20, 2026". Or it has one with it: "Kasama (Dec 20, 2026)". */
+export const calledBy = (name: string, date?: string) => (date ? `${name} (${formatDate(date)})` : isDay(name) ? formatDate(name) : name);
 
 /** Enough of a long text to know it by. */
 export const cut = (text: string, most = 160) => (text.length > most ? `${text.slice(0, most).trimEnd()}…` : text);

@@ -1,6 +1,8 @@
 import {
   birthdayInWords,
   type DetailKind,
+  type EntryDTO,
+  firstWords,
   type ImportConflict,
   type ImportDay,
   type ImportEntry,
@@ -50,6 +52,10 @@ export function inShort(links: readonly { role: LinkRole; name: string }[]): str
   const said = [its("at").join(", "), its("with").length > 0 ? `with ${together(its("with"))}` : "", ...did].filter((part) => part !== "").join(", ");
   return said === "" ? null : said.charAt(0).toUpperCase() + said.slice(1);
 }
+
+/** What an entry goes by in a few words: its title, how it begins, or what it is about. */
+export const entryInShort = ({ title, body, links }: Pick<EntryDTO, "title" | "body" | "links">) =>
+  title ?? (body ? firstWords(body.replace(/\s+/g, " ").trim()) : null) ?? inShort(links.map(({ role, thing }) => ({ role, name: thing.name }))) ?? "An entry without words";
 
 export function saidIn(type: ImportConflict["type"], record: Record<string, unknown>, nameOf: (fileId: string) => string): Map<string, string> {
   const said: [string, string | undefined][] = [];

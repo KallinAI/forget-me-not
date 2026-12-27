@@ -504,12 +504,14 @@ export interface ImportBatchDTO {
   inserted: ImportCounts;
   /** Set when it was undone and something of it had to stay. */
   undoneAt: string | null;
+  /** Whether there is anything left to undo. When it was undone, only once something that had to stay is free, or none of it is there any more. */
+  canUndo: boolean;
 }
 
 /** What undoing an import took away, and what it left because you changed or used it since. */
 export interface ImportUndoneDTO {
   removed: ImportCounts;
-  /** A day goes by its date. */
-  kept: { type: "thing" | "entry" | "list" | "day" | "tag"; id: string; name: string }[];
+  /** A day goes by its date. An entry without a title goes by what it says or is about, and has its date with it. */
+  kept: { type: "thing" | "entry" | "list" | "item" | "day" | "tag"; id: string; name: string; date?: string }[];
   imports: ImportBatchDTO[];
 }

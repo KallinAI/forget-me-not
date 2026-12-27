@@ -584,6 +584,70 @@ describe("importing from the app", () => {
     expect(again).toMatchObject({ ok: true, candidates: [], inserted: { things: 1, entries: 0, lists: 1, items: 2 }, skipped: { things: 2, entries: 2 } });
   });
 
+  it("can be undone once more only when something of it is free by now, and says the same when it is asked twice", async () => {
+    const me = await person(t, "twice@example.com");
+    const batch = randomUUID();
+    await me.send("PUT", `/api/imports/${batch}`, { format: "goodreads", text: BOOKS });
+    const called = async (path: string, name: string) => (await me.get<(ThingDTO & EntryDTO)[]>(path)).find((one) => (one.name ?? one.title) === name)?.id ?? "";
+    const [dune, emma, read] = [await called("/api/things", "Dune"), await called("/api/things", "Emma"), await called("/api/entries", "Read Dune")];
+    await me.entry({ date: "2019-05-14", title: "Read Dune on the beach", links: [{ role: "read", thingId: dune }] }, read);
+    const again = await me.entry({ date: "2026-12-22", title: "Emma again", links: [{ role: "read", thingId: emma }] });
+    const says = ({ removed, kept, imports }: ImportUndoneDTO) => ({ removed, kept: kept.map(({ name }) => name), canUndo: imports.map(({ canUndo }) => canUndo) });
+    const nothing = { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0, birthdays: 0 };
+    expect((await me.get<ImportBatchDTO[]>("/api/imports")).map(({ canUndo }) => canUndo)).toEqual([true]);
+
+    const first = await me.undo(batch);
+    expect(says(first)).toEqual({ removed: { ...nothing, things: 1, entries: 1, lists: 2, items: 2, tags: 1 }, kept: ["Read Dune on the beach", "Dune", "Emma"], canUndo: [false] });
+    // Its answer got lost on the way, so the page asks once more.
+    expect(await me.undo(batch)).toEqual(first);
+
+    // What it had to leave because you used it is free once you do not.
+    await me.send("DELETE", `/api/entries/${again.id}`);
+    expect((await me.get<ImportBatchDTO[]>("/api/imports")).map(({ canUndo }) => canUndo)).toEqual([true]);
+    const rest = await me.undo(batch);
+    expect(says(rest)).toEqual({ removed: { ...nothing, things: 1 }, kept: ["Read Dune on the beach", "Dune"], canUndo: [false] });
+    expect(await me.undo(batch)).toEqual(rest);
+
+    // The last of it you delete yourself. Then only the import is left to be forgotten, and the file comes in as if it had never been there.
+    await me.send("DELETE", `/api/entries/${read}`);
+    await me.send("DELETE", `/api/things/${dune}`);
+    expect((await me.get<ImportBatchDTO[]>("/api/imports")).map(({ canUndo }) => canUndo)).toEqual([true]);
+    expect(says(await me.undo(batch))).toEqual({ removed: nothing, kept: [], canUndo: [] });
+    expect(await me.send<ImportReport>("POST", "/api/imports/look", { format: "goodreads", text: BOOKS })).toMatchObject({ inserted: { things: 3, entries: 2 }, skipped: nothing });
+  });
+
+  it("says of what stayed what it is, when it has no title", async () => {
+    const me = await person(t, "wordless@example.com");
+    const mine = await me.list({ name: "To read", ticksOff: true });
+    const lines = [
+      { type: "header", format: 1, source: "mine" },
+      { type: "thing", id: "chicago", kind: "place", name: "Chicago" },
+      { type: "thing", id: "dana", kind: "person", name: "Dana" },
+      { type: "thing", id: "theo", kind: "person", name: "Theo" },
+      { type: "thing", id: "kasama", kind: "place", name: "Kasama" },
+      { type: "entry", id: "who", date: "2018-09-13", links: [{ role: "at", thing: "chicago" }, ...["dana", "theo"].map((thing) => ({ role: "with", thing, detail: { medium: "in_person" } }))] },
+      { type: "entry", id: "words", date: "2018-09", body: "The long way around the lake,\nand then back again before it got dark and cold and late." },
+      { type: "entry", id: "none", date: "2017" },
+      { type: "entry", id: "undated", date: "unknown", links: [{ role: "at", thing: "kasama" }] },
+      { type: "list", id: "mine", name: "To read", ticksOff: true, items: [{ line: "Whatever Dana said" }] },
+    ];
+    const { batchId } = await me.bring(lines.map((line) => JSON.stringify(line)).join("\n"));
+    // Something is done with each of them since.
+    await t.db.execute(sql`update entries set updated_at = now() + interval '1 second' where owner_id = ${me.id}`);
+    const line = (await me.get<ListPageDTO>(`/api/lists/${mine.id}`)).items.find((item) => item.line)?.id ?? "";
+    await me.change(mine, line, { done: { date: "2026-12-24" } });
+
+    const { removed, kept } = await me.undo(batchId ?? "");
+    expect(removed).toMatchObject({ entries: 0, items: 0 });
+    expect(kept.filter(({ type }) => type === "entry" || type === "item").map(({ type, name, date }) => [type, name, date])).toEqual([
+      ["item", "Whatever Dana said on “To read”", undefined],
+      ["entry", "Chicago, with Dana and Theo", "2018-09-13"],
+      ["entry", "The long way around the lake, and then back again before it…", "2018-09"],
+      ["entry", "An entry without words", "2017"],
+      ["entry", "Kasama", undefined],
+    ]);
+  });
+
   it("knows what you moved to another list, and leaves it there", async () => {
     const reader = await person(t, "reader@example.com");
     const bring = (text: string) => reader.send<ImportReport>("PUT", `/api/imports/${randomUUID()}`, { format: "goodreads", text });

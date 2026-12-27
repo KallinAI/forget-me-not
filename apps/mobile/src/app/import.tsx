@@ -13,11 +13,11 @@ import { choicesOf, PhotoHistory, PhotosCard } from "@/components/PhotoHistory";
 import { type SpotNames, TimelineCard, timelineChoicesOf, TimelineFound } from "@/components/TimelineFound";
 import { TripsFound } from "@/components/TripsFound";
 import { Field, TextLink } from "@/components/ui";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { askUntilDone } from "@/lib/drafts";
 import { dateOf, formatDate, today } from "@/lib/format";
-import { calledBy, comesIn, counts, FILE_HEADINGS, importName, sourceName } from "@/lib/importText";
+import { calledBy, comesIn, counts, FILE_HEADINGS, importName, NOTHING, sourceName } from "@/lib/importText";
 import { daysName, entriesOf, hasYear, partsAsBefore, toReview } from "@/lib/oldNotes";
 import { firstLook, pastedName } from "@/lib/pasted";
 import { backToText, changeDays, changePastedNote, type Pasted, pastedNoteIsIn, readDays, usePastedNote } from "@/lib/pastedNote";
@@ -487,13 +487,23 @@ function Imported({ theme }: { theme: Theme }) {
   const imports = useQuery({ queryKey: ["imports"], queryFn: api.imports });
   /** The import you are being asked about. */
   const [asking, setAsking] = useState<string | null>(null);
-  const [undone, setUndone] = useState<ImportUndoneDTO | null>(null);
+  const [undone, setUndone] = useState<{ took: string; kept: ImportUndoneDTO["kept"] } | null>(null);
   const undo = useMutation({
-    mutationFn: api.undoImport,
-    onSuccess: (result) => {
-      setUndone(result);
+    mutationFn: async (id: string) => {
+      try {
+        return await api.undoImport(id);
+      } catch (error) {
+        // Already gone: an earlier try got through and only its answer was lost.
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    // Asked for again, the server says what it took out the first time.
+    retry: (times, error) => times === 0 && error instanceof ApiError && error.status === 0,
+    onSuccess: (result, id) => {
+      setUndone(result ? { took: counts(result.removed), kept: result.kept } : { took: NOTHING, kept: [] });
       setAsking(null);
-      client.setQueryData(["imports"], result.imports);
+      client.setQueryData<ImportBatchDTO[]>(["imports"], (before) => result?.imports ?? before?.filter((one) => one.id !== id));
       void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "imports" });
     },
   });
@@ -503,7 +513,7 @@ function Imported({ theme }: { theme: Theme }) {
     <View style={styles.section}>
       <Text style={styles.heading}>Imports so far</Text>
       {imports.error ? <Text style={styles.problem}>{imports.error.message}</Text> : null}
-      {undone ? <Undone undone={undone} theme={theme} /> : null}
+      {undone ? <Undone {...undone} theme={theme} /> : null}
       {imports.data?.map((one) => (
         <View key={one.id} style={styles.card}>
           <View style={styles.row}>
@@ -512,7 +522,7 @@ function Imported({ theme }: { theme: Theme }) {
               {one.filename ? <Text style={styles.muted}>{one.filename}</Text> : null}
               <Text style={styles.muted}>{about(one)}</Text>
             </View>
-            {asking === one.id ? null : (
+            {asking === one.id || !one.canUndo ? null : (
               <TextLink
                 label={one.undoneAt ? "Undo the rest" : "Undo"}
                 danger
@@ -547,14 +557,15 @@ const about = (one: ImportBatchDTO) =>
 /** How many of what stayed are named. */
 const NAMED = 12;
 
-function Undone({ undone: { removed, kept }, theme }: { undone: ImportUndoneDTO; theme: Theme }) {
+function Undone({ took, kept, theme }: { took: string; kept: ImportUndoneDTO["kept"]; theme: Theme }) {
   const styles = makeStyles(theme);
+  const names = kept.slice(0, NAMED).map(({ name, date }) => calledBy(name, date));
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
-      <Text style={styles.text}>Taken out: {counts(removed)}.</Text>
+      <Text style={styles.text}>{took === NOTHING && kept.length === 0 ? "Nothing of it is left in your log." : `Taken out: ${took}.`}</Text>
       {kept.length > 0 ? (
         <Text style={styles.muted}>
-          {kept.length} stayed, because you changed or used {kept.length === 1 ? "it" : "them"} since: {kept.slice(0, NAMED).map(({ name }) => calledBy(name)).join(", ")}
+          {kept.length} stayed, because you changed or used {kept.length === 1 ? "it" : "them"} since: {names.join(names.some((name) => name.includes(",")) ? "; " : ", ")}
           {kept.length > NAMED ? ` and ${kept.length - NAMED} more` : ""}.
         </Text>
       ) : null}

@@ -152,8 +152,8 @@ export const importBatches = pgTable("import_batches", {
     .references(() => user.id, { onDelete: "cascade" }),
   source: text("source").notNull(),
   filename: text("filename"),
-  /** What came in and what was there already, as it was reported. And the birthdays it put on pages that were there, with the way back. */
-  counts: jsonb("counts").$type<{ inserted: ImportCounts; skipped: ImportCounts; matched: { things: number }; birthdays?: AskedBirthday[] }>().notNull(),
+  /** What came in and what was there already, as it was reported. The birthdays it put on pages that were there, with the way back. And what undoing it took out the last time. */
+  counts: jsonb("counts").$type<{ inserted: ImportCounts; skipped: ImportCounts; matched: { things: number }; birthdays?: AskedBirthday[]; undone?: ImportCounts }>().notNull(),
   /** Set when it was undone and something of it had to stay. Without such a rest the row goes too. */
   undoneAt: timestamp("undone_at", { withTimezone: true }),
   createdAt: createdAt(),

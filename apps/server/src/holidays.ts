@@ -1,8 +1,8 @@
-import { addDays, comingHolidays, type EntryDTO, firstWords, type HolidayDTO, holidaysIn, type Span } from "@forget-me-not/schema";
+import { addDays, comingHolidays, type EntryDTO, type HolidayDTO, holidaysIn, type Span } from "@forget-me-not/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { entries } from "./db/schema.ts";
-import { inShort } from "./import/said.ts";
+import { entryInShort } from "./import/said.ts";
 import { hydrateEntries } from "./queries.ts";
 
 /** In days. The phone plans its reminders three months ahead, each a week before the holiday. */
@@ -23,8 +23,6 @@ const isHoliday = ({ tags }: EntryDTO) => tags.some((tag) => tag.toLowerCase() =
 /** A book finished on Thanksgiving, with nobody and nowhere, is not what anybody means by the last one. */
 const isOnlyAWork = (entry: EntryDTO) => !isHoliday(entry) && entry.links.length > 0 && entry.links.every(({ thing }) => thing.kind === "work");
 const company = ({ links }: EntryDTO) => links.filter(({ role }) => role === "with").length;
-const called = ({ title, body, links }: EntryDTO) =>
-  title ?? (body ? firstWords(body.replace(/\s+/g, " ").trim()) : null) ?? inShort(links.map(({ role, thing }) => ({ role, name: thing.name }))) ?? "An entry without words";
 
 /**
  * The holidays of the next days, each with what the log has of the last one,
@@ -50,7 +48,7 @@ export async function lastHolidays(db: Db, ownerId: string, today: string, withi
       // What says most about it comes first, and otherwise it stays in the order of the day.
       const told = [...its].sort((a, b) => Number(isHoliday(b)) - Number(isHoliday(a)) || company(b) - company(a));
       const date = its.some((entry) => entry.date === one.date) ? one.date : (told[0]?.date ?? one.date);
-      return [{ ...holiday, last: { year: Number(one.date.slice(0, 4)), date, said: told.slice(0, MOST_SAID).map(called), more: Math.max(0, told.length - MOST_SAID) } }];
+      return [{ ...holiday, last: { year: Number(one.date.slice(0, 4)), date, said: told.slice(0, MOST_SAID).map(entryInShort), more: Math.max(0, told.length - MOST_SAID) } }];
     }
     return [];
   });

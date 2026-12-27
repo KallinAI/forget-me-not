@@ -127,26 +127,48 @@ const mine = all.find((e) => e.title?.startsWith("Read The"));
 const full = mine;
 const changed = await api("PUT", `/api/entries/${mine.id}`, { date: full.date, title: `${full.title} on the porch`, body: full.body, tags: full.tags, links: full.links.map(({ thing, role, detail }) => ({ thingId: thing.id, role, detail })) });
 say("an imported entry can be changed by hand", changed.status === 200, JSON.stringify(changed).slice(0, 300));
+// And one that has no title any more.
+const bare = all.find((e) => e.id !== mine.id && e.title?.startsWith("Read The") && !e.body);
+await api("PUT", `/api/entries/${bare.id}`, { date: "2018-09-13", tags: bare.tags, links: bare.links.map(({ thing, role, detail }) => ({ thingId: thing.id, role, detail })) });
 await page.goto(`${base}/import`, { waitUntil: "networkidle" });
 say("both imports are listed, newest first", (await seen("later.csv")) && (await button("Undo the import of", false).count()) === before.imports + 2);
-await button("Undo the import of Goodreads, goodreads_library_export.csv").click();
+const undoLibrary = "Undo the import of Goodreads, goodreads_library_export.csv";
+await button(undoLibrary).click();
 say("undoing asks first", await seen("Take out what this import brought in?"));
 await shot("211-undo-asks");
 await button("Keep it").click();
 say("and can be left", await gone("Take out what this import brought in?"));
-await button("Undo the import of Goodreads, goodreads_library_export.csv").click();
-const t2 = Date.now();
+await button(undoLibrary).click();
+// The server does what it is asked, and its answer gets lost on the way.
+const lost = async (route) => { await route.fetch(); await route.abort(); };
+await page.route("**/api/imports/*", lost, { times: 2 });
 await button("Yes, undo it").click();
-say("it takes out what it brought in", await seen("Taken out:"));
-console.log(`      undone in ${Date.now() - t2} ms`);
-say("what changed since stays, by name", await has(`${full.title} on the porch`));
-await shot("212-undone");
+say("without an answer it says so", await seen("Could not reach the server. Check your connection and try again."));
+await button("Yes, undo it").click();
+await seen("Taken out:");
 const left = (await api("GET", "/api/things")).json;
+const said = (await main()).match(/Taken out: .*/)?.[0] ?? "";
+say("trying again says what was taken out, and not that it was nothing", things.length > left.length && said.startsWith(`Taken out: ${things.length + 1 - left.length} things, `), said);
+say("what changed since stays, by name", await has(`${full.title} on the porch`));
+say("and where it has no title, by what it is about and when", await has(`; Read ${bare.links[0].thing.name} (Sep 13, 2018); `), await main().then((text) => text.match(/.* stayed, .*/)?.[0]));
+say("no button is left that can do nothing", (await seen("except for what you changed or used.")) && (await button(undoLibrary).count()) === 0);
+await shot("212-undone");
 say("your own records are as they were", left.some((t) => t.name === "Medium Raw") && left.some((t) => t.name === "Kitchen Confidential") && !left.some((t) => t.name === "Kitchen"));
 console.log(`      things: ${before.things} before, ${things.length} with the library, ${left.length} after undoing`);
+await page.route("**/api/imports/*", lost, { times: 1 });
 await button("Undo the import of Goodreads, later.csv").click();
 await button("Yes, undo it").click();
-say("the later one goes too", await until(async () => (await button("Undo the import of Goodreads, later.csv").count()) === 0));
+say("the later one goes too, and an answer that gets lost once is asked for again", (await seen("Nothing of it is left in your log.")) && (await until(async () => (await button("Undo the import of Goodreads, later.csv").count()) === 0)));
+await shot("212-undone-later");
+// The entries it had to leave are deleted by hand, so their books are free.
+for (const { id } of [mine, bare]) await api("DELETE", `/api/entries/${id}`);
+await page.goto(`${base}/import`, { waitUntil: "networkidle" });
+say("what had to stay can go once nothing needs it", (await seen("Undo the rest", true)) && (await button(undoLibrary).count()) === 1);
+await shot("212-undo-the-rest");
+await button(undoLibrary).click();
+await button("Yes, undo it").click();
+say("and then nothing of it is left on the page", (await seen("Taken out: 2 things")) && (await until(async () => (await button(undoLibrary).count()) === 0)) && !(await has("goodreads_library_export.csv")), (await main()).match(/Taken out: .*/)?.[0]);
+errors.splice(0, errors.length, ...errors.filter((e) => !/ERR_FAILED|status of 404/.test(e)));
 
 // ── On a narrow page ───────────────────────────────────────────
 const phone = await context.newPage();
