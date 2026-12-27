@@ -35,7 +35,8 @@ Being worked on, in this order:
 - [x] Moving something from one list to another, in two taps, with everything said about it and a way back. On the list, and on the page of the thing itself
 - [x] Sharing into the Android app and its widget, which testers tried on 2026-12-24: a second thing you shared got lost, one you had saved came up again, a link needed a connection, and after Android had closed the app a button of the widget led nowhere
 - [x] The Android app keeps up with the day and with you: the start page goes on to the new day at midnight and after a flight, what you typed and did not save is there again when you come back, and a recording no longer ends without a word when the screen goes dark
-- [ ] What else the testers found: buttons behind the phone's keyboard, the Import page, pages to share, and small things on the other pages
+- [x] The first half of what else the testers found. On the phone, boxes and buttons no longer hide behind the keyboard, waiting notes go out as soon as the connection is back, and the phone's own bar goes dark with the app. On the Import page, birthdays you paste go on the pages of people you have already, and a pasted note is still there when you come back to it. A page to share knows more of the ways your words name somebody. Asking for something that is on a list already says so. And "one of my favorites" counts as something you love
+- [ ] The other half: more on the Import page, and small things on the other pages and in the Android app
 
 What the first real day asked for, in this order:
 
