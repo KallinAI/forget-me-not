@@ -159,6 +159,13 @@ say("it can be taken off again", await until(async () => (await placeOf("Avec"))
 await button("Add something").click();
 await box("What goes on “Favorite restaurants”?").fill("Avec");
 await button("Choose Avec").click();
+await seen("How was “Avec”?", true);
+await button("Change Avec on this list").click();
+await button("Take Avec off the list").click();
+say("one that is taken off on its own line is not asked about any more", (await gone("How was “Avec”?", true)) && (await placeOf("Avec")) === 0 && (await button("Add something").count()) === 1);
+await button("Add something").click();
+await box("What goes on “Favorite restaurants”?").fill("Avec");
+await button("Choose Avec").click();
 await button("Leave it at the end").click();
 say("or left at the end", (await until(async () => (await placeOf("Avec")) === 22)) && !(await has("About here.", true)));
 

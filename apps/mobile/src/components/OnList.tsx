@@ -14,7 +14,7 @@ export function OnList({ change: { list, made, tag, items, already } }: { change
     // The list may be gone too, so there is no way there.
     return (
       <Text style={styles.text}>
-        {namesOf(items)} {items.length === 1 ? "was" : "were"} on {list.name} already.
+        {namesOf(items)} {items.length === 1 ? "was" : "were"} on {list.name}.
       </Text>
     );
   }
@@ -31,7 +31,7 @@ export function OnList({ change: { list, made, tag, items, already } }: { change
   ) : (
     <Text style={styles.text}>
       {namesOf(items)} {items.length === 1 ? "is" : "are"} on {itself}
-      {already === null ? "." : already === "done" ? " already, ticked off." : " already."}
+      {already === "there" ? " already." : already === "done" ? " already, ticked off." : "."}
     </Text>
   );
 }

@@ -66,8 +66,11 @@ export interface ListChange {
   tag: string | null;
   /** What it put there, in the order that has on the list. */
   items: { id: string; name: string }[];
-  /** They were there already when it asked for them: they still are, are ticked off by now, or are gone from there. Null for what it put there. */
-  already: "there" | "done" | "gone" | null;
+  /**
+   * They were there already when it asked for them: they still are, are ticked off by now, or are gone from there. Null for what it put there,
+   * and "anew" for what it put there first and somebody has put there again since. Then it is not this note's to take off.
+   */
+  already: "there" | "done" | "gone" | "anew" | null;
 }
 
 /** What a note did to your lists, one after the other. */

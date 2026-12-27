@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, EntryDTO, LeftOutDTO, LogDTO, QuestionQueueDTO, ShareLookDTO, ThingDTO, ThingPageDTO } from "@forget-me-not/schema";
+import type { AskedDTO, EntryDTO, LeftOutDTO, ListPageDTO, LogDTO, QuestionQueueDTO, ShareLookDTO, ThingDTO, ThingPageDTO } from "@forget-me-not/schema";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { answer, at, change, ctx, day, form, get, known, labels, lined, read, save, said, send, valueOf, work, write } from "./note-bench.ts";
@@ -563,6 +563,30 @@ describe("a person, put right by hand", () => {
     const page = await send<ThingPageDTO>("POST", `/api/things/${from}/same-as`, { id: to, change: { ...typed, data: { birthday: "02-28" } } });
     expect(page).toMatchObject({ thing: { id: to, name: "Casimir Brandt", aliases: ["Casi"], data: { relationship: "from the choir", birthday: "02-28" } }, times: 2 });
     expect([...page.tags].sort()).toEqual(["choir", "tenor"]);
+  });
+
+  it("stays on the lists of both, with what each of them says", async () => {
+    await withSome("2025-10-20", "Tea with Bea", "Bea");
+    await withSome("2025-10-21", "Lunch with Odile Moll", "Odile Moll");
+    const [from, to] = [(await person("Bea"))?.id, (await person("Odile Moll"))?.id];
+    const [call, invite] = [randomUUID(), randomUUID()];
+    for (const [id, name] of [[call, "People to call"], [invite, "Who to invite"]]) await send("PUT", `/api/lists/${id}`, { name, ticksOff: true });
+    const put = (list: string, thingId: string | undefined, more: object = {}) => send<ListPageDTO>("PUT", `/api/lists/${list}/items/${randomUUID()}`, { thingId, ...more });
+    const there = (await put(call, to, { note: "About the kiln" })).items[0]?.id;
+    await put(call, from, { note: "In the evening", suggestedBy: known["Dana Whitfield"], done: { date: "2025-10-22" } });
+    const alone = (await put(invite, from, { note: "And whoever they bring" })).items[0]?.id;
+    await send("POST", `/api/things/${from}/same-as`, { id: to });
+    const itemsOf = async (list: string) => (await get<ListPageDTO>(`/api/lists/${list}`)).items;
+    expect(await itemsOf(call)).toMatchObject([{ id: there, thing: { id: to }, note: "About the kiln\nIn the evening", suggestedBy: { name: "Dana Whitfield" }, done: { date: "2025-10-22" } }]);
+    expect(await itemsOf(invite)).toMatchObject([{ id: alone, thing: { id: to }, note: "And whoever they bring" }]);
+
+    // Too much for one note: nothing is cut off, and they stay two.
+    await withSome("2025-10-23", "Rowing with Renske", "Renske");
+    const third = (await person("Renske"))?.id;
+    await put(call, third, { note: "x".repeat(1990) });
+    expect(await send("POST", `/api/things/${third}/same-as`, { id: to }, 409)).toEqual({ error: '"Odile Moll" is on "People to call" already, and both have a note. Together they are too long. Shorten one of them first.' });
+    expect((await person("Renske"))?.id).toBe(third);
+    expect(await itemsOf(call)).toHaveLength(2);
   });
 
   it("loses nothing that was known about either of the two", async () => {

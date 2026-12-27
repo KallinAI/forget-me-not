@@ -115,17 +115,20 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
     reviewedAt: reviewedAt?.toISOString() ?? null,
     asOf,
     notes: noteRows.map((note) => {
+      const wished = wishedRows.filter(({ noteId }) => noteId === note.id);
+      // Two things on lists that it speaks of may have become one, which is said once.
+      const there = thereRows.filter(({ noteId, item }, at) => noteId === note.id && (item === null || (!wished.some((row) => row.item === item) && thereRows.findIndex((row) => row.noteId === note.id && row.item === item) === at)));
       return {
         ...toNoteDTO(note, files.get(note.id) ?? []),
         late: false,
         usedIn: [
           ...usedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, day, precision }) => ({ id, title, date: formatEntryDate(day, precision) })),
           ...madeRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, tag }) => ({ id, title, date, list: true as const, made: true as const, ...(tag === null ? {} : { tag }) })),
-          ...wishedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, thing, item, line }) => ({ id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item })),
-          ...thereRows.filter(({ noteId }) => noteId === note.id).map(({ then, id, title, thing, item, line, done }) =>
+          ...wished.map(({ id, title, thing, item, line }) => ({ id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item })),
+          ...there.map(({ then, id, title, thing, item, line, done }) =>
             id === null || item === null
               ? { id: then.listId, title: then.list, date, list: true as const, thing: lineAsThing(then.itemId, then.name), item: then.itemId, already: "gone" as const }
-              : { id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item, already: done === null ? ("there" as const) : ("done" as const) },
+              : { id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item, already: then.anew ? ("anew" as const) : done === null ? ("there" as const) : ("done" as const) },
           ),
         ],
         birthdays: birthdays.filter(({ noteId }) => noteId === note.id).map(({ id, person, birthday }) => ({ id, person, birthday })),

@@ -27,7 +27,7 @@ export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: Asked
   const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSettled: () => refreshLog(client) });
   const did = notes.map((note) => ({ note, changes: changesBy(note), alone: note.usedIn.every((use) => use.list) })).filter(({ changes }) => changes.length > 0);
   if (did.length === 0 && asked.length === 0) return null;
-  const isPut = asked.length > 0 || did.some(({ changes }) => changes.some(({ already }) => already === null));
+  const isPut = asked.length > 0 || did.some(({ changes }) => changes.some(({ already }) => already === null || already === "anew"));
   return (
     <View style={styles.block}>
       <Text {...asHeading} style={styles.heading}>{isPut ? "Put on your lists" : "On your lists"}</Text>

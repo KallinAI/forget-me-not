@@ -135,8 +135,9 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
   /** Something new whose name is in the log already, and the question that raises. */
   const [asked, setAsked] = useState<{ thing: DraftThing; about: SameNameProblem["sameName"] } | null>(null);
   const [openItem, setOpenItem] = useState<string | null>(null);
-  /** What is being given its place, on a ranked list. */
-  const [placing, setPlacing] = useState<{ item: ListItemDTO; start: "found" | "compare"; added: boolean } | null>(null);
+  const [toPlace, setPlacing] = useState<{ item: ListItemDTO; start: "found" | "compare"; added: boolean } | null>(null);
+  /** What is being given its place, on a ranked list. Once that is off the list there is nothing to ask, and an answer would put it back. */
+  const placing = toPlace && list.items.some(({ id }) => id === toPlace.item.id) ? toPlace : null;
   useEscape(placing ? true : undefined, () => setPlacing(null));
   /** Ticked off since this page was opened. They stay where they are, so that a slip of the finger is easy to put right. */
   const [justDone, setJustDone] = useState<string[]>([]);
@@ -213,7 +214,8 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
       {
         onSuccess: () => {
           setMoved(its && { ...its, ...where });
-          if (placing?.item.id === item.id) setPlacing(null);
+          // Back from there, it is not asked about again.
+          if (toPlace?.item.id === item.id) setPlacing(null);
         },
       },
     );

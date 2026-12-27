@@ -1,7 +1,8 @@
 import { type AskedList, belongsOn, type CheckedWish, listItemAdd, listSave } from "@forget-me-not/schema";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
-import { asked, type AskedAbout, listItems, lists, things } from "../db/schema.ts";
+import { type AskedAbout, listItems, lists, things } from "../db/schema.ts";
+import { keepThere } from "../items.ts";
 import { addItem, saveList } from "../lists.ts";
 import type { NewThing } from "./change.ts";
 import { askWhich, type Doubt, listNames } from "./doubts.ts";
@@ -55,14 +56,9 @@ export const MAKE = "make";
 /** How many lists to offer. */
 const MOST_OFFERED = 6;
 
-/** What a note asks for is there already, and not because of it. That is kept with the note, by the names of now, so that its day can say so whatever becomes of the list. */
-async function wasThere(tx: DbOrTx, { ownerId, noteId }: Asking, list: Pick<OwnList, "id" | "name">, itemId: string, name: string): Promise<void> {
-  const there = { listId: list.id, list: list.name, itemId, name };
-  await tx
-    .insert(asked)
-    .values({ id: freshId(noteId, `there|${itemId}`), ownerId, noteId, kind: "list", text: `"${name}" is on "${list.name}" already.`, about: { there }, state: "answered" })
-    .onConflictDoNothing();
-}
+/** What a note asks for is there already, and not because of it. */
+const wasThere = (tx: DbOrTx, { ownerId, noteId }: Asking, list: Pick<OwnList, "id" | "name">, itemId: string, name: string) =>
+  keepThere(tx, ownerId, noteId, { listId: list.id, list: list.name, itemId, name });
 
 /** Plain words on a list. What was ticked off is wanted again, and what is there still is left alone. */
 async function putWords(tx: DbOrTx, asking: Asking, list: OwnList, { name, suggestedBy }: CheckedWish, decided: Record<string, string>): Promise<Put> {

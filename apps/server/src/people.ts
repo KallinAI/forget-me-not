@@ -1,8 +1,9 @@
 import { birthdayInWords } from "@forget-me-not/schema";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { isMore, says, settleBirthday } from "./birthdays.ts";
 import type { DbOrTx } from "./db/client.ts";
-import { comparisons, entryLinks, importRecords, listItems, taggings, taggingValues, thingIds, things } from "./db/schema.ts";
+import { comparisons, entryLinks, importRecords, listItems, lists, taggings, taggingValues, thingIds, things } from "./db/schema.ts";
+import { joinItems } from "./items.ts";
 
 type Known = Record<string, unknown>;
 const said = (value: unknown) => (typeof value === "string" ? value.trim() : "");
@@ -33,7 +34,7 @@ function asOne(stays: Known, gone: Known): Known {
  * Scoped to one owner. Nothing reads or writes across accounts.
  */
 export async function mergePeople(tx: DbOrTx, ownerId: string, from: string, to: string): Promise<void> {
-  const both = await tx.select({ id: things.id, data: things.data }).from(things).where(and(eq(things.ownerId, ownerId), eq(things.kind, "person"), or(eq(things.id, from), eq(things.id, to)))).for("update");
+  const both = await tx.select({ id: things.id, name: things.name, data: things.data }).from(things).where(and(eq(things.ownerId, ownerId), eq(things.kind, "person"), or(eq(things.id, from), eq(things.id, to)))).for("update");
   const [gone, stays] = [from, to].map((id) => both.find((person) => person.id === id));
   if (from === to || !gone || !stays) return;
 
@@ -49,7 +50,12 @@ export async function mergePeople(tx: DbOrTx, ownerId: string, from: string, to:
 
   const same = { updatedAt: sql`${listItems.updatedAt}` };
   await tx.update(listItems).set({ suggestedBy: to, ...same }).where(eq(listItems.suggestedBy, from));
-  await tx.execute(sql`delete from list_items as i using list_items as o where i.thing_id = ${from} and o.thing_id = ${to} and i.list_id = o.list_id`);
+  // On a list of both they are one, with all that it says of either.
+  const listed = await tx.select({ item: listItems, list: lists.name }).from(listItems).innerJoin(lists, eq(lists.id, listItems.listId)).where(inArray(listItems.thingId, [from, to])).orderBy(listItems.listId);
+  for (const { item, list } of listed.filter(({ item: { thingId } }) => thingId === from)) {
+    const there = listed.find((one) => one.item.thingId === to && one.item.listId === item.listId);
+    if (there) await joinItems(tx, ownerId, there.item, item, { list, name: stays.name });
+  }
   await tx.update(listItems).set({ thingId: to, ...same }).where(eq(listItems.thingId, from));
   await tx.delete(comparisons).where(or(eq(comparisons.winnerId, from), eq(comparisons.loserId, from)));
 

@@ -15,7 +15,7 @@ const pageOf = async (name: string) => {
 /** What is on a list, from the top, with plain words in quotes and a tick for what is done. */
 const on = async (name: string) => (await pageOf(name))?.items.map(({ thing, line, done }) => `${line === null ? thing.name : `"${line}"`}${done ? " done" : ""}`);
 const make = (name: string, more: Partial<ListSave> = {}) => send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, { name, ticksOff: true, ...more });
-const already = { there: " already", done: " already, ticked off", gone: " before" };
+const already = { there: " already", done: " already, ticked off", gone: " before", anew: " anew" };
 const madeOf = (note: DayNoteDTO | undefined) => note?.usedIn.map(({ title, made, thing, list, already: was }) => (made ? `made ${title}` : list ? `${thing?.name} on ${title}${was ? already[was] : ""}` : "an entry"));
 const words = (list: string | null, ...its: string[]) => its.map((name) => ({ name, list, kind: "other" as const }));
 
@@ -316,6 +316,11 @@ describe("plain words in a note", () => {
     expect(await on("Groceries")).toEqual(['"Milk"', '"Eggs"']);
     // What you wrote next to it is about milk, not about that day.
     expect((await pageOf("Groceries"))?.items[0]).toMatchObject({ note: "The oat one", done: null });
+    // The first note asked for it as well, and says so still.
+    const came = async (date: string) => (await day(date)).notes.map(madeOf);
+    expect(await came("2026-07-05")).toEqual([["Milk on Groceries anew"], ["Eggs on Groceries"]]);
+    expect(await came("2026-07-07")).toEqual([["Milk on Groceries"]]);
+    expect((await day("2026-07-05")).entries).toEqual([]);
     // It is on there still, so that note has nothing to add.
     await write("2026-07-08", "add milk to the groceries");
     expect(await on("Groceries")).toEqual(['"Milk"', '"Eggs"']);
@@ -348,6 +353,75 @@ describe("plain words in a note", () => {
     expect(entries).toHaveLength(1);
     expect(said(entries[0])).toContain("with Dana Whitfield in_person");
     expect(await on("Groceries")).toEqual(['"Sriracha"']);
+  });
+});
+
+describe("what a note put on a list", () => {
+  const came = async (date: string) => (await day(date)).notes.map(madeOf);
+  const itemOf = async (name: string) => {
+    const page = await pageOf(name);
+    return { list: page?.id ?? "", item: page?.items[0]?.id ?? "" };
+  };
+  const ticked = async (name: string) => {
+    const { list, item } = await itemOf(name);
+    await send("PATCH", `/api/lists/${list}/items/${item}`, { done: { date: "2026-09-02" } });
+  };
+  beforeEach(async () => {
+    await make("Groceries");
+    lined.lists.set("milk", words("Groceries", "milk"));
+  });
+
+  it("is said by that note as long as the same is there, whoever wanted it last", async () => {
+    await write("2026-09-01", "add milk to the groceries");
+    await write("2026-09-01", "add milk to the groceries, please");
+    expect(await came("2026-09-01")).toEqual([["Milk on Groceries"], ["Milk on Groceries already"]]);
+    await ticked("Groceries");
+    // Wanted again, by hand this time. What was said about the one before is about this one now.
+    const { list } = await itemOf("Groceries");
+    await send("PUT", `/api/lists/${list}/items/${randomUUID()}`, { line: "Milk" });
+    expect(await on("Groceries")).toEqual(['"Milk"']);
+    expect(await came("2026-09-01")).toEqual([["Milk on Groceries anew"], ["Milk on Groceries already"]]);
+    // And once more, by a note.
+    await ticked("Groceries");
+    await write("2026-09-03", "add milk to the groceries");
+    await ticked("Groceries");
+    await write("2026-09-04", "add milk to the groceries");
+    expect(await came("2026-09-01")).toEqual([["Milk on Groceries anew"], ["Milk on Groceries already"]]);
+    expect(await came("2026-09-03")).toEqual([["Milk on Groceries anew"]]);
+    expect(await came("2026-09-04")).toEqual([["Milk on Groceries"]]);
+    // "Just my words" of an earlier one leaves on the list what somebody wanted since.
+    const [first] = (await day("2026-09-01")).notes;
+    await send("POST", `/api/notes/${first?.id}/own-words`);
+    expect(await on("Groceries")).toEqual(['"Milk"']);
+    expect(await came("2026-09-01")).toEqual([["an entry"], ["Milk on Groceries already"]]);
+    // Taken off, it goes with the note that put it there last.
+    const { item } = await itemOf("Groceries");
+    await send("DELETE", `/api/lists/${list}/items/${item}`);
+    expect(await came("2026-09-01")).toEqual([["an entry"], ["Milk on Groceries before"]]);
+    expect(await day("2026-09-03")).toMatchObject({ entries: [], notes: [{ status: "used" }] });
+    expect(await came("2026-09-03")).toEqual([["Milk on Groceries before"]]);
+    expect((await day("2026-09-04")).notes).toMatchObject([{ status: "dismissed" }]);
+  });
+});
+
+describe("two that a note asked for", () => {
+  it("are said once when they have become one", async () => {
+    const [groceries, corner] = [await make("Groceries"), await make("Corner shop")];
+    const move = async (from: ListPageDTO, to: ListPageDTO) => {
+      const [item] = (await get<ListPageDTO>(`/api/lists/${from.id}`)).items;
+      await send("POST", `/api/lists/${from.id}/items/${item?.id}/move`, { to: to.id });
+    };
+    lined.lists.set("milk", [...words("Groceries", "milk"), ...words("Corner shop", "milk").map((one) => ({ ...one, line: 2 }))]);
+    const text = "Add milk to the groceries. Add milk to the corner shop list.";
+    await write("2026-09-10", text);
+    await write("2026-09-11", text);
+    const came = async (date: string) => (await day(date)).notes.map(madeOf);
+    expect(await came("2026-09-10")).toEqual([["Milk on Groceries", "Milk on Corner shop"]]);
+    expect(await came("2026-09-11")).toEqual([["Milk on Groceries already", "Milk on Corner shop already"]]);
+    await move(groceries, corner);
+    expect([await on("Groceries"), await on("Corner shop")]).toEqual([[], ['"Milk"']]);
+    expect(await came("2026-09-10")).toEqual([["Milk on Corner shop"]]);
+    expect(await came("2026-09-11")).toEqual([["Milk on Corner shop already"]]);
   });
 });
 

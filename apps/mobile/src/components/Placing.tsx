@@ -111,7 +111,9 @@ export function Placing(props: {
     if (compared) answer.mutate({ compared: { with: compared.id, was }, ...(neighbor ? { afresh: true } : {}) });
   };
 
-  if (page.isPending) return null;
+  // It was on the list and is not any more, so somebody took it off meanwhile, and an answer would put it back.
+  const isOff = page.data !== undefined && !item && (props.itemId !== null || answers > 0);
+  if (page.isPending || isOff) return null;
   const rank = item ? `${item.against.length > 0 ? "about " : ""}number ${at + 1}` : "";
   const toList = (
     <Link href={{ pathname: "/list/[id]", params: { id: list.id } }} style={styles.link}>
