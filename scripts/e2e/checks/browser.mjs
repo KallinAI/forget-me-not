@@ -154,6 +154,26 @@ for (const [path, name] of [["/tag/outside", "#outside"], ["/day/2018-10-14", "S
   say(`opened by its address it says “${name}”`, await tab(`${name} · Forget Me Not`), await page.title());
 }
 
+// ── A narrow window, without room for the menu at the side ────────────────
+const menu = page.getByRole("navigation").filter({ visible: true });
+const marked = async () => (await menu.locator("[aria-current=page]").allInnerTexts()).join();
+const read = randomUUID();
+await api("PUT", `/api/lists/${read}`, { name: "To read" });
+// The second is what a window of 1280 × 900 has room for at 200 %.
+for (const [width, height] of [[700, 900], [640, 450]]) {
+  await page.setViewportSize({ width, height });
+  const without = [];
+  for (const path of [`/thing/${nell}`, `/list/${read}`, "/tag/outside", "/day/2018-10-14", "/connections", "/nonsense"]) {
+    await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+    if (!(await until(async () => (await menu.getByRole("link").count()) === 4 && (await menu.boundingBox()).y > height - 80, 10))) without.push(path);
+  }
+  say(`a window of ${width} × ${height} has the menu at the bottom of every page`, without.length === 0, `not on ${without.join(" ")}`);
+}
+await page.goto(`${base}/list/${read}`, { waitUntil: "networkidle" });
+say("which says where you are, as the one at the side does", (await menu.count()) === 1 && (await marked()) === "Lists", (await menu.count()) ? await marked() : "no menu");
+await shot("narrow-list");
+await page.setViewportSize({ width: 1280, height: 900 });
+
 // ── An address that leads nowhere ─────────────────────────────────────────
 const nowhere = "There is no page at this address.";
 await page.goto(`${base}/nonsense`, { waitUntil: "networkidle" });

@@ -214,7 +214,8 @@ function Tabs() {
 export function Navigation({ loggedIn, children }: { loggedIn: boolean; children: ReactNode }) {
   const desktop = useDesktop();
   const path = usePathname();
-  const tabs = main.some(item => item.href === path);
+  // In a browser it is on every page, like the sidebar: one that was opened by its address has nothing to go back to.
+  const tabs = Platform.OS === "web" || main.some(item => item.href === path);
   return (
     <View style={styles.layout}>
       {desktop && loggedIn ? <Sidebar /> : null}

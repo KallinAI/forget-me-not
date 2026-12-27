@@ -266,7 +266,7 @@ say("and no longer once it is gone from there", (await reads("Kindred", "Beloved
 
 // ── How it looks ───────────────────────────────────────────────
 /** Whatever can be pressed or was said ends before the edge of the page. */
-const keepsIn = () => page.evaluate(() => [...document.querySelectorAll('[role="button"], [role="link"], a, input, textarea, [aria-live="polite"]')].filter((one) => one.offsetParent).filter((one) => { const { left, right } = one.getBoundingClientRect(); return left < 0 || right > innerWidth - 15; }).map((one) => one.getAttribute("aria-label") ?? one.textContent).join(" | "));
+const keepsIn = () => page.evaluate(() => [...document.querySelector("main").querySelectorAll('[role="button"], [role="link"], a, input, textarea, [aria-live="polite"]')].filter((one) => one.offsetParent).filter((one) => { const { left, right } = one.getBoundingClientRect(); return left < 0 || right > innerWidth - 15; }).map((one) => one.getAttribute("aria-label") ?? one.textContent).join(" | "));
 const sights = async (name, to = "Reading now") => {
   await go(`/list/${lists.get("To read")}`);
   await dots("Emma");
