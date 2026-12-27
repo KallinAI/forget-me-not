@@ -2,7 +2,7 @@ import type { CheckedEntry, LinkDetail, LinkRole, ReadLink } from "@forget-me-no
 import { and, asc, desc, eq, lt, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, entryLinks, notes, things } from "../db/schema.ts";
-import { entriesOfNote, type PlacedEntry, wordsOfNote } from "../placing.ts";
+import { entriesOfNote, type PlacedEntry, typedIn, wordsOfNote } from "../placing.ts";
 import { isTakenOff, shownIn } from "../shown.ts";
 import { addThings, SaveProblem } from "../things.ts";
 import { answerFromDay, decisions } from "./clarify.ts";
@@ -124,7 +124,10 @@ export async function nameNext(db: Db, assistant: Assistant): Promise<"nothing" 
   // That is nothing you did, so the note is as old as it was, and its day is not gone over again.
   const finish = (tx: DbOrTx) => tx.update(notes).set({ namedVersion: NAMING_VERSION, updatedAt: sql`${notes.updatedAt}` }).where(its);
   // What you delete or write anew meanwhile goes no further.
-  const asking = askingWhile(assistant, async () => (await db.select({ text: notes.text }).from(notes).where(its))[0]?.text === note.text);
+  const asking = askingWhile(assistant, async () => {
+    const [now] = await db.select({ text: notes.text, given: notes.given }).from(notes).where(its);
+    return now !== undefined && typedIn(now) === typedIn(note);
+  });
   try {
     const [words, before] = [await wordsOfNote(db, note), await entriesOfNote(db, id)];
     const linked = await peopleOn(db, id);
@@ -132,8 +135,9 @@ export async function nameNext(db: Db, assistant: Assistant): Promise<"nothing" 
       words: wordsIn(entry, words),
       links: linked.filter(({ entryId }) => entryId === entry.id).map(({ role, detail, name }): ReadLink => ({ role, kind: "person", name, medium: null, detail })),
     }));
-    const told = parts.map((part) => part.words).filter(Boolean).join("\n\n") || words;
-    await mentionParts(asking, told, parts, await namesInLog(db, ownerId));
+    // Where you took all the words out, none are left that could name anybody.
+    const told = parts.map((part) => part.words).filter(Boolean).join("\n\n");
+    if (told !== "") await mentionParts(asking, told, parts, await namesInLog(db, ownerId));
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(its).for("update");
       // Something about it changed meanwhile, so it is looked at once more.

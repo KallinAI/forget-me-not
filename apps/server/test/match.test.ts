@@ -44,6 +44,11 @@ describe("a name that is nearly one in the log", () => {
   it.each([
     [person("Danna"), ["dana"]],
     [person("Sam Okafer"), ["sam-o"]],
+    // Two letters the wrong way round are one slip.
+    [person("Dnaa"), ["dana"]],
+    [person("Sam Okafro"), ["sam-o"]],
+    [person("Sam Reyse"), ["sam-r"]],
+    [person("Miek"), ["mike"]],
     // Or Dan is somebody else. It is asked once, and known from then on.
     [person("Dan"), ["dana"]],
     [person("Mags"), ["margaret"]],

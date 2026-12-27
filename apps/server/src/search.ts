@@ -1,11 +1,12 @@
 import { addDays, type EntryDTO, formatEntryDate, holidayIn, type HolidaySaid, holidaysSaid, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@forget-me-not/schema";
-import { and, desc, eq, exists, gte, isNotNull, isNull, lte, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, exists, gte, isNotNull, isNull, lte, ne, not, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";
 import type { Db } from "./db/client.ts";
 import { days, entries, entryLinks, entryWords, listItems, lists, logWords, media, notes, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
 import { dishPlace, hydrateEntries, isAbout, isWithin, newestFirst, thingHits } from "./queries.ts";
+import { isBehind } from "./shown.ts";
 
 /**
  * Looking through the log. Words are looked for in everything an entry says:
@@ -235,7 +236,7 @@ async function findTexts(db: Db, ownerId: string, look: Look, when: When): Promi
     .from(notes)
     .leftJoinLateral(said, sql`true`)
     // The words of an entry you wrote by hand are found with that.
-    .where(and(eq(notes.ownerId, ownerId), ne(notes.status, "dismissed"), isNull(notes.given), isDayOf(notes.day, when), ...look.map(word), noEntrySaysSo(notes.day)))
+    .where(and(eq(notes.ownerId, ownerId), ne(notes.status, "dismissed"), not(isBehind(notes.given)), isDayOf(notes.day, when), ...look.map(word), noEntrySaysSo(notes.day)))
     .orderBy(desc(notes.day), desc(notes.capturedAt))
     .limit(TEXTS)
     .as("in_notes");

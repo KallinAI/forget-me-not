@@ -13,12 +13,17 @@ import { asker } from "./read.ts";
 import type { OwnTag } from "./tagging.ts";
 import { detailParts, partFor, putTag, tagParts, tagsIn } from "./tagParts.ts";
 import { checkWishes, type KnownList, linesThatAsk, oneListEach, wishRequest, withoutWishes } from "./wishes.ts";
+import { isNewIn, writtenSince } from "./writtenSince.ts";
 
 /**
  * Has a model read a note of yours: first what it wants on your lists, by itself,
  * then what happened, in the small form that old notes are read with, and at the
  * end whom else it names. No database. The words of an entry are always your own,
  * and none of them get lost.
+ *
+ * With `seen`, it was read before with those words, and you wrote more since.
+ * All of it is read again, since what is new may be about what was there. But only
+ * what is new says what goes on a list, and what it is tagged with.
  */
 
 /** One entry a note comes to. */
@@ -49,7 +54,7 @@ export interface NoteReading {
 
 export async function readNote(
   assistant: Assistant,
-  { date, text, aboutPhotos = false, put = [] }: { date: string; text: string; aboutPhotos?: boolean; put?: readonly string[] },
+  { date, text, aboutPhotos = false, put = [], seen }: { date: string; text: string; aboutPhotos?: boolean; put?: readonly string[]; seen?: string | undefined },
   log: LogNames & { lists: KnownList[]; filled?: FilledList[]; inUse: OwnTag[] },
   transcript: StoredExchange[] = [],
 ): Promise<NoteReading> {
@@ -68,12 +73,14 @@ export async function readNote(
   const filled = isOnlyTold ? [] : (log.filled ?? []);
   const asOrdinary = filled.map(({ name }) => ({ name, ranked: false, ticksOff: false, suggests: null }));
   const apart = oneListEach(text, [...log.lists, ...asOrdinary]);
-  const logged = forTheLog(apart, log.lists, filled);
+  const before = seen === undefined ? undefined : oneListEach(seen, [...log.lists, ...asOrdinary]);
+  const isNew = isNewIn(before);
+  const logged = forTheLog(apart, log.lists, filled).filter(({ sentence }) => isNew(sentence));
   let rest = withoutLogged(apart, logged);
   /** The words that the entries of the day share among them. What is put on another list stays in there, since it is no entry. */
   let own = logged.length > 0 ? rest : text;
 
-  const asks = asksForList(rest, [...log.lists, ...asOrdinary]);
+  const asks = asksForList(writtenSince(rest, before), [...log.lists, ...asOrdinary]);
   const tagged = asks && listOfTagged(asks, log.inUse);
   const wanted = asks && !tagged && (await askAbout(listRequest(asks), extractedList));
   const list = tagged?.list ?? (asks && wanted ? checkList(wanted, asks) : null);
@@ -86,7 +93,7 @@ export async function readNote(
   let wishes: CheckedWish[] = [];
   const whole: DayMaterial = { date, journal: rest, notes: [], photos: [], events: [], saved: [], turnedDown: [], asked: [], ...log };
   // What still speaks of the new list, like "we should make a list of films", wants nothing on another one.
-  const lines = (isOnlyTold ? [] : linesThatAsk(whole)).filter(({ sentences }) => !list || !sentences.includes(asks?.sentences[asks.at] ?? ""));
+  const lines = (isOnlyTold ? [] : linesThatAsk(whole)).filter(({ sentences }) => isNew(sentences.at(-1) ?? "") && (!list || !sentences.includes(asks?.sentences[asks.at] ?? "")));
   const picked = lines.length > 0 ? await askAbout(wishRequest(lines, log.lists), wishExtraction) : null;
   if (picked) {
     wishes = checkWishes(picked.items, lines, whole);
@@ -121,10 +128,11 @@ export async function readNote(
   if (parts.length === 0) parts.push(whatIs(own, title));
 
   // Of a note that is all about when a birthday is, only a tag of their own can be right, such as "birthdays".
-  await tagParts(assistant, about || rest, parts, log.inUse, transcript, { aboutPhotos, isOwnOnly: about === "" });
+  const toTag = writtenSince(about || rest, before);
+  if (toTag !== "") await tagParts(assistant, toTag, parts, log.inUse, transcript, { aboutPhotos, isOwnOnly: about === "" });
   // "Dana gave me a scarf. Put it on my gifts list."
-  for (const { before, tag } of logged) {
-    const part = before === null ? undefined : (partFor({ tag, words: before }, parts) ?? parts.at(-1));
+  for (const { before: told, tag } of logged) {
+    const part = told === null ? undefined : (partFor({ tag, words: told }, parts) ?? parts.at(-1));
     if (part) putTag(part, tag);
   }
   // What it says for the details of tags that somebody put on it by hand (`put`) is still to be found.

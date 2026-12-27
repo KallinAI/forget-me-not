@@ -8,7 +8,8 @@ import { refreshLog } from "./refresh";
 /** The assistant reads a note within seconds. One that waits longer is held up: the model is busy, or away. */
 const SOON_MS = 5 * 60_000;
 
-const isRecent = (note: NoteDTO) => Date.now() - new Date(note.capturedAt).getTime() < SOON_MS;
+/** An old note waits only since a moment ago when you just changed its entry, or want it read again. */
+const isRecent = ({ capturedAt, waitingSince }: NoteDTO) => Date.now() - Math.max(Date.parse(capturedAt), Date.parse(waitingSince ?? capturedAt)) < SOON_MS;
 
 /** What is still to come for some notes: their files, the words of a recording, or what the assistant makes of them. */
 export function stillToCome(notes: readonly NoteDTO[], assistant: boolean): "soon" | "later" | null {

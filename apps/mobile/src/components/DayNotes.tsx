@@ -98,14 +98,17 @@ export function BirthdaysDown({ notes, asked }: { notes: DayNoteDTO[]; asked: As
   );
 }
 
-/** Notes you deleted, and entries you wrote by hand, to put back. Nothing you jotted down is ever really gone. */
+/** What a note that you deleted comes back as: the entry as you had left it, when you changed that. */
+const wordsOf = ({ text, transcript, changedTo }: DayNoteDTO) => changedTo ?? [text, transcript].filter(Boolean).join(" ");
+
+/** Notes you deleted, and entries you wrote or changed by hand, to put back. Nothing you jotted down is ever really gone. */
 export function DeletedNotes(props: { notes: DayNoteDTO[]; onPutBack: (id: string) => void; busy: boolean; problem: string | null }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const [open, setOpen] = useState(false);
   const deleted = props.notes.filter((note) => note.status === "dismissed");
   if (deleted.length === 0) return null;
-  const count = deleted.some(({ byHand }) => byHand) ? plural(deleted.length, "deleted entry", "deleted entries") : plural(deleted.length, "deleted note", "deleted notes");
+  const count = deleted.some(({ byHand, changedTo }) => byHand || changedTo !== undefined) ? plural(deleted.length, "deleted entry", "deleted entries") : plural(deleted.length, "deleted note", "deleted notes");
   return (
     <View style={styles.block}>
       <View style={styles.start}>
@@ -115,9 +118,9 @@ export function DeletedNotes(props: { notes: DayNoteDTO[]; onPutBack: (id: strin
         ? deleted.map((note) => (
             <View key={note.id} style={styles.row}>
               <Text style={styles.muted} numberOfLines={3}>
-                {[note.text, note.transcript].filter(Boolean).join(" ") || "A note with no words"}
+                {wordsOf(note) || "A note with no words"}
               </Text>
-              <TextLink label="Put it back" onPress={() => props.onPutBack(note.id)} disabled={props.busy} accessibilityLabel={`Put back: ${note.text ?? note.transcript ?? "a note with no words"}`} />
+              <TextLink label="Put it back" onPress={() => props.onPutBack(note.id)} disabled={props.busy} accessibilityLabel={`Put back: ${wordsOf(note) || "a note with no words"}`} />
             </View>
           ))
         : null}

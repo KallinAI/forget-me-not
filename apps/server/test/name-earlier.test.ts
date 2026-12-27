@@ -1,4 +1,4 @@
-import type { DayDTO, EntryDTO, NoteDTO, ThingDTO } from "@forget-me-not/schema";
+import { type DayDTO, type EntryDTO, entrySave, type NoteDTO, type ThingDTO } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { NAMING_VERSION } from "../src/assist/nameEarlier.ts";
@@ -6,6 +6,7 @@ import { joinEntries } from "../src/assist/join.ts";
 import { daysToGoOver, goOver } from "../src/assist/night.ts";
 import { AssistantProblem } from "../src/assist/provider.ts";
 import { asked, notes } from "../src/db/schema.ts";
+import { saveEntry } from "../src/entries.ts";
 import { answer, assistant, ctx, day, form, get, holdModel, known, labels, lined, ownerId, said, send, shapes, sureOf, valueOf, write } from "./note-bench.ts";
 
 /**
@@ -132,7 +133,8 @@ describe("an entry you wrote on yourself", () => {
   it("gets whoever its words name now, and stays yours", async () => {
     const note = await readBefore("2026-01-12", "Fed the cat for Ulla Berg");
     const [entry] = (await day("2026-01-12")).entries;
-    await send("PUT", `/api/entries/${entry?.id}`, saveOf(entry, { title: "Fed the cat for Mara Voss" }));
+    // The way it was saved before anything was read in an entry that you changed.
+    await saveEntry(ctx.db, ownerId, entry?.id ?? "", entrySave.parse(saveOf(entry, { title: "Fed the cat for Mara Voss" })));
     const its = await times(note);
     lined.named.set("Fed the cat for Mara", { people: ["Mara Voss"] });
     lined.named.set("Fed the cat for Ulla", { people: ["Ulla Berg"] });

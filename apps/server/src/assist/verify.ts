@@ -67,7 +67,7 @@ async function inPlaceOf(tx: DbOrTx, ownerId: string, question: AskedRow, guess:
       const isIn = save.links.some(({ thingId }) => thingId === guess.id);
       if (!isIn && !tagValues.some(({ thing }) => thing?.id === guess.id)) return false;
       // Another note of the same entry says their whole name, so they stay for that one.
-      const others = sources.notes.filter((note) => note.id !== noteId).map(({ text, media }) => [text, ...media.map(({ transcript }) => transcript)].filter(Boolean).join("\n"));
+      const others = sources.notes.filter((note) => note.id !== noteId).map(({ text, changedTo, media }) => [text, changedTo, ...media.map(({ transcript }) => transcript)].filter(Boolean).join("\n"));
       const stays = words(guess.name).length > 1 && others.some((text) => isNamedIn(text, guess.name));
       if (to?.fresh) save.newThings.push(to.fresh);
       save.links = once(save.links.flatMap((link) => (link.thingId !== guess.id ? [link] : [...(stays ? [link] : []), ...(to ? [{ ...link, thingId: to.id }] : [])])));

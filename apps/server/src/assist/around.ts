@@ -248,7 +248,7 @@ async function entriesOf(tx: DbOrTx, ownerId: string, day: string): Promise<DayE
 function notesOf({ entry, byAssistant }: DayEntry, day: string, free: readonly Free[]): Told["notes"] {
   const pieces = saidIn({ entry, byAssistant }).flatMap((text) => text.split(/\n\s*\n/));
   if (entry.sources.notes.length === 0) return [{ words: pieces.join("\n\n"), hour: null, spot: null }];
-  const written = entry.sources.notes.map(({ text, media }) => [text, ...media.map(({ transcript }) => transcript)].join("\n\n"));
+  const written = entry.sources.notes.map(({ text, changedTo, media }) => [text, changedTo, ...media.map(({ transcript }) => transcript)].join("\n\n"));
   // What none of them says is yours all the same.
   const noteOf = pieces.map((piece) => Math.max(0, written.findIndex((words) => words.includes(piece))));
   return entry.sources.notes.map((note, at) => {

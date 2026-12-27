@@ -14,6 +14,7 @@ import { asked, type AskedAbout, days, entries, entrySources, listItems, lists, 
 import { lineAsThing, rankOffers, tickOffers } from "./lists.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
 import { hydrateEntries } from "./queries.ts";
+import { isBehind } from "./shown.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -171,7 +172,7 @@ export async function listDays(db: Db, ownerId: string, filter: { limit?: number
   const limit = Math.min(filter.limit ?? 30, 366);
   const result = await db.execute<DaySummaryDTO & Record<string, unknown>>(sql`
     with seen as (
-      select day from notes where owner_id = ${ownerId} and status <> 'dismissed' and given is null
+      select day from notes where owner_id = ${ownerId} and status <> 'dismissed' and not ${isBehind(sql`given`)}
       union
       select day from entries where owner_id = ${ownerId} and date_precision = 'day'
       union
@@ -181,7 +182,7 @@ export async function listDays(db: Db, ownerId: string, filter: { limit?: number
       to_char(seen.day, 'YYYY-MM-DD') as "date",
       coalesce(d.status, 'open') as "status",
       (select count(*) from notes n
-        where n.owner_id = ${ownerId} and n.day = seen.day and n.status <> 'dismissed' and n.given is null)::int as "notes",
+        where n.owner_id = ${ownerId} and n.day = seen.day and n.status <> 'dismissed' and not ${isBehind(sql`n.given`)})::int as "notes",
       (select count(*) from notes n
         where n.owner_id = ${ownerId} and n.day = seen.day and n.status = 'inbox')::int as "waiting",
       (select count(*) from entries e

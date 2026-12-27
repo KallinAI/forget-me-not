@@ -418,7 +418,10 @@ export function EntryEditor(props: {
 
   // The words of an entry you wrote by hand are the ones in the boxes below.
   const notes = draft.notes.filter(({ byHand }) => !byHand);
-  const comesBack = notes.length > 0 ? "your note" : draft.notes.length > 0 && isDay(readWhen(draft.when) ?? "") ? "it" : null;
+  // An entry that is one of your notes is nothing without it. Out of it, there would be two of the same.
+  const canTakeOut = !draft.existing || draft.notes.length > 1;
+  const isChanged = notes.some(({ changedTo }) => changedTo !== undefined);
+  const comesBack = notes.length > 0 && !isChanged ? "your note" : notes.length > 0 || (draft.notes.length > 0 && isDay(readWhen(draft.when) ?? "")) ? "it" : null;
   const place = draft.links.find((link) => link.role === "at")?.thing ?? null;
   const pending = [...draft.links.map((link) => link.thing), ...draft.values.flatMap(({ thing }) => thing ?? [])];
   const problem = missing ?? (sameName.length > 0 ? null : (save.error?.message ?? remove.error?.message ?? null));
@@ -437,11 +440,7 @@ export function EntryEditor(props: {
                 <Text style={styles.sourceTime}>{formatTime(note.capturedAt, note.timezone)} </Text>
                 {note.text ?? note.transcript ?? describeFiles(note)}
               </Text>
-              <TextLink
-                label="Take out"
-                onPress={() => change({ notes: draft.notes.filter((other) => other.id !== note.id) })}
-                accessibilityLabel="Take this note out of the entry"
-              />
+              {canTakeOut ? <TextLink label="Take out" onPress={() => change({ notes: draft.notes.filter((other) => other.id !== note.id) })} accessibilityLabel="Take this note out of the entry" /> : null}
             </View>
           ))}
         </View>

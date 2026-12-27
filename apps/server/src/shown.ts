@@ -1,5 +1,5 @@
 import { type aboutPhotos, PHOTOS_SOURCE } from "@forget-me-not/schema";
-import { and, eq, exists, inArray, isNull, notExists, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, notExists, sql, type SQLWrapper } from "drizzle-orm";
 import type { z } from "zod";
 import { freshId } from "./assist/match.ts";
 import { knownFaces, setFace } from "./connect/connections.ts";
@@ -15,8 +15,8 @@ import { addThings, tagTarget, townAmong } from "./things.ts";
  * were in (connect/queue.ts), and goes on the entry of the note whenever that is
  * made, next to what your words say. Your words stay your own.
  *
- * What you put on an entry that you wrote by hand (byHand.ts) goes on it in the
- * same way.
+ * What you put on an entry that you wrote or changed by hand (byHand.ts) goes on
+ * it in the same way.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
@@ -141,7 +141,9 @@ async function replaceImported(tx: DbOrTx, ownerId: string, { photoIds }: Group,
 export interface Shown extends ShownInPhotos {
   /** Which of all your places are towns: someone can be at one and at a place in it. */
   towns: ReadonlySet<string>;
-  /** Only when you put all of it on the entry by hand, and not about old photos. */
+  /** The note is about old photos, and whoever it names was there. */
+  aboutPhotos: boolean;
+  /** Only when you put all of it on the entry by hand. */
   byHand: ByHand | null;
 }
 
@@ -159,10 +161,13 @@ export const isTakenOff = (shown: Shown | null, { id, kind, name }: GivenByHand[
 /** The words of an entry as those of its note. */
 export const asWords = ({ title, body }: { title: string | null; body: string | null }) => [title, body].filter(Boolean).join("\n\n");
 
+/** Whether a note is only there for an entry that you wrote by hand, and is not shown as one. By its `given`. */
+export const isBehind = (given: SQLWrapper) => sql<boolean>`(${given} is not null and not ${given} ? 'entry')`;
+
 /** What there is on the entry of a note besides what its words say: what its photos show, or what you put there by hand. Null when there is no such thing. */
 export async function shownIn(tx: DbOrTx, ownerId: string, noteId: string): Promise<Shown | null> {
   const [found] = await tx
-    .select({ shown: photoGroups.shown, given: notes.given, text: notes.text, tagsOff: notes.tagsOff })
+    .select({ shown: photoGroups.shown, group: photoGroups.id, given: notes.given, text: notes.text, tagsOff: notes.tagsOff })
     .from(notes)
     .leftJoin(photoGroups, eq(photoGroups.noteId, notes.id))
     .where(and(eq(notes.id, noteId), eq(notes.ownerId, ownerId)));
@@ -171,7 +176,7 @@ export async function shownIn(tx: DbOrTx, ownerId: string, noteId: string): Prom
   const { links, tags: put, photos } = its;
   const { given } = found;
   // Once the note itself says something else, there is no telling which of it is the title.
-  const isAsPut = given !== null && asWords(given) === found.text;
+  const isAsPut = given !== null && (given.entry !== undefined || asWords(given) === found.text);
   const mine = await tx.select({ id: things.id, isTown: sql<boolean>`${things.kind} = 'place' and ${things.data} ->> 'category' is not distinct from 'city'` }).from(things).where(eq(things.ownerId, ownerId));
   const isThere = (id: string | null) => id === null || mine.some((thing) => thing.id === id);
   const off = found.tagsOff.map(norm);
@@ -183,6 +188,7 @@ export async function shownIn(tx: DbOrTx, ownerId: string, noteId: string): Prom
     tags: put.filter((tag) => !off.includes(norm(tag))),
     photos: photos.filter(({ id }) => !takenOff.has(id)),
     towns: new Set(mine.flatMap(({ id, isTown }) => (isTown ? [id] : []))),
+    aboutPhotos: found.group !== null,
     byHand: given && { ...given, ...(isAsPut ? {} : { title: null, body: null }), values: (await valuesNow(tx, ownerId, given.values)).filter(({ thingId }) => isThere(thingId)), detailed: names.map(({ name }) => norm(name)) },
   };
 }

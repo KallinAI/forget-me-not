@@ -122,14 +122,28 @@ describe("on what the assistant filled in", () => {
     expect(await note()).toEqual({ on: [], off: ["party"], changed });
   });
 
-  it("one you changed yourself stays yours", async () => {
+  it("one you changed yourself has it, however often it is read", async () => {
     await write("2025-02-18", "Shoveled the driveway");
     const [entry] = await its("2025-02-18");
     const noteIds = entry?.sources.notes.map(({ id }) => id);
     await send("PUT", `/api/entries/${entry?.id}`, { date: "2025-02-18", title: "Shoveled twice", noteIds });
     await tag(TRIP, [entry]);
-    await readAgain(entry, 409);
+    await readAgain(entry);
     expect(await its("2025-02-18")).toMatchObject([{ title: "Shoveled twice", tags: [TRIP] }]);
+    await tag(TRIP, [entry], false);
+    await readAgain(entry);
+    expect(await its("2025-02-18")).toMatchObject([{ title: "Shoveled twice", tags: [] }]);
+  });
+
+  it("one of several notes that you changed stays yours", async () => {
+    await write("2025-02-21", "Shoveled the steps");
+    await write("2025-02-21", "Salted them too");
+    const [entry, other] = await its("2025-02-21");
+    const noteIds = [entry, other].flatMap((one) => one?.sources.notes.map(({ id }) => id) ?? []);
+    await send("PUT", `/api/entries/${entry?.id}`, { date: "2025-02-21", title: "The steps", noteIds });
+    await tag(TRIP, [entry]);
+    await readAgain(entry, 409);
+    expect(await its("2025-02-21")).toMatchObject([{ title: "The steps", tags: [TRIP], filledIn: false }]);
   });
 
   it("just your words have it, also when part of the note is yours already", async () => {

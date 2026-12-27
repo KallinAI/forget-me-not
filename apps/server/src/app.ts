@@ -509,10 +509,10 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const there =
         id.success &&
         (await db.transaction(async (tx) => {
-          await keepAdded(tx, ownerId, id.data);
-          if (!(await confirmEntry(tx, ownerId, id.data))) return false;
+          // Whoever was only guessed is who was meant, and with that all of it is as good as put there by you.
           await confirmGuesses(tx, ownerId, id.data);
-          return true;
+          await keepAdded(tx, ownerId, id.data);
+          return confirmEntry(tx, ownerId, id.data);
         }));
       return there ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
     })

@@ -3,7 +3,7 @@ import { inOwnWords } from "../placing.ts";
 import type { ByHand, Shown } from "../shown.ts";
 import type { Save } from "./change.ts";
 import { mergedDetail, once } from "./join.ts";
-import { type KnownThing, nameKey, nearlyCalled, nearNames, norm } from "./match.ts";
+import { type BuiltLink, type KnownThing, nameKey, nearlyCalled, nearNames, norm } from "./match.ts";
 import type { NotePart } from "./readNote.ts";
 
 /**
@@ -62,6 +62,36 @@ export function withShown(save: Save, { links, tags, photos, towns }: Shown): Sa
 }
 
 type Link = Save["links"][number];
+
+/**
+ * Who and what takes the place of a slip that you put right (writtenSince.ts):
+ * Celia, on the entry and in what its tags say, wherever "Celai" was. What was
+ * had at a place that was meant goes along. As long as it has to be asked which
+ * one is meant, nobody is there. A slip that nothing takes the place of stays.
+ */
+export function inPlaceOf(slips: readonly KnownThing[], onIt: readonly Link[], known: readonly KnownThing[], found: readonly BuiltLink[], isRight: (before: readonly string[], now: string) => boolean) {
+  const meant = new Map(slips.flatMap((slip) => found.filter(({ said, link }) => link.thing.kind === slip.kind && isRight([slip.name, ...slip.aliases], said)).slice(0, 1).map((one) => [slip.id, one] as const)));
+  for (const { id, kind, name, placeId } of known) {
+    if (kind !== "dish" || placeId === null || !meant.has(placeId) || !onIt.some(({ thingId }) => thingId === id)) continue;
+    const same = found.find(({ link: { thing } }) => thing.kind === "dish" && norm(thing.name) === norm(name));
+    if (same) meant.set(id, same);
+  }
+  const now = (id: string) => {
+    const one = meant.get(id);
+    return one && !one.candidates ? one.link.thing.id : null;
+  };
+  return {
+    link: <T extends { thingId: string }>(link: T): T[] => {
+      const thingId = now(link.thingId);
+      return !meant.has(link.thingId) ? [link] : thingId === null ? [] : [{ ...link, thingId }];
+    },
+    value: <T extends { thingId: string | null; words: string | null }>(value: T): T => {
+      const one = value.thingId === null ? undefined : meant.get(value.thingId);
+      const thingId = value.thingId === null ? null : now(value.thingId);
+      return one ? { ...value, thingId, words: thingId === null ? one.said : null } : value;
+    },
+  };
+}
 
 /**
  * Adds what your words say to an entry that you wrote by hand. What you put

@@ -584,7 +584,7 @@ export const notes = pgTable(
     tagsOff: text("tags_off").array().notNull().default(sql`'{}'`),
     /** Tags you put on all of its entries. They are there however often the assistant makes those anew. */
     tagsOn: text("tags_on").array().notNull().default(sql`'{}'`),
-    /** Only when you wrote its entry by hand: what you put there yourself. */
+    /** Only when you wrote its entry by hand, or changed it yourself: what you put there. */
     given: jsonb("given").$type<GivenByHand>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -822,9 +822,9 @@ export interface ShownInPhotos {
 }
 
 /**
- * What you put on an entry that you wrote by hand (byHand.ts). It stays the way
- * you put it, next to what your words say. The tags you put there are in
- * `tags_on` of its note, and the words are those of the note.
+ * What you put on an entry that you wrote or changed by hand (byHand.ts). It
+ * stays the way you put it, next to what your words say. The tags you put there
+ * are in `tags_on` of its note.
  */
 export interface GivenByHand {
   title: string | null;
@@ -842,6 +842,20 @@ export interface GivenByHand {
   off: { id: string; kind: ThingKind; name: string }[];
   /** Stands for the save that made it, so that this is known again when it is sent once more. */
   first: string;
+  /**
+   * The entry it is, when that came of a note and you changed it yourself. The
+   * note still says what it said, and what is read is the entry as you left it.
+   * Without this you wrote the entry by hand, and the note is only behind it.
+   */
+  entry?: string;
+  /** The date you gave the entry, when that is no whole day. The note still has the one it was on before. */
+  date?: string;
+  /**
+   * The words of the entry when it was read the last time. When it is read again,
+   * only what you wrote since puts anything on it or on a list: whatever is
+   * missing of the rest, you may have taken off.
+   */
+  seen?: string;
 }
 
 /**

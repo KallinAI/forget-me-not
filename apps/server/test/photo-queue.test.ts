@@ -9,7 +9,7 @@ import { createConnect } from "../src/connect/connections.ts";
 import { queuePhotos } from "../src/connect/queue.ts";
 import { notes } from "../src/db/schema.ts";
 import { type FakePhoto, READ_ONLY, startFakeImmich } from "./fake-immich.ts";
-import { answer, assistant, at, ctx, day, form, get, holdModel, known, lined, names, other, ownerId, plain, said, send, settings, valueOf, work } from "./note-bench.ts";
+import { answer, assistant, at, changed, ctx, day, entryNow, form, get, holdModel, known, lined, names, other, ownerId, plain, said, save, send, settings, valueOf, work } from "./note-bench.ts";
 
 /** Old photos to write a few words about: which come up, and what becomes of what you write. */
 
@@ -257,6 +257,35 @@ describe("old photos to write about", () => {
     expect((await queue()).groups.map(({ date }) => date)).not.toContain("2018-08-11");
     await send("PATCH", `/api/notes/${noteId}`, { status: "inbox" });
     expect(said((await now())[0])).toEqual(both);
+  });
+
+  it("keep who, where and the photos when you change the entry, and get what the new words say", async () => {
+    await startOver();
+    const entry = await tell(await first("2018-08-11"), "The day the boat broke down", { newPeople: [GRANDMA.id], people: [GRANDMA.id] });
+    expect(said(entry)).toEqual(["with Grandma in_person", "at Joe's Diner", "at Chicago"]);
+    lined.notes.set("The day the boat broke down", [form("The boat", { people: ["Odette"], how: "in_person" })]);
+    // You had not been to the diner that day.
+    const links = entry.links.filter(({ thing }) => thing.name !== "Joe's Diner").map(({ role, detail, thing }) => ({ role, detail, thingId: thing.id }));
+    const more = await save(changed(entry, { body: "Odette swam ahead with the rope.", links }), entry.id, 200);
+    const all = ["with Grandma in_person", "at Chicago", "with Odette in_person"];
+    expect(said(more)).toEqual(all);
+    const its = trip.slice(3, 6).map(({ id }) => id);
+    const photosOf = (now: EntryDTO) => now.sources.photos.map(({ id }) => id);
+    expect(photosOf(more)).toEqual(its);
+
+    const noteId = more.sources.notes[0]?.id;
+    await send("POST", `/api/notes/${noteId}/own-words`);
+    const own = await entryNow(entry.id);
+    expect(said(own)).toEqual(all.slice(0, 2));
+    expect(photosOf(own)).toEqual(its);
+    expect(own).toMatchObject({ title: "The day the boat broke down", body: "Odette swam ahead with the rope." });
+
+    await send("DELETE", `/api/entries/${entry.id}`);
+    await send("PATCH", `/api/notes/${noteId}`, { status: "inbox" });
+    await ctx.settled();
+    const back = await entryNow(entry.id);
+    expect(said(back)).toEqual(all);
+    expect(photosOf(back)).toEqual(its);
   });
 
   it("need no words", async () => {

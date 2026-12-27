@@ -83,7 +83,8 @@ async function entriesOfDay(db: DbOrTx, ownerId: string, day: string): Promise<D
       // Whoever only comes up in both does not make them one.
       links: entry.links.filter(({ role }) => role !== "mentioned").map(({ role, thing, detail }) => ({ role, name: thing.name, medium: detail.medium, isTown: towns.has(thing.id) })),
       noteIds: entry.sources.notes.map(({ id }) => id),
-      untouched: rows[at]?.untouched ?? false,
+      // What was filled in after you changed it does not make it any less yours.
+      untouched: rows[at]?.untouched === true && entry.sources.notes.every(({ changedTo }) => changedTo === undefined),
       alone: entry.sources.notes.some(({ id }) => left.some((one) => one.id === id)),
       spot: spot ? { latitude: spot.lat, longitude: spot.lng } : null,
     };

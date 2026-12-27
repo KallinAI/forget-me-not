@@ -21,7 +21,7 @@ import { freshId } from "./assist/match.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { days, entries, media, notes } from "./db/schema.ts";
 import { dismissNote, placeNote, wordsChanged } from "./placing.ts";
-import { claimGroup } from "./shown.ts";
+import { asWords, claimGroup, isBehind } from "./shown.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -74,7 +74,8 @@ export function toNoteDTO(row: NoteRow, files: MediaRow[]): NoteDTO {
     status: row.status,
     reading: row.readState,
     media: files.map(toMediaDTO),
-    ...(row.given ? { byHand: true as const } : {}),
+    ...(row.given ? (row.given.entry ? { changedTo: asWords(row.given) } : { byHand: true as const }) : {}),
+    ...(row.readState === "waiting" && row.readError === null ? { waitingSince: row.updatedAt.toISOString() } : {}),
   };
 }
 
@@ -197,7 +198,7 @@ export async function placeTold(db: Db): Promise<number> {
   const told = await db
     .select({ ownerId: days.ownerId, day: days.day, journal: days.journal })
     .from(days)
-    .where(and(isNotNull(days.journal), sql`not exists (select 1 from ${entries} where ${entries.ownerId} = ${days.ownerId} and ${entries.day} = ${days.day} and (${entries.source} <> 'note' or exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id} and n.given is not null)))`));
+    .where(and(isNotNull(days.journal), sql`not exists (select 1 from ${entries} where ${entries.ownerId} = ${days.ownerId} and ${entries.day} = ${days.day} and (${entries.source} <> 'note' or exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id} and ${isBehind(sql`n.given`)})))`));
   for (const { ownerId, day, journal } of told) if (journal?.trim()) await tellDay(db, ownerId, day, journal);
   return told.length;
 }
@@ -243,7 +244,7 @@ export async function changeNote(db: Db, ownerId: string, noteId: string, change
     if (change.status === "dismissed" && before.status !== "dismissed") await dismissNote(tx, ownerId, noteId);
     if (change.status === "inbox" && before.status === "dismissed") {
       // As if it had just arrived, so what it asks for on a list is done again too.
-      await tx.update(notes).set({ readVersion: 0 }).where(mine);
+      await tx.update(notes).set({ readVersion: 0, given: sql`${notes.given} - 'seen'` }).where(mine);
       await placeNote(tx, ownerId, noteId);
     }
     const [row] = await tx.select().from(notes).where(mine);

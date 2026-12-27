@@ -59,14 +59,17 @@ export interface Part {
 
 /** Your words in an entry. Its title is among them, unless the model made that up for a longer text. */
 export function saidIn({ entry: { title, body, sources }, byAssistant }: Part): string[] {
-  const written = sources.notes.flatMap(({ text, media }) => [text, ...media.map(({ transcript }) => transcript)]).join("\n\n");
+  const written = sources.notes.flatMap(({ text, changedTo, media }) => [text, changedTo, ...media.map(({ transcript }) => transcript)]).join("\n\n");
   const isYours = title !== null && !body?.includes(title) && (!body || !byAssistant || written.includes(title));
   return [isYours ? title : null, body].map((words) => words?.trim() ?? "").filter(Boolean);
 }
 
+/** Whether you gave an entry its title, also when the assistant filled in the rest since. */
+const isYourTitle = ({ title, sources }: EntryDTO) => title !== null && sources.notes.some(({ changedTo }) => changedTo === title || changedTo?.startsWith(`${title}\n`) === true);
+
 /** The one the others become part of: yours, or else the first that says who, where or what. It keeps its title. */
 const mainOf = (all: readonly Part[]): Part | undefined =>
-  all.find(({ entry, byAssistant }) => entry.title && !byAssistant) ?? all.find(({ entry }) => entry.title && entry.links.length > 0) ?? all.find(({ entry }) => entry.title) ?? all[0];
+  all.find(({ entry, byAssistant }) => entry.title && (!byAssistant || isYourTitle(entry))) ?? all.find(({ entry }) => entry.title && entry.links.length > 0) ?? all.find(({ entry }) => entry.title) ?? all[0];
 
 /** Whether an entry says by now what is asked about it. */
 function isSaid({ kind, about }: Pick<typeof asked.$inferSelect, "kind" | "about">, links: Save["links"], joined: readonly string[], towns: ReadonlySet<string>): boolean {

@@ -30,6 +30,7 @@ Being worked on, in this order:
 
 - [x] Taking photos off a day that have nothing to do with it, with a way back. They stay in Immich
 - [x] Entries written by hand are filled in like notes, also the ones made from photos. The owner's own entries showed that nobody and nothing named in them was found. What you picked yourself stays, and a save no longer undoes what was added while you had the entry open
+- [x] Words you add to an entry later are read like a note: whoever and whatever they name goes on it, tags too, and what they ask for goes on your lists. What you left on it stays the way you put it, what you took off stays off, and a name you spell right takes the place of the slip. What you take out of an entry goes to no model any more
 - [x] The owner's own entries as test cases: before an update goes out, every note is read again on a private copy and checked for who, where, what and tags, and then searched and asked about the way one would. That copy is never in this repository. The first round is through: it showed mistakes that made-up notes had not, and they are corrected
 - [x] Searches and questions understand more: "christmas" also finds what happened that day, "run" finds "ran", and "What am I reading?", "Who is Hollis?" and "When is Hollis's birthday?" have answers
 - [x] Moving something from one list to another, in two taps, with everything said about it and a way back. On the list, and on the page of the thing itself
@@ -141,7 +142,7 @@ Any day, whenever you like:
 - Questions about what was not clear, like whether "Sam" is Sam Okafor or who was at dinner, on the day and together on a page of their own. The entry is in the log either way, and any question can be skipped
 - The day's photos from your own [Immich](https://immich.app), grouped by where and when you took them, each group one tap from an entry. A place you saved is suggested the next time you are near it, and people Immich recognizes are matched to your log once. The day's screenshots are in a group of their own
 - What has nothing to do with the day can be taken off it, a photo or a whole group. It is gone from the day and from its entries, stays in Immich, and can be put back whenever you like
-- An entry written by hand, or started from a group of photos, is filled in as well. Whom and what you picked stays, whoever and whatever else your words name is added next to it, and one tap takes the additions off again
+- An entry written by hand, or started from a group of photos, is filled in as well. Whom and what you picked stays, whoever and whatever else your words name is added next to it, and one tap takes the additions off again. The same goes for words you add to any entry later
 - What was in your calendar that day, next to your entries. An event is only what was planned: it becomes part of the log when you make an entry of it
 - An evening reminder on the phone, if you want one
 - Birthdays from what you write. "Mom's birthday is March 14" or "Dana turned 40 today" goes on their page, and one tap takes it off again. After "Dana's birthday dinner" you are asked when it is
@@ -218,7 +219,7 @@ Quick capture is built so that a note you saved is a note you keep:
 
 The assistant is optional and off until you give the server a model. That can be a model on the server's own graphics card (`deploy/compose.model.yaml` runs one with [llama.cpp](https://github.com/ggml-org/llama.cpp)), an Anthropic API key for Claude, or the address of any other service with an OpenAI-style API. Without one, notes stay the way you wrote them.
 
-It reads one note at a time and fills in a small form: who, where, what. It never writes your log. The text of an entry is always your own words, and fixed rules hold every name against them, so a person or place you did not mention is left out. Rules also match the names to your log: one clear match is linked, several make a question, and a new one gets a page. An entry you changed is never written over.
+It reads one note at a time and fills in a small form: who, where, what. It never writes your log. The text of an entry is always your own words, and fixed rules hold every name against them, so a person or place you did not mention is left out. Rules also match the names to your log: one clear match is linked, several make a question, and a new one gets a page. What you wrote, picked or took off yourself is never undone.
 
 A question about the log works the other way round from a chatbot. The model never answers it: it only says what to look for, and the database finds that in your log. The page shows how the question was understood, so a wrong reading is easy to spot. The model sees the question and the names in it, not the log.
 

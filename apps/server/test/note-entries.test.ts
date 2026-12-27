@@ -244,6 +244,27 @@ describe("when the model is not there or makes no sense", () => {
     expect(await held(other)).toEqual({ waiting: 0, problem: null });
   });
 
+  it("says since when a note waits, however old it is", async () => {
+    const open = holdModel();
+    const { note } = await send<NoteUploadResult>("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2026-05-10T18:00:00.000Z", timezone: "America/Chicago", text: "Barley broth" }, 201);
+    const its = async () => (await day("2026-05-10")).notes[0];
+    expect(Date.now() - Date.parse((await its())?.waitingSince ?? "")).toBeLessThan(60_000);
+    open();
+    await ctx.settled();
+    expect(await its()).not.toHaveProperty("waitingSince");
+
+    // One that was tried in vain is none to wait for.
+    lined.notes.set("Barley broth", new AssistantProblem("Not there.", { away: "away" }));
+    await send("POST", `/api/notes/${note.id}/read`);
+    await ctx.settled();
+    expect(await its()).toMatchObject({ reading: "waiting" });
+    expect(await its()).not.toHaveProperty("waitingSince");
+    lined.notes.delete("Barley broth");
+    await setBack();
+    await ctx.settled();
+    expect(await its()).toMatchObject({ reading: "done" });
+  });
+
   it("is said to be busy or not there only when that goes on for some time", async () => {
     const now = new Date("2026-02-24T18:00:00Z");
     const minutesAgo = (minutes: number) => new Date(now.getTime() - minutes * 60_000);

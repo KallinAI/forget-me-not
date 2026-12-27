@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type DaySummaryDTO, type EntryDTO, entryAsOpened, entrySave, type EntrySave, type LogDTO, type TagPageDTO, type ThingDTO } from "@forget-me-not/schema";
+import { type DaySummaryDTO, type EntryDTO, entrySave, type EntrySave, type LogDTO, type TagPageDTO, type ThingDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { AssistantProblem } from "../src/assist/provider.ts";
@@ -8,7 +8,7 @@ import { notes } from "../src/db/schema.ts";
 import { saveEntry } from "../src/entries.ts";
 import { collectLog } from "../src/export/log.ts";
 import { mergePeople } from "../src/people.ts";
-import { answer, at, ctx, day, elsewhen, form, get, holdModel, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, shapes, valueOf, work } from "./note-bench.ts";
+import { answer, at, change, changed, ctx, day, details, elsewhen, entryNow, form, get, holdModel, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, save, send, shapes, valueOf, work } from "./note-bench.ts";
 
 /**
  * Entries that you write by hand are filled in like notes. What you put on them
@@ -18,32 +18,6 @@ import { answer, at, ctx, day, elsewhen, form, get, holdModel, known, labels, li
 const with_ = (name: string, detail: object = { medium: "in_person" }) => ({ role: "with" as const, thingId: known[name] ?? name, detail });
 const PHOTO = { id: "7b1c2f7e-5a5e-4d5c-9b1e-2f3a4b5c6d7e", kind: "photo" as const, takenAt: "2026-03-01T20:00:00.000Z", latitude: null, longitude: null };
 
-/** An entry the way the app sends one that is there already, with what was changed about it. */
-const changed = (entry: EntryDTO, some: Partial<EntrySave> = {}): EntrySave => {
-  const asIs = {
-    date: entry.date,
-    title: entry.title,
-    body: entry.body,
-    tags: entry.tags,
-    tagValues: entry.tagValues.map(({ tag, name, thing, words, set }) => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }), set })),
-    links: entry.links.map(({ role, detail, thing }) => ({ role, detail, thingId: thing.id })),
-    noteIds: entry.sources.notes.map(({ id }) => id),
-    mediaIds: [],
-    photos: entry.sources.photos,
-    events: entry.sources.events,
-  };
-  return { ...asIs, opened: entryAsOpened.parse(asIs), ...some };
-};
-
-const entryNow = (id: string) => get<EntryDTO>(`/api/entries/${id}`);
-/** Saves an entry by hand, and waits until it was read. */
-async function save(input: EntrySave, id: string = randomUUID(), status = 201): Promise<EntryDTO> {
-  await send("PUT", `/api/entries/${id}`, input, status);
-  await ctx.settled();
-  return entryNow(id);
-}
-const change = (entry: EntryDTO, some: Partial<EntrySave>) => save(changed(entry, some), entry.id, 200);
-const details = (entry: EntryDTO) => entry.tagValues.map(({ name, thing, words }) => `${name}: ${thing ? `[${thing.name}]` : words}`);
 const notesOf = (entryId: string) => ctx.db.select().from(notes).where(eq(notes.clientId, entryId));
 
 const KITES = "Tessa brought the red one that her uncle Anselm built, and gave me a spool of line for it. Plum cake out of the tin, and Boggle until the wind came back.";

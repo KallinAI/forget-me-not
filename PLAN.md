@@ -682,7 +682,18 @@ Entries written by hand are filled in too, built 2026-12-26. Until then only not
 - Behind it is a note, as behind any other entry, with its words and what you put there. It is not shown as one and in no export. Deleting the entry and putting it back brings back the very same entry.
 - Entries from before are read once, when the server starts with this version.
 - An entry can change while you have it open: the assistant got to it just then, or you changed it on another device. Saving changes only what you changed about it. Until then a save undid whatever had come in meanwhile, for every entry.
-- Not built: reading what you add by hand to an entry that came of a note or an import.
+- Not built: reading what you add by hand to an entry that came of an import.
+
+Words you add to an entry that came of a note are read too, built 2026-12-26 as a second step. Until then such an entry was yours from the first change on, and nobody you added in words was on it. What was settled while building it:
+
+- Everything on the entry when you save it stays the way it is, whether you put it there or the assistant did. New words only add to it. What you took off stays off, also when photos or the calendar say otherwise.
+- Only sentences that are new put anything on it. Whoever is named in the old ones and is not on the entry was left out on purpose.
+- A name you spell right takes the place of the slip, with what you had said of it. So does the right name of a place, together with what you had there.
+- The note goes on saying what it always did, and is shown while you change its entry. What you take out of the entry is not sent to a model again.
+- A guess stays a guess, and is still asked about, until you say something about it.
+- Deleted and put back, the entry is the way you had left it.
+- What you had added to entries before is read once, when the server starts with this version.
+- An entry made of several notes, and one of several that came of the same note, stay yours and are not read, since there is no telling whose words are whose.
 
 The owner's own entries as test cases, asked for 2026-12-24 and built 2026-12-26. Until then everything was tried on notes that somebody had made up, and those came out right while the first real ones did not. What was settled while building it:
 
@@ -837,7 +848,7 @@ Check:
 1. Send "Coffee with Priya at Joe's" from the phone. It is in the log at once, and a minute later it is on Priya's page and on Joe's.
 2. Send three notes about one dinner and one note that names two things, and open nothing. The next day the dinner is one entry, and the other note became two.
 3. Name "Sam" with two Sams in the log. The entry has the likelier one, and the next morning the review queue asks whether that is right and shows the note. One tap puts the other one on the entry and on that Sam's page.
-4. Change an entry by hand. The next night leaves it alone.
+4. Change an entry by hand, and take somebody off it. The next night changes nothing about that and brings nobody back.
 5. Take apart what a night put together. Your own words are all still there.
 6. Open a day from last week and add "Lunch with Dana". It is in the log on that day, and on Dana's page with that date.
 

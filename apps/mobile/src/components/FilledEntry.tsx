@@ -46,9 +46,10 @@ export function FilledEntry(props: {
   const files = notes.flatMap((note) => note.media);
   const unheard = files.filter((file) => file.transcriptState === "failed").map(({ id }) => id);
   const unread = assistant ? notes.find((note) => note.reading === "failed") : undefined;
-  // "Just my words" can be taken back, for as long as it is still nothing but those.
-  // An entry about old photos has who and where from those, and one you wrote by hand has what you put there.
-  const nothingMore = first?.byHand || entry.links.length === 0 || entry.sources.photos.length > 0;
+  // What you wrote or changed by hand has what you put there.
+  const isYours = notes.some(({ byHand, changedTo }) => byHand || changedTo !== undefined);
+  // "Just my words" can be taken back, for as long as it is still nothing but those. An entry about old photos has who and where from those.
+  const nothingMore = isYours || entry.links.length === 0 || entry.sources.photos.length > 0;
   const plain = assistant && first?.reading === "off" && notes.length === 1 && !entry.filledIn && nothingMore ? first : undefined;
   const coming = stillToCome(notes, assistant);
   const isHeldUp = useHeldUp(coming !== null) !== null;
@@ -65,7 +66,7 @@ export function FilledEntry(props: {
             : "This is filled in as soon as possible.";
   const named = entry.title ?? "this entry";
   // Whom you picked yourself stays, too.
-  const mine = first?.byHand ? "Just what I put there" : "Just my words";
+  const mine = isYours ? "Just what I put there" : "Just my words";
 
   return (
     <EntryCard entry={entry} onDay={onDay} time={time} onEdit={props.onEdit} onTagOff={entry.filledIn && !onJoin && !act.isPending ? tagOff : undefined}>

@@ -102,18 +102,22 @@ export function nearNames<T extends NamedThing>(mine: readonly T[], want: Wanted
   return ofItsSort(near, want);
 }
 
-/** One letter more, less or other, or two in a long word: "Pria" for "Priya", "Severence" for "Severance". "Ben" is not "Bea". */
-function isSlip(a: string, b: string): boolean {
+/** One letter more, less or other, two of them the wrong way round, or two such slips in a long word: "Pria" for "Priya", "Brain" for "Brian", "Severence" for "Severance". "Ben" is not "Bea". */
+export function isSlip(a: string, b: string): boolean {
   if (a === b || a[0] !== b[0]) return false;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   if (short.length < 3 || (short.length === 3 && long.length === 3)) return false;
   const allowed = short.length >= 6 ? 2 : 1;
   if (long.length - short.length > allowed) return false;
+  let above: number[] = [];
   let row = Array.from({ length: long.length + 1 }, (_, index) => index);
   for (let i = 1; i <= short.length; i++) {
     const next = [i];
-    for (let j = 1; j <= long.length; j++) next.push(Math.min((row[j] ?? 0) + 1, (next[j - 1] ?? 0) + 1, (row[j - 1] ?? 0) + (short[i - 1] === long[j - 1] ? 0 : 1)));
-    row = next;
+    for (let j = 1; j <= long.length; j++) {
+      const isSwapped = short[i - 1] === long[j - 2] && short[i - 2] === long[j - 1];
+      next.push(Math.min((row[j] ?? 0) + 1, (next[j - 1] ?? 0) + 1, (row[j - 1] ?? 0) + (short[i - 1] === long[j - 1] ? 0 : 1), isSwapped ? (above[j - 2] ?? 9) + 1 : 9));
+    }
+    [above, row] = [row, next];
   }
   return (row[long.length] ?? 9) <= allowed;
 }

@@ -165,6 +165,44 @@ await button("Show 1 deleted entry").click();
 await page.getByRole("button", { name: /^Put back: Late dinner/ }).click();
 say("and it comes back with everything on it", (await seen("with Sam Rivera · in person")) && (await seen("with Priya · in person")) && (await has("#food")) && (await entryThere()).id === late.id);
 
+// ---- The same for words you add to an entry that came of a note -----------------------------
+const before = "2026-12-14";
+const itsEntry = async () => (await api("GET", `/api/days/${before}`)).json.entries[0];
+await note(before, "19:20:00", "Dinner with Priya at Joe's");
+await page.goto(`${base}/day/${before}`, { waitUntil: "networkidle" });
+say("a note is filled in", (await seen("with Priya · in person")) && (await has("at Joe's Diner")));
+const asNoted = await itsEntry();
+await button("Edit Dinner with Priya at Joe's").click();
+say("its note is shown while you change it, and cannot be taken out of its own entry", (await has("From your note")) && !(await has("Take out")));
+await page.getByLabel("More about it").fill("The short rib was as good as ever. Mirela sends her love.");
+await page.getByRole("textbox", { name: "Tags", exact: true }).fill("food");
+await button("Save").click();
+say("words you add are filled in as well", (await seen("ate Short rib")) && (await seen("mentioned Mirela")) && (await isFilledIn()));
+say("and what was there stays", (await has("with Priya · in person")) && (await has("at Joe's Diner")) && (await has("#food")) && (await itsEntry()).id === asNoted.id);
+await shot("14-words-added");
+await button("Just what I put there for Dinner with Priya at Joe's").click();
+say("one press takes off what they brought", (await gone("ate Short rib")) && !(await isFilledIn()) && !(await has("mentioned Mirela")));
+say("and nothing that you had left on it", (await has("with Priya · in person")) && (await has("#food")) && (await has("Mirela sends her love.")));
+await button("Fill in Dinner with Priya at Joe's for me").click();
+say("that can be had again, too", await seen("ate Short rib"));
+
+await button("Edit Dinner with Priya at Joe's").click();
+await button("Remove Priya").click();
+await button("Save").click();
+await button("Edit Dinner with Priya at Joe's").waitFor({ timeout: 15000 });
+await api("POST", `/api/notes/${(await itsEntry()).sources.notes[0].id}/read`);
+await page.waitForTimeout(1500);
+say("whom you took off stays off", !(await itsEntry()).links.some(({ thing }) => thing.name === "Priya"));
+await page.reload({ waitUntil: "networkidle" });
+await button("Edit Dinner with Priya at Joe's").click();
+await button("Delete").click();
+say("deleting it says that all of it can be put back", await has("You can put it back at the bottom of its day."));
+await button("Yes, delete it").click();
+await button("Show 1 deleted entry").click();
+say("it is there with the words you added", await has("Mirela sends her love."));
+await page.getByRole("button", { name: /^Put back: Dinner with Priya/ }).click();
+say("and comes back as you left it", (await seen("ate Short rib")) && (await has("#food")) && !(await has("with Priya · in person")));
+
 // ---- Going to another day ----------------------------------------------------------------
 await page.goto(`${base}/day/2026-12-18`, { waitUntil: "networkidle" });
 await button("Sat, Dec 19 ›").click();

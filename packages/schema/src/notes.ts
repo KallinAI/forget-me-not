@@ -128,6 +128,10 @@ export interface NoteDTO {
   otherEntries?: number;
   /** You wrote its entry by hand, and these are the words of that. */
   byHand?: true;
+  /** You changed its entry yourself, and this is what that says since. The note says what it always did. */
+  changedTo?: string;
+  /** Since when it has been waiting to be filled in. An old note waits anew when you change its entry. Left out when it does not wait, or was tried in vain. */
+  waitingSince?: string;
 }
 
 /** What has not been filled in yet, and what is in the way when that is for more than a moment. */

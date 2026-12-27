@@ -7,6 +7,7 @@ import { asked, type AskedAbout, entries, entryLinks, notes, things } from "../d
 import { changeItem } from "../lists.ts";
 import { mediaForNotes } from "../notes.ts";
 import { dropEntries, entriesOfNote, wordsOfNote } from "../placing.ts";
+import { asWords } from "../shown.ts";
 import { tieWords } from "../tags.ts";
 import { addThings, learnWhere, sameNameThings, SaveProblem } from "../things.ts";
 import { changeEntry, dishesTo, freshThing, put, putDishes, type Save } from "./change.ts";
@@ -376,6 +377,14 @@ export async function answerAsked(db: Db, ownerId: string, id: string, input: As
 
 /** "That's right" about an entry: whoever the assistant had guessed is who was meant. */
 export async function confirmGuesses(tx: DbOrTx, ownerId: string, entryId: string): Promise<void> {
+  // The notes first, like everything else that changes their entries.
+  const its = await tx
+    .select({ id: notes.id })
+    .from(notes)
+    .where(and(eq(notes.ownerId, ownerId), sql`${notes.id} in (select s.note_id from entry_sources as s where s.entry_id = ${entryId})`))
+    .orderBy(asc(notes.id))
+    .for("update");
+  if (its.length === 0) return;
   const open = await tx
     .select({ question: asked, day: notes.day })
     .from(asked)
@@ -479,7 +488,7 @@ function onceEach<T extends { question: AskedRow; day: string }>(rows: readonly 
  */
 export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, now: Date = new Date()): Promise<AskedDTO[]> {
   const all = await db
-    .select({ question: asked, day: notes.day, timezone: notes.timezone, text: notes.text })
+    .select({ question: asked, day: notes.day, timezone: notes.timezone, text: notes.text, given: notes.given })
     .from(asked)
     .innerJoin(notes, eq(notes.id, asked.noteId))
     .where(and(eq(asked.ownerId, ownerId), eq(asked.state, "open"), day ? eq(notes.day, day) : undefined))
@@ -491,7 +500,7 @@ export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, n
   const offered = rows.flatMap(({ question }) => (OF_THINGS.has(question.kind) ? question.choices.map(({ value }) => value).filter((value) => IS_ID.test(value)) : []));
   const there = offered.length === 0 ? [] : await db.select({ id: things.id }).from(things).where(and(eq(things.ownerId, ownerId), inArray(things.id, [...new Set(offered)])));
   const isGone = ({ kind }: AskedRow, value: string) => OF_THINGS.has(kind) && IS_ID.test(value) && !there.some(({ id }) => id === value);
-  return rows.map(({ question, day: date, text }) => ({
+  return rows.map(({ question, day: date, text, given }) => ({
     id: question.id,
     kind: question.kind,
     text: question.text,
@@ -501,6 +510,7 @@ export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, n
     entryId: question.entryId,
     noteId: question.noteId,
     ...(question.about.photos?.length ? { photos: someOf(question.about.photos) } : {}),
-    words: [text, ...(files.get(question.noteId) ?? []).map(({ transcript }) => transcript)].map((part) => part?.trim()).filter(Boolean).join("\n\n"),
+    // Once you changed its entry, it is about what that says.
+    words: given?.entry ? asWords(given) : [text, ...(files.get(question.noteId) ?? []).map(({ transcript }) => transcript)].map((part) => part?.trim()).filter(Boolean).join("\n\n"),
   }));
 }

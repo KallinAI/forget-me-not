@@ -187,14 +187,20 @@ describe("an entry that is yours", () => {
     await dinner(date);
     const [, second] = (await day(date)).entries;
     await send("PUT", `/api/entries/${second?.id}`, { date, title: "The famous short rib", body: "short rib is unreal", links: [], noteIds: second?.sources.notes.map(({ id }) => id) });
+    await ctx.settled();
     lined.together.set("The famous", "At Joe's");
     lined.together.set("Dinner was", "nothing like that");
     await night(date);
     await answer((await day(date)).asked[0], "yes");
     const { entries: one } = await day(date);
     expect(one).toHaveLength(2);
-    expect(one[0]).toMatchObject({ id: second?.id, title: "The famous short rib", body: "At Joe's with Dana #fridays\n\nshort rib is unreal", filledIn: false });
+    expect(one[0]).toMatchObject({ id: second?.id, title: "The famous short rib", body: "At Joe's with Dana #fridays\n\nshort rib is unreal", filledIn: true });
     expect(said(one[0])).toEqual(["with Dana Whitfield in_person", "at Joe's Diner"]);
+    // Taken apart, it is what you had made of it.
+    await send("POST", `/api/entries/${one[0]?.id}/apart`);
+    await ctx.settled();
+    const apart = (await day(date)).entries.find(({ title }) => title === "The famous short rib");
+    expect(apart).toMatchObject({ body: "short rib is unreal", links: [] });
   });
 
   it("stays as it is after a no, and is not asked about again", async () => {
@@ -395,6 +401,8 @@ describe("a day", () => {
     open();
     expect(await running).toBe("changed");
     expect((await day(date)).entries.map(({ title }) => title)).toContain("My own words");
+    // As soon as those are read, there is something to go over again.
+    await ctx.settled();
     expect(await due()).toContain(date);
   });
 

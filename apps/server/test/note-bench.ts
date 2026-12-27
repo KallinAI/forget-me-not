@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, Company, DayDTO, EntryDTO, ExtractedList, ExtractedNote, ExtractedWish, ListDTO, NamedInNote, NewThing, NoteDTO, NoteUploadResult, ThingDTO, WhoItIs } from "@forget-me-not/schema";
+import { type AskedDTO, type Company, type DayDTO, type EntryDTO, entryAsOpened, type EntrySave, type ExtractedList, type ExtractedNote, type ExtractedWish, type ListDTO, type NamedInNote, type NewThing, type NoteDTO, type NoteUploadResult, type ThingDTO, type WhoItIs } from "@forget-me-not/schema";
 import { afterAll, beforeAll, beforeEach, expect } from "vitest";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
@@ -52,6 +52,8 @@ export const elsewhen = new Set<string>();
 export const read: string[] = [];
 /** Everything it was asked, by the shape of the answer, in turn. */
 export const shapes: AssistantRequest["shape"][] = [];
+/** Every text it was given, whatever it was asked about it. */
+export const heard: string[] = [];
 /** What it was given each time it was asked what belongs together. */
 export const asks: string[][] = [];
 /** What it was asked each time it was to say what a note or an entry is about. */
@@ -73,6 +75,7 @@ export const assistant: Assistant = {
   model: "stand-in",
   extract: async ({ shape, text, instructions }) => {
     shapes.push(shape);
+    heard.push(text);
     await gate;
     if (shape === "lists") {
       const lines = /<lines>\n([\s\S]*?)\n<\/lines>/.exec(text)?.[1] ?? "";
@@ -215,6 +218,7 @@ beforeEach(() => {
   elsewhen.clear();
   read.length = 0;
   shapes.length = 0;
+  heard.length = 0;
   asks.length = 0;
   abouts.length = 0;
   stated.length = 0;
@@ -248,10 +252,37 @@ export async function sureOf(name: string, date = "2019-06-01") {
   lined.notes.set(text, [form(text, { people: [name], how: "in_person" })]);
   await write(date, text);
   const [question] = (await day(date)).asked;
-  await answer(question, valueOf(question, "Yes"));
+  await answer(question, valueOf(question, "Yes") || valueOf(question, `Just ${name}`));
 }
 export const said = (entry: EntryDTO | undefined) => entry?.links.map(({ role, thing, detail }) => [role, thing.name, ...Object.values(detail)].join(" ")) ?? [];
 export const names = async () => (await get<ThingDTO[]>("/api/things")).map(({ name }) => name);
 export const listsNow = () => get<ListDTO[]>("/api/lists");
 export const labels = (question: AskedDTO | undefined) => question?.choices.map(({ label }) => label);
 export const valueOf = (question: AskedDTO | undefined, label: string) => question?.choices.find((choice) => choice.label.startsWith(label))?.value ?? "";
+
+/** An entry the way the app sends one that is there already, with what was changed about it. */
+export const changed = (entry: EntryDTO, some: Partial<EntrySave> = {}): EntrySave => {
+  const asIs = {
+    date: entry.date,
+    title: entry.title,
+    body: entry.body,
+    tags: entry.tags,
+    tagValues: entry.tagValues.map(({ tag, name, thing, words, set }) => ({ tag, detail: name, ...(thing ? { thingId: thing.id } : { words: words ?? "" }), set })),
+    links: entry.links.map(({ role, detail, thing }) => ({ role, detail, thingId: thing.id })),
+    noteIds: entry.sources.notes.map(({ id }) => id),
+    mediaIds: [],
+    photos: entry.sources.photos,
+    events: entry.sources.events,
+  };
+  return { ...asIs, opened: entryAsOpened.parse(asIs), ...some };
+};
+
+export const entryNow = (id: string) => get<EntryDTO>(`/api/entries/${id}`);
+/** Saves an entry by hand, and waits until it was read. */
+export async function save(input: EntrySave, id: string = randomUUID(), status = 201): Promise<EntryDTO> {
+  await send("PUT", `/api/entries/${id}`, input, status);
+  await ctx.settled();
+  return entryNow(id);
+}
+export const change = (entry: EntryDTO, some: Partial<EntrySave>) => save(changed(entry, some), entry.id, 200);
+export const details = (entry: EntryDTO) => entry.tagValues.map(({ name, thing, words }) => `${name}: ${thing ? `[${thing.name}]` : words}`);

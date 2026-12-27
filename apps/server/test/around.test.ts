@@ -548,6 +548,9 @@ describe("photos that may be of an entry", () => {
     expect(queue.questions.find(({ id }) => id === question?.id)).toMatchObject({ date, photos: [{}, {}] });
     const entry = await only(date);
     await send("PUT", `/api/entries/${entry.id}`, asSaved(entry, { title: "Lunch at Lula, my words" }));
+    // It is read again because of that, and the question is still there.
+    await ctx.settled();
+    expect((await askedOn(date)).map(({ id }) => id)).toContain(question?.id);
     await answer(question, "yes");
     expect(await only(date)).toMatchObject({ title: "Lunch at Lula, my words", sources: { photos: [{}, {}] } });
     expect(said(await only(date))).toEqual(["with Dana Whitfield in_person", "at Lula liked"]);
@@ -1078,11 +1081,31 @@ describe("a photo on a note", () => {
     const date = "2026-03-26";
     const its = ownOne(date, "19:20", JOES, DANA);
     await sayWith(date, "21:30", "That pie", [its]);
-    const mine = await only(date);
-    await send("PUT", `/api/entries/${mine.id}`, asSaved(mine, { title: "Pie, at last" }));
+    await say(date, "21:40", "So much cream");
+    const [mine, cream] = await entriesOn(date);
+    if (!mine || !cream) throw new Error("There are no two entries");
+    // Made of two notes by you, so there is no telling whose words are whose.
+    await send("PUT", `/api/entries/${mine.id}`, asSaved(mine, { title: "Pie, at last", noteIds: [...asSaved(mine).noteIds ?? [], ...asSaved(cream).noteIds ?? []] }));
     await say(date, "19:40", "Dinner was great");
     expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
     expect((await entriesOn(date)).map(({ links }) => links)).toEqual([[], []]);
+  });
+
+  it("says who was there and where on its entry when you changed that, but for what you took off", async () => {
+    const date = "2026-05-20";
+    const its = ownOne(date, "19:20", JOES, DANA);
+    await sayWith(date, "21:30", "That custard", [its]);
+    const mine = await only(date);
+    await send("PUT", `/api/entries/${mine.id}`, asSaved(mine, { title: "Custard, at last" }));
+    await ctx.settled();
+    expect(await look(date)).toMatchObject({ changed: 1 });
+    const filled = await only(date);
+    expect(filled).toMatchObject({ title: "Custard, at last", filledIn: true });
+    expect(said(filled)).toEqual(["with Dana Whitfield photos in_person", "at Joe's Diner photos"]);
+    await send("PUT", `/api/entries/${mine.id}`, asSaved(filled, { links: asSaved(filled).links?.filter(({ role }) => role === "at") ?? [] }));
+    await ctx.settled();
+    expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
+    expect(said(await only(date))).toEqual(["at Joe's Diner photos"]);
   });
 
   it("leaves what it said when it is gone from Immich, or that does not answer", async () => {
