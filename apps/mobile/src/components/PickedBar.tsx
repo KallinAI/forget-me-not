@@ -2,7 +2,7 @@ import { MOST_PICKED, MOST_SHARED_ENTRIES } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
@@ -75,7 +75,8 @@ export function PickedBar(props: {
   const putOn = (tag: string) => put.mutate({ tag, entries: [...picks] });
 
   return (
-    <View style={[styles.bar, { paddingBottom: below + space.md }]}>
+    // In a low window there is no room for all of it, and then it scrolls.
+    <ScrollView style={styles.bar} contentContainerStyle={[styles.around, { paddingBottom: below + space.md }]} keyboardShouldPersistTaps="handled">
       <View style={styles.inside}>
         <View style={styles.top}>
           <Text style={styles.count} aria-live="polite">
@@ -115,7 +116,7 @@ export function PickedBar(props: {
         )}
         {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -167,7 +168,8 @@ function WhichTag({ typed, onType, busy, onPut, onCancel }: { typed: string; onT
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    bar: { backgroundColor: theme.surface, borderTopColor: theme.border, borderTopWidth: 1, paddingTop: space.md, paddingHorizontal: space.lg },
+    bar: { flexGrow: 0, backgroundColor: theme.surface, borderTopColor: theme.border, borderTopWidth: 1 },
+    around: { paddingTop: space.md, paddingHorizontal: space.lg },
     inside: { width: "100%", maxWidth: MAX_WIDTH - 2 * space.lg, alignSelf: "center", gap: space.md },
     top: { flexDirection: "row", alignItems: "flex-start", gap: space.lg },
     count: { flex: 1, color: theme.text, fontSize: 15, fontWeight: "600", lineHeight: 21 },

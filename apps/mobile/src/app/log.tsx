@@ -163,7 +163,7 @@ export default function LogScreen() {
     // On a phone the keyboard would otherwise cover what can be done with what is picked.
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
-        style={styles.screen}
+        style={styles.page}
         contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={DRAG_ENDS_TYPING}
@@ -342,6 +342,8 @@ function makeStyles(theme: Theme) {
   } as const;
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: theme.background },
+    // However low the window is, one entry stays in sight above what can be done with what is picked.
+    page: { flex: 1, minHeight: 72 },
     content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
     searchBox,
     // The whole box shows that you are typing in it, in place of the browser's ring around the text.

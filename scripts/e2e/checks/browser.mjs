@@ -172,6 +172,24 @@ for (const [width, height] of [[700, 900], [640, 450]]) {
 await page.goto(`${base}/list/${read}`, { waitUntil: "networkidle" });
 say("which says where you are, as the one at the side does", (await menu.count()) === 1 && (await marked()) === "Lists", (await menu.count()) ? await marked() : "no menu");
 await shot("narrow-list");
+// A low one has no room for all of the question for a tag, once there are some to choose from.
+await save("Packed the car", "2018-10-13", { tags: ["cozy", "garden", "lake trip", "Friday fish", "Santa Fe 2018", "Chicago with Grandma", "health"] });
+await page.setViewportSize({ width: 640, height: 400 });
+await page.goto(`${base}/log`, { waitUntil: "networkidle" });
+await button("Pick several entries").click();
+await line(/^Fish fry/).click();
+await button("Put a tag on it").click();
+await box("Which tag?").waitFor();
+/** How high the part of a page is that scrolls with something. */
+const partWith = (its) => its.evaluate((one) => { while (one.parentElement && !/auto|scroll/.test(getComputedStyle(one).overflowY)) one = one.parentElement; return Math.round(one.getBoundingClientRect().height); });
+say("in a low window some of the log stays in sight above the question for a tag", (await partWith(search)) >= 60, `${await partWith(search)} pixels of it`);
+const field = await box("Which tag?").boundingBox();
+await page.mouse.move(field.x + 50, field.y + 10);
+await page.mouse.wheel(0, 600);
+await page.waitForTimeout(300);
+const cancel = await button("Put no tag on").boundingBox();
+say("whose end can be reached with the wheel", cancel.y + cancel.height <= (await menu.boundingBox()).y, `it ends at ${Math.round(cancel.y + cancel.height)}, the menu begins at ${Math.round((await menu.boundingBox()).y)}`);
+await shot("low-which-tag");
 await page.setViewportSize({ width: 1280, height: 900 });
 
 // ── An address that leads nowhere ─────────────────────────────────────────
