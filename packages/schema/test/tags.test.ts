@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bySet, linesOf, saidOfEach, setsBeside, tagValueSave } from "../src/index.ts";
+import { bySet, inALine, type LinkRole, linesOf, saidOfEach, setsBeside, tagValueSave } from "../src/index.ts";
 
 /** An entry can tell of several things with one tag, and who gave the scarf is not who gave the record. */
 
@@ -77,5 +77,23 @@ describe("what two entries say of things with one tag", () => {
     expect(beside(["0 wine Bottle: Cava", "1 wine Bottle: Port", "5 What: scarf"], ["0 wine Bottle: Malbec", "0 WINE Grape: Malbec"].map((line) => line.replace("WINE", "wine")))).toEqual(["2 wine Bottle: Malbec", "2 wine Grape: Malbec"]);
     expect(beside([], ["0 What: scarf"])).toEqual(["0 What: scarf"]);
     expect(beside(["0 What: scarf"], [])).toEqual([]);
+  });
+});
+
+describe("an entry in a line", () => {
+  const link = (role: LinkRole, name: string) => ({ role, thing: { name } });
+  const links = [link("at", "Joe's"), link("with", "Dana"), link("ate", "Pie"), link("mentioned", "Theo"), link("read", "Dune"), link("with", "Dana")];
+
+  it("goes by its title, or by its own words", () => {
+    expect(inALine({ title: "Lunch", body: "Rain all day", links })).toBe("Lunch");
+    expect(inALine({ title: null, body: "Rain all day", links })).toBe("Rain all day");
+  });
+
+  it("goes by where it was, who was there and so on when it has none, and not by who only comes up", () => {
+    expect(inALine({ title: null, body: null, links })).toBe("Joe's, Dana, Pie, Dune");
+  });
+
+  it("says that it has none when there is nothing to go by", () => {
+    for (const none of [[], [link("mentioned", "Theo")]]) expect(inALine({ title: null, body: null, links: none })).toBe("An entry without words");
   });
 });

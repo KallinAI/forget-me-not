@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DayDTO, EntryDTO, TagDTO, TagPageDTO, TripDTO, TripsAnsweredDTO } from "@forget-me-not/schema";
+import { type DayDTO, type EntryDTO, inALine, type ListPageDTO, type TagDTO, type TagPageDTO, type ThingDTO, type TripDTO, type TripsAnsweredDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { entries, media } from "../src/db/schema.ts";
@@ -134,6 +134,26 @@ describe("a trip in the log", () => {
     await answer({ ...no, on: false });
     const settled = await ctx.pool.query("select owner_id = $1 as mine, trip_settled from days where day = $2 order by 1", [ownerId, trip.from]);
     expect(settled.rows).toEqual([{ mine: false, trip_settled: true }, { mine: true, trip_settled: false }]);
+  });
+
+  it("says where an entry without words was and who was there, on its card, with its tag and on a list of that", async () => {
+    await importText(ctx.db, ownerId, photosIn("Lisbon", { latitude: 38.72, longitude: -9.14, region: "Lisbon", country: "Portugal" }, "2015-05-01", "2015-05-02"));
+    const lisbon = (await get<ThingDTO[]>("/api/things")).find(({ name }) => name === "Lisbon");
+    const person = (name: string) => ({ id: randomUUID(), kind: "person", name });
+    const [nell, hollis] = [person("Nell Brandt"), person("Hollis")];
+    await byHand("2015-05-03", null, { newThings: [nell, hollis], links: [{ thingId: lisbon?.id, role: "at" }, { thingId: nell.id, role: "with", detail: { medium: "in_person" } }, { thingId: hollis.id, role: "mentioned" }] });
+    await byHand("2015-05-03", "Missed the tram", { links: [{ thingId: lisbon?.id, role: "at" }] });
+    const [trip] = (await trips("2015")) as [TripDTO];
+    const its = ["Lisbon", "Lisbon", "Lisbon, Nell Brandt", "Missed the tram"];
+    expect(trip.entries.map(({ says }) => says)).toEqual(its);
+
+    await answer(yes(trip, "Lisbon 2015"));
+    const page = await get<TagPageDTO>("/api/tags/Lisbon%202015");
+    expect(page.items.map(({ says }) => says)).toEqual([...its].reverse());
+    const list = await send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, { name: "Lisbon", tag: "Lisbon 2015" });
+    expect(list.tagged?.items).toEqual(page.items);
+    // The same as the app says of the whole entry, while you pick some.
+    for (const { id, says } of page.items) expect(inALine(await get<EntryDTO>(`/api/entries/${id}`))).toBe(says);
   });
 
   it("is refused when it makes no sense", async () => {

@@ -206,6 +206,8 @@ export interface TaggedDTO {
   title: string | null;
   /** The beginning of its text. */
   body: string | null;
+  /** What it goes by in a list (`inALine`), also when it has no words. */
+  says: string;
   /** What it says for the details of this tag, in their order. */
   values: TagValueDTO[];
 }
@@ -281,13 +283,13 @@ export function byDetail<T extends { name: string }>(values: readonly T[]): { na
   return [...found].map(([name, its]) => ({ name, values: its }));
 }
 
-/** An entry as one line of a list. It goes by what it says for the first detail of the tag, or else by its own words. */
-export function taggedLine({ title, body, values }: TaggedDTO, details: readonly TagDetailDTO[]): { name: string; rest: string[] } {
+/** An entry as one line of a list. It goes by what it says for the first detail of the tag, or else by what any entry does. */
+export function taggedLine({ says, values }: TaggedDTO, details: readonly TagDetailDTO[]): { name: string; rest: string[] } {
   const [first] = details;
   const naming = values.filter(({ detailId }) => detailId === first?.id);
   const said = naming.map(valueText).join(", ");
   return {
-    name: said ? `${said[0]?.toUpperCase() ?? ""}${said.slice(1)}` : (title ?? body ?? "An entry without words"),
+    name: said ? `${said[0]?.toUpperCase() ?? ""}${said.slice(1)}` : says,
     rest: byDetail(values.filter((value) => !naming.includes(value))).map(({ name, values: its }) => `${name}: ${its.map(valueText).join(", ")}`),
   };
 }

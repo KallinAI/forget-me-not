@@ -149,6 +149,26 @@ await page.goto(`${base}/tag/${encodeURIComponent(third)}`, { waitUntil: "networ
 say("a trip is a tag like any other", (await seen("4 entries")) && (await link(`Pick entries from your log for the tag ${third}`).count()) === 1);
 await shot("trips-tag");
 
+// ── Days that photos or a Timeline brought in have no words ──
+const [plaza, nell] = [randomUUID(), randomUUID()];
+const there = { thingId: plaza, role: "at" };
+await save(null, day(306), { newThings: [{ id: plaza, kind: "place", name: "The plaza", data: { latitude: 35.69, longitude: -105.94 } }, { id: nell, kind: "person", name: "Nell Brandt" }], links: [there, { thingId: nell, role: "with", detail: { medium: "in_person" } }] });
+await save(null, day(305), { links: [there] });
+await page.goto(`${base}/trips`, { waitUntil: "networkidle" });
+await button("Show what belongs to Santa Fe", false).click();
+const called = async (role) => (await page.getByRole(role, { name: /^(Open )?The plaza/ }).filter({ visible: true }).allInnerTexts()).map((text) => text.replace(/^✓\s*/, "").split("\n")[0]).sort().join(" | ");
+say("an entry without words goes by where it was and who was there", (await called("checkbox")) === "The plaza | The plaza, Nell Brandt", await called("checkbox"));
+await shot("trips-no-words");
+await button("Put #Santa Fe", false).click();
+await link("Open the tag Santa Fe", false).click();
+await page.waitForURL(/\/tag\/Santa/);
+await seen("2 entries");
+say("with the tag of that trip as well", (await called("button")) === "The plaza | The plaza, Nell Brandt", await called("button"));
+await shot("trips-no-words-tag");
+await button("Make a list that fills itself from the tag Santa Fe", false).click();
+await button("Make the list").click();
+await page.waitForURL(/\/list\//);
+say("and on a list that fills itself from it", (await until(async () => (await called("button")) === "The plaza | The plaza, Nell Brandt")) && !(await has("An entry without words")), await called("button"));
 
 // ── On a phone, light and dark ──
 const more = randomUUID();

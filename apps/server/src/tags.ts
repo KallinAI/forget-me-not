@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entrySources, lists, notes, photoGroups, shares, tagDetails, taggings, taggingValues, tagLooks, tags, things } from "./db/schema.ts";
 import { dropUnused, isUntouched, thingsIn } from "./placing.ts";
-import { isOneOf, newestFirst, thingHits, valuesOf } from "./queries.ts";
+import { isOneOf, newestFirst, thingHits, valuesOf, withSays } from "./queries.ts";
 import { KIND_WORDS, makeTags, type NamedThing, SaveProblem } from "./things.ts";
 
 /**
@@ -63,10 +63,10 @@ export async function getTag(db: Db, ownerId: string, name: string): Promise<Tag
     thingHits(db, ownerId, { where: inArray(things.id, having("thing")), limit: MOST_THINGS }),
     db.select({ id: lists.id, name: lists.name }).from(lists).where(and(eq(lists.ownerId, ownerId), inArray(lists.tagId, its))).orderBy(sql`lower(${lists.name})`),
   ]);
-  const values = await valuesOf(db, rows.map(({ id }) => id), tag.name);
+  const [items, values] = await Promise.all([withSays(db, rows), valuesOf(db, rows.map(({ id }) => id), tag.name)]);
   return {
     ...tag,
-    items: rows.map(({ id, day, precision, title, body }) => ({ id, date: formatEntryDate(day, precision), precision, title, body, values: values.get(id) ?? [] })),
+    items: items.map(({ id, day, precision, title, body, says }) => ({ id, date: formatEntryDate(day, precision), precision, title, body, says, values: values.get(id) ?? [] })),
     things: hits,
     lists: from,
   };

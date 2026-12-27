@@ -8,6 +8,7 @@ import {
   type EventRef,
   formatEntryDate,
   formatPartialDate,
+  inALine,
   type MediaDTO,
   type MentionsDTO,
   type NamedOnListDTO,
@@ -200,6 +201,19 @@ export async function valuesOf(db: DbOrTx, entryIds: readonly string[], tag?: st
     found.set(entryId, [...(found.get(entryId) ?? []), { ...value, thing }]);
   }
   return found;
+}
+
+/** Entries with what each goes by in a list. Only of one without words is it looked up where it was and who was there. */
+export async function withSays<Its extends Pick<EntryRow, "id" | "title" | "body">>(db: DbOrTx, rows: readonly Its[]): Promise<(Its & { says: string })[]> {
+  const bare = rows.filter(({ title, body }) => !title && !body).map(({ id }) => id);
+  const links = await db
+    .select({ entryId: entryLinks.entryId, role: entryLinks.role, thing: { name: things.name } })
+    .from(entryLinks)
+    .innerJoin(things, eq(things.id, entryLinks.thingId))
+    .where(isOneOf(entryLinks.entryId, bare))
+    .orderBy(asc(entryLinks.position), asc(entryLinks.id));
+  const its = Map.groupBy(links, ({ entryId }) => entryId);
+  return rows.map((row) => ({ ...row, says: inALine({ ...row, links: its.get(row.id) ?? [] }) }));
 }
 
 /** A photo of an entry, the way the app gets it. */

@@ -1,11 +1,12 @@
 import { MOST_PICKED, PHOTOS_SOURCE, TIMELINE_SOURCE, type tripAnswer, type TripDTO, type TripsAnsweredDTO, type TripsAsked } from "@forget-me-not/schema";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import { spread } from "../connect/history.ts";
 import { openTowns, type Somewhere, townsCalled } from "../connect/towns.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { days, entries, entryLinks, entryPhotos, things } from "../db/schema.ts";
-import { isOneOf, photoRefOf } from "../queries.ts";
+import { isOneOf, photoRefOf, withSays } from "../queries.ts";
 import { tagEntries } from "../tags.ts";
 import { type Told, tripsIn, type Where } from "./find.ts";
 import { baseIn, isBackIn, isSpokenOfAsTown, saysHome, waysIn } from "./words.ts";
@@ -149,11 +150,12 @@ export async function findTrips(db: Db, ownerId: string, { today, since }: Trips
   const ids = trips.flatMap(({ entries: its }) => its);
   if (ids.length === 0) return [];
 
-  const said = await db.execute<{ id: string; date: string; says: string }>(sql`
-    select e.id, to_char(e.day, 'YYYY-MM-DD') as date, left(coalesce(e.title, nullif(e.body, ''), (
-      select string_agg(t.name, ' · ' order by l.role = 'at', t.name) from entry_links l join things t on t.id = l.thing_id where l.entry_id = e.id and l.role <> 'mentioned'), ''), ${MOST_WORDS}) as says
-    from entries e where e.owner_id = ${ownerId} and e.id = any(${sql.param(ids)}::uuid[])`);
-  const byId = new Map(said.rows.map((one) => [one.id, one]));
+  const start = (words: AnyPgColumn) => sql<string | null>`left(${words}, ${MOST_WORDS})`;
+  const rows = await db
+    .select({ id: entries.id, date: sql<string>`to_char(${entries.day}, 'YYYY-MM-DD')`, title: start(entries.title), body: start(entries.body) })
+    .from(entries)
+    .where(and(eq(entries.ownerId, ownerId), isOneOf(entries.id, ids)));
+  const byId = new Map((await withSays(db, rows)).map(({ id, date, says }) => [id, { id, date, says }]));
   const photos = Map.groupBy(
     await db
       .select()

@@ -46,7 +46,7 @@ export function TripCard(props: {
       {looking ? (
         <View style={styles.lines}>
           {trip.entries.map(({ id, date, says }, index) => (
-            <PickLine key={id} name={says || "An entry without words"} rest={[formatDay(date, "no-year")]} isIn={!choice.without.includes(id)} divided={index > 0} onPress={() => turn(id)} />
+            <PickLine key={id} name={says} rest={[formatDay(date, "no-year")]} isIn={!choice.without.includes(id)} divided={index > 0} onPress={() => turn(id)} />
           ))}
         </View>
       ) : null}

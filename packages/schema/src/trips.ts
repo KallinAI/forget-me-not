@@ -9,7 +9,7 @@ import { tagName } from "./tags.ts";
 export interface TripEntryDTO {
   id: string;
   date: string;
-  /** How it starts, or who and where when it has no words. */
+  /** What it goes by in a list (`inALine`): how it starts, or where it was and who was there. */
   says: string;
 }
 

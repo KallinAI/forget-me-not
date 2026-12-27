@@ -1,4 +1,4 @@
-import type { EntryDTO, LogAllDTO } from "@forget-me-not/schema";
+import { type EntryDTO, inALine, linkedNames, type LogAllDTO } from "@forget-me-not/schema";
 import { useIsFocused } from "expo-router";
 import { useEffect, useEffectEvent } from "react";
 import { BackHandler, Platform } from "react-native";
@@ -24,11 +24,10 @@ export function wholeMonths({ entries, more }: LogAllDTO): Map<string, string[]>
 
 /** An entry in a line or two: how it starts, then when it was, who and where, its photos and its tags. */
 export function lineOf({ title, body, date, links, tags, sources }: EntryDTO): { name: string; rest: string[] } {
-  const names = [...new Set(links.filter(({ role }) => role !== "mentioned").map(({ thing }) => thing.name))].join(", ");
   const files = [...sources.photos, ...sources.media, ...sources.notes.flatMap(({ media }) => media)];
   return {
-    name: title ?? body ?? (names || "An entry without words"),
-    rest: [formatDate(date), names, countOf(files), tags.map((tag) => `#${tag}`).join(" ")].filter(Boolean),
+    name: inALine({ title, body, links }),
+    rest: [formatDate(date), linkedNames(links), countOf(files), tags.map((tag) => `#${tag}`).join(" ")].filter(Boolean),
   };
 }
 
