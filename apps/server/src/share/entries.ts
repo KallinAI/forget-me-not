@@ -1,9 +1,10 @@
-import { calledBy, daysInWords, type EntryDTO, localDay, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@forget-me-not/schema";
+import { daysInWords, type EntryDTO, localDay, MOST_SHARED_ENTRIES, namedIn, type PlaceData, type ShareableEntry, type ShareLookDTO, type ShareOf, type SharePhoto, spanInWords } from "@forget-me-not/schema";
 import { and, desc, eq, exists, or, type SQL, sql } from "drizzle-orm";
 import { isGuessed } from "../assist/guess.ts";
 import type { Db } from "../db/client.ts";
 import { entries, entryLinks, taggings, tags, things } from "../db/schema.ts";
 import { hydrateEntries, isOneOf, isWithin } from "../queries.ts";
+import { waysToCall } from "./names.ts";
 
 /**
  * What there is to put on a page: some entries, in the order they come on it,
@@ -55,9 +56,7 @@ export async function lookAt(db: Db, ownerId: string, of: ShareOf, also: readonl
     db.select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, data: things.data }).from(things).where(eq(things.ownerId, ownerId)),
     "tag" in of ? db.select({ name: tags.name }).from(tags).where(and(eq(tags.ownerId, ownerId), sql`lower(${tags.name}) = lower(${of.tag})`)) : [],
   ]);
-  // An author goes by the whole name only. "Joe's Diner" is not called after any of them.
-  const called = ({ name, aliases, data }: (typeof mine)[number]) => (data.public === true ? [name, ...aliases].filter((its) => /\s/.test(its.trim())) : [name, ...aliases].flatMap(calledBy));
-  const names = [...new Set(mine.filter(({ kind }) => kind === "person").flatMap(called))].sort();
+  const names = [...new Set(mine.filter(({ kind }) => kind === "person").flatMap(waysToCall))].sort();
   const places = new Map(mine.filter(({ kind }) => kind === "place").map(({ id, name, data }) => [id, { name, data: data as PlaceData }]));
   const all = await hydrateEntries(db, ownerId, rows.slice(0, MOST_SHARED_ENTRIES).reverse());
   // As long as the assistant only guesses who a name means, a page says nothing of them.

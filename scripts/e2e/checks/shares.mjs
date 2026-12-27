@@ -66,7 +66,7 @@ await page.goto(`${base}/tag/${encodeURIComponent("lake trip")}`, { waitUntil: "
 await link("Make a page to share from the tag lake trip").click();
 say("a tag leads to a page made of it", await seen("Anyone with the link can open it, without a login.") && (await box("Title").inputValue()) === "Lake trip");
 say("with every entry on it, by date", (await Promise.all(["Drove up with Dana", "Campfire", "Fish fry", "Lost the car key in the lake"].map((t) => seen(`In your log: ${t}`)))).every(Boolean));
-say("it says where it was, and names nobody by itself", (await isOn("Where it was")) && !(await isOn("Who was there")) && (await has("It names nobody you have in your log.")) && (await has("Of a place that is somebody’s, it says only the town.")) && (await has("Duluth", true)));
+say("it says where it was, and names nobody by itself", (await isOn("Where it was")) && !(await isOn("Who was there")) && (await has("It seems to name nobody you have in your log.")) && (await has("Of a place that is somebody’s, it says only the town.")) && (await has("Duluth", true)));
 say("none of your words are on it yet", (await box("What it says about “Fish fry”").inputValue()) === "" && (await has("Your own words are not on it until you put them there.")));
 say("what would leave nothing on the page says so", (await visible("There is nothing of this one on the page yet.").count()) === 1);
 const photosOf = (at) => page.getByRole("checkbox", { name: new RegExp(`^Photo ${at} of`) }).filter({ visible: true });
@@ -81,7 +81,7 @@ say("all of your words can be put on it at once", await until(async () => (await
 say("and it says whom they name", (await has("That names Omar.")) && (await has("That names Dana.")) && (await has("It names Dana and Omar.")));
 await box("What it says about “Drove up with Dana”").fill("Six hours in the car, and then this.");
 await box("What it says about “Fish fry”").fill("Best walleye <b>ever</b>.");
-say("until you write it another way", await seen("It names nobody you have in your log."));
+say("until you write it another way", await seen("It seems to name nobody you have in your log."));
 await button("Leave out “Lost the car key in the lake”").click();
 say("an entry can be left out", await gone("In your log: Lost the car key in the lake") && (await has("On it: 3 entries")));
 await button("Put “Lost the car key in the lake” on the page").click();

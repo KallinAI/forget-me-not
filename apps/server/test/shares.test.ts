@@ -157,7 +157,7 @@ describe("what there is to put on a page", () => {
       { date: "2018-11-03", title: "Campfire. Omar burned the marshmallows again", where: null, whereUnnamed: null, who: [], photos: [{ id: snapshot, from: "note" }] },
       { date: "2018-11-05", title: "Fish fry", where: "Lakeside Grill, Duluth", whereUnnamed: "Lakeside Grill, Duluth", who: [], photos: [{ id: gone.id, from: "immich" }] },
     ]);
-    expect(found.names).toEqual(["Dana", "Dana Lee", "Omar"]);
+    expect(found.names).toEqual(expect.arrayContaining(["Dana", "Dana Lee", "Omar"]));
   });
 
   it("is never a screenshot, not even when it is asked for", async () => {

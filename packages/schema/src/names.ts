@@ -10,12 +10,19 @@ const ALSO_WORDS = new Set(
 
 export const isAlsoAWord = (name: string): boolean => ALSO_WORDS.has(name.toLowerCase());
 
+const patterns = new WeakMap<readonly string[], RegExp>();
+/** Any of some names. Made once for a list of them: a page to share goes by thousands, with every letter you type. */
+function anyOf(names: readonly string[]): RegExp {
+  // The longest first, so that "Sam Rivera" is not taken for Sam.
+  const pattern = patterns.get(names) ?? new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...names].sort((a, b) => b.length - a.length).map(literally).join("|")})(?![\\p{L}\\p{N}])`, "giu");
+  patterns.set(names, pattern);
+  return pattern;
+}
+
 /** Whom some words name, as it is written there. */
 export function namedIn(text: string, names: readonly string[]): string[] {
   if (names.length === 0 || text.trim() === "") return [];
-  // The longest first, so that "Sam Rivera" is not taken for Sam.
-  const any = [...names].sort((a, b) => b.length - a.length).map(literally).join("|");
-  const found = [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, "giu"))].map(([name]) => name).filter((name) => !ALSO_WORDS.has(name));
+  const found = [...text.matchAll(anyOf(names))].map(([name]) => name).filter((name) => !ALSO_WORDS.has(name));
   return [...new Map(found.map((name) => [name.toLowerCase(), name])).values()];
 }
 

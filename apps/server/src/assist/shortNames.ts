@@ -36,3 +36,10 @@ for (const line of SHORT.split(";")) {
 
 /** Whether `short` is what somebody called `full` may go by. Both are one word the way `words` gives them. */
 export const isShortName = (short: string, full: string): boolean => shortFor.get(full)?.has(short) ?? false;
+
+/** Whatever else somebody with this first name may go by: "Mags" for a Margaret, "Michael" for a Mike. */
+export function otherNamesFor(name: string): string[] {
+  const its = name.toLowerCase();
+  const others = [...(shortFor.get(its) ?? []), ...[...shortFor].flatMap(([full, short]) => (short.has(its) ? [full] : []))];
+  return others.map((other) => `${other.charAt(0).toUpperCase()}${other.slice(1)}`);
+}

@@ -100,7 +100,7 @@ export function ShareBuilder(props: {
     <View style={styles.section}>
       <Text style={styles.muted}>
         {page.days.length === 0 ? "There is nothing on it yet." : `${choices.title.trim() === "" ? "It needs a title. " : ""}On it: ${countOn({ entries: parts.reduce((count, part) => count + part.entries, 0), photos })}.`}{" "}
-        {names.length > 0 ? `It names ${listed(names)}.` : "It names nobody you have in your log."}
+        {names.length > 0 ? `It names ${listed(names)}.` : "It seems to name nobody you have in your log."}
       </Text>
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       <BigButton label={isUp ? "Put this up instead" : "Share it"} onPress={() => share.mutate()} busy={share.isPending} disabled={choices.title.trim() === "" || page.days.length === 0} />
