@@ -48,7 +48,7 @@ export type NoteLocation = z.infer<typeof noteLocation>;
 
 /** A file that belongs to a note. Declared with the note, uploaded separately. */
 export const attachmentDeclaration = z.strictObject({
-  clientId: z.uuid(),
+  clientId: z.uuid().toLowerCase(),
   kind: mediaKind,
   mimeType: z.string().regex(/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i, "must look like image/jpeg"),
   byteSize: z.number().int().positive().max(MAX_UPLOAD_BYTES),

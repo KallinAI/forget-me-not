@@ -237,7 +237,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     })
     // One person, place, dish or work, with its history.
     .get("/things/:id", async (c) => {
-      const id = z.uuid().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       const page = id.success ? await getThingPage(db, c.get("user").id, id.data) : null;
       return page ? c.json(page) : c.json({ error: "Nothing here." }, 404);
     })
@@ -280,7 +280,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     })
     // Which one a work is in its catalog, with its cover and who made it. DELETE takes that back.
     .on(["PUT", "DELETE"], "/things/:id/catalog", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad id" }, 400);
       const sent: unknown = c.req.method === "DELETE" ? null : await c.req.json().catch(() => undefined);
       const body = foundWork.nullable().safeParse(sent);
@@ -331,7 +331,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     })
     .get("/entries", async (c) => {
       const query = z
-        .object({ thing: z.uuid().optional(), limit: z.coerce.number().int().min(1).max(500).optional() })
+        .object({ thing: anId.optional(), limit: z.coerce.number().int().min(1).max(500).optional() })
         .safeParse(c.req.query());
       if (!query.success) return c.json({ error: "Bad query" }, 400);
       return c.json(await listEntries(db, c.get("user").id, { thingId: query.data.thing, limit: query.data.limit }));
@@ -491,13 +491,13 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       return c.json({ from, to });
     })
     .get("/entries/:id", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       const entry = id.success ? await getEntry(db, c.get("user").id, id.data) : null;
       return entry ? c.json(entry) : c.json({ error: "No such entry." }, 404);
     })
     // Entries made and edited by hand. The app picks the id, so a save can be repeated safely.
     .put("/entries/:id", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad entry id" }, 400);
       const sent: unknown = await c.req.json().catch(() => null);
       // The database cannot store this character anywhere, so say so here instead of failing later.
@@ -514,7 +514,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       }
     })
     .delete("/entries/:id", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad entry id" }, 400);
       const gone = await deleteEntry(db, c.get("user").id, id.data);
       return gone ? c.json({ ok: true }) : c.json({ error: "No such entry." }, 404);
@@ -681,7 +681,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     .put("/proposals/:id", (c) => c.json({ error: UPDATE_APP }, 409))
     // Notes. The phone picks the ids, so every upload here can be repeated safely. Each is an entry once it is here.
     .put("/notes/:clientId", async (c) => {
-      const clientId = z.uuid().safeParse(c.req.param("clientId"));
+      const clientId = anId.safeParse(c.req.param("clientId"));
       if (!clientId.success) return c.json({ error: "Bad note id" }, 400);
       if (isOfAnother(c.req.header("log-account"), c.get("user").id)) return c.json({ error: OF_ANOTHER }, 403);
       const body = noteUpload.safeParse(await c.req.json().catch(() => null));
@@ -698,7 +698,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       return c.json(await listNotes(db, c.get("user").id, query.data));
     })
     .patch("/notes/:id", async (c) => {
-      const id = z.uuid().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad note id" }, 400);
       const body = noteChange.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
@@ -724,7 +724,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       return c.json({ ok: true });
     })
     .put("/media/:clientId", async (c) => {
-      const clientId = z.uuid().safeParse(c.req.param("clientId"));
+      const clientId = anId.safeParse(c.req.param("clientId"));
       if (!clientId.success) return c.json({ error: "Bad file id" }, 400);
       if (isOfAnother(c.req.header("log-account"), c.get("user").id)) return c.json({ error: OF_ANOTHER }, 403);
       const declared = Number(c.req.header("content-length") ?? 0);
@@ -739,7 +739,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       }
     })
     .get("/media/:id/file", async (c) => {
-      const id = z.uuid().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad file id" }, 400);
       const file = await openMedia(db, env.UPLOADS_DIR, c.get("user").id, id.data, c.req.header("range"));
       if (!file) return c.json({ error: "No such file" }, 404);
@@ -764,7 +764,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     })
     // A photo in Immich, fetched with your key. What is not yours to see there is not found here.
     .get("/photos/:id/image", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad photo id" }, 400);
       try {
         const image = await photoImage(db, connect, c.get("user").id, id.data, c.req.query("size") === "large" ? "large" : "small");
@@ -956,14 +956,14 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       return c.json(await readConnections(db, connect, c.get("user").id));
     })
     .delete("/connections/calendars/:id", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad id" }, 400);
       await disconnectCalendar(db, connect, c.get("user").id, id.data);
       return c.json(await readConnections(db, connect, c.get("user").id));
     })
     // Who someone Immich recognizes is. Asked once, and changed here when it was wrong.
     .on(["PUT", "DELETE"], "/photo-people/:id", async (c) => {
-      const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad id" }, 400);
       const body = c.req.method === "DELETE" ? { success: true as const, data: null } : photoPersonChange.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: "Pick someone from your log, or leave them out." }, 400);
@@ -976,7 +976,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       return c.json(await readConnections(db, connect, c.get("user").id));
     })
     .post("/media/:id/transcript/retry", async (c) => {
-      const id = z.uuid().safeParse(c.req.param("id"));
+      const id = anId.safeParse(c.req.param("id"));
       if (!id.success) return c.json({ error: "Bad file id" }, 400);
       const queued = await retryTranscript(db, c.get("user").id, id.data);
       if (!queued) return c.json({ error: "There is nothing to retry for this file." }, 409);
