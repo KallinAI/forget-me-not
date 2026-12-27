@@ -284,7 +284,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
       <Text {...asHeading} style={styles.heading}>From your {eitherOf([...(photos.data?.state !== "off" ? ["photos"] : []), ...(events.data?.state !== "off" ? ["calendar"] : [])]).replace(" or ", " and ")}</Text>
       {timeline.length === 0 && nothingOf.length > 0 && !photos.isPending && !events.isPending ? <Text style={styles.muted}>No {eitherOf(nothingOf)} from this day.</Text> : null}
       {timeline.map((item) => item.card)}
-      {removedBefore.length > 0 ? <RemovedPhotos date={date} photos={removedBefore} /> : null}
+      {removedBefore.length > 0 ? <RemovedPhotos date={date} photos={removedBefore} onGrow={bringUp} /> : null}
       {troubles.map(({ source, problem, label }) => (
         <View key={label} style={styles.row}>
           <Text style={styles.small}>{problem}</Text>

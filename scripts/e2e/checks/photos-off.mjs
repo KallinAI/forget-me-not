@@ -111,6 +111,16 @@ say("screenshots are called that", (await seen("Remove screenshot", true)) && (a
 await button("Remove the screenshot of 8:20 PM from this day").click();
 say("and go the same way", (await seen("1 screenshot removed.", true)) && (await onCards(ago(12))) === "1");
 await shot("phone-dark");
+await page.setViewportSize({ width: 390, height: 640 });
+await page.reload({ waitUntil: "networkidle" });
+await seen("1 screenshot removed from this day.", true);
+await page.mouse.move(200, 400);
+await page.mouse.wheel(0, 5000);
+await page.waitForTimeout(400);
+await button("Show what you removed from this day").click();
+const inSight = (its) => its.evaluate((one) => { const { x, y, width, height } = one.getBoundingClientRect(); return one.contains(document.elementFromPoint(x + width / 2, y + height / 2)); });
+say("at the end of the page, what you removed comes into sight", await until(async () => (await inSight(tick("Screenshot 1 of 1"))) && (await inSight(button("Put back"))), 20));
+await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
 await button("Remove the photos of 12:05 PM from this day").click();
 await tick("Photo 1 of 3").click();
