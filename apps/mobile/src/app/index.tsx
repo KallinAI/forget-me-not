@@ -226,7 +226,7 @@ function makeStyles(theme: Theme) {
     bar: { flexDirection: "row", backgroundColor: walnut.base, alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.lg, paddingBottom: space.sm },
     content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
     large: { maxWidth: 1290, paddingHorizontal: 32, paddingTop: 28, gap: space.xl },
-    cover: { backgroundColor: walnut.base, borderRadius: 16, overflow: "hidden", gap: space.lg, justifyContent: "center", alignItems: "flex-start", paddingHorizontal: "4%", paddingVertical: 22, minHeight: 210, aspectRatio: 4.05 },
+    cover: { maxWidth: "100%", backgroundColor: walnut.base, borderRadius: 16, overflow: "hidden", gap: space.lg, justifyContent: "center", alignItems: "flex-start", paddingHorizontal: "4%", paddingVertical: 22, minHeight: 210, aspectRatio: 4.05 },
     coverSmall: { minHeight: 133, aspectRatio: 2.6, paddingVertical: 13, gap: 9, paddingHorizontal: space.lg, borderRadius: 13 },
     dateLink: { gap: 3 },
     weekday: { ...caption, color: walnut.brass, fontSize: 13, letterSpacing: 2.2, lineHeight: 20 },
