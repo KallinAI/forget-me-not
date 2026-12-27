@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { decisions } from "./assist/clarify.ts";
 import { readDetails, tieDetails, withDetails } from "./assist/details.ts";
-import { knownThings, tagsInUse } from "./assist/known.ts";
+import { knownThings, stillBegin, tagsInUse } from "./assist/known.ts";
 import { type KnownThing, resolveName, words } from "./assist/match.ts";
 import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, whyNot } from "./assist/provider.ts";
 import { isOver, whichFit } from "./assist/tagging.ts";
@@ -142,14 +142,15 @@ export async function lookNext(db: Db, assistant: Assistant): Promise<"nothing" 
   await db.delete(tagLooks).where(and(waiting, sql`exists (select 1 from tags as t where t.id = tag_looks.tag_id and ${isSettled("t", "tag_looks.entry_id")})`));
   const asked = await db.select({ id: tags.id, name: tags.name, about: tags.about }).from(tagLooks).innerJoin(tags, and(eq(tags.id, tagLooks.tagId), eq(tags.ownerId, ownerId))).where(waiting);
   const fitting = new Map<string, Awaited<ReturnType<typeof readDetails>>>();
-  // Deleted while it is being looked at, it goes no further.
-  const asking = askingWhile(assistant, async () => (await db.$count(entries, and(eq(entries.id, entryId), eq(entries.ownerId, ownerId)))) > 0);
+  const telling = async () => (await toldIn(db, ownerId, [entryId])).get(entryId);
+  const told = await telling();
+  const names = asked.map(({ name }) => name);
+  const own = await tagsInUse(db, ownerId, names);
+  // Deleted or written anew while it is being looked at, it goes no further, and neither do the entries that are shown with a tag.
+  const asking = askingWhile(assistant, async () => told !== undefined && (await telling())?.text === told.text && (await stillBegin(db, ownerId, own)));
   try {
-    const told = (await toldIn(db, ownerId, [entryId])).get(entryId);
     const text = told?.text.slice(0, MOST_TOLD) ?? "";
     if (text !== "" && asked.length > 0) {
-      const names = asked.map(({ name }) => name);
-      const own = await tagsInUse(db, ownerId, names);
       for (const name of await whichFit(asking, text, names, own, { isTitled: told?.links.some(({ thing }) => thing.kind === "work") })) {
         const its = withDetails(name, own);
         fitting.set(name, its ? await readDetails(asking, text, its).catch(orNoDetails) : []);
@@ -157,7 +158,9 @@ export async function lookNext(db: Db, assistant: Assistant): Promise<"nothing" 
     }
   } catch (error) {
     if (error instanceof AssistantProblem && error.away) return "away";
-    if (!(error instanceof NoLongerThere)) console.error(`an older entry could not be held against a tag: ${whyNot(error)}`);
+    // Looked at again right away, the way it is by now. One that was deleted waits no more.
+    if (error instanceof NoLongerThere) return "done";
+    console.error(`an older entry could not be held against a tag: ${whyNot(error)}`);
   }
   for (const { id, name, about } of asked) {
     const says = fitting.get(name)?.map(({ tag: _, ...said }) => said);

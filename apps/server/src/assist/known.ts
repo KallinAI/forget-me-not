@@ -1,8 +1,9 @@
 import type { ThingKind, WorkMedium } from "@forget-me-not/schema";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
+import { and, asc, eq, isNull, type SQL, sql } from "drizzle-orm";
+import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../db/client.ts";
-import { lists, taggings, tags, things } from "../db/schema.ts";
+import { entries, lists, taggings, tags, things } from "../db/schema.ts";
+import { isOneOf } from "../queries.ts";
 import { hintOf } from "../things.ts";
 import type { FilledList } from "./filled.ts";
 import type { KnownThing } from "./match.ts";
@@ -61,6 +62,9 @@ export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayM
 /** More tags than this, and the ones that are seldom used are left out. */
 const MOST_TAGS = 40;
 
+/** How an entry begins, as a model is shown it with a tag. */
+const beginningOf = (title: SQL | AnyPgColumn, body: SQL | AnyPgColumn) => sql<string | null>`left(coalesce(${title}, ${body}), 80)`;
+
 /**
  * The tags on entries, the most used first, each with what it is for, what it
  * was last used for and what it says more about. Where you had the say goes
@@ -70,8 +74,9 @@ const MOST_TAGS = 40;
  * crowd out the others. The ones in `asked` are there in any case.
  */
 export async function tagsInUse(db: DbOrTx, ownerId: string, asked: readonly string[] = []): Promise<OwnTag[]> {
-  const rows = await db.execute<{ name: string; about: string | null; by_hand: boolean; before: string[] | null; details: NonNullable<OwnTag["details"]> }>(sql`
-    select t.name, t.about, t.by_hand, (array_agg(left(coalesce(e.title, e.body), 80) order by (e.clio_at is distinct from e.updated_at) desc, e.day desc nulls last, e.id) filter (where coalesce(e.title, e.body) is not null))[1:2] as before,
+  const shown = (what: SQL) => sql`(array_agg(${what} order by (e.clio_at is distinct from e.updated_at) desc, e.day desc nulls last, e.id) filter (where coalesce(e.title, e.body) is not null))[1:2]`;
+  const rows = await db.execute<{ name: string; about: string | null; by_hand: boolean; before: string[] | null; before_ids: string[] | null; details: NonNullable<OwnTag["details"]> }>(sql`
+    select t.name, t.about, t.by_hand, ${shown(beginningOf(sql`e.title`, sql`e.body`))} as before, ${shown(sql`e.id::text`)} as before_ids,
       coalesce((select json_agg(json_build_object('name', d.name, 'kind', d.kind) order by d.position, d.id) from tag_details as d where d.tag_id = t.id), '[]') as details
     from tags as t
     left join taggings as g on g.tag_id = t.id and g.target_type = 'entry'
@@ -79,10 +84,26 @@ export async function tagsInUse(db: DbOrTx, ownerId: string, asked: readonly str
     where t.owner_id = ${ownerId} and (e.id is not null or t.about is not null or t.by_hand or exists (select 1 from tag_details as d where d.tag_id = t.id) or t.name = any(${sql.param(asked)}::text[]))
     group by t.id, t.name
     order by count(e.id) desc, t.name`);
-  const all = rows.rows.map(({ name, about, by_hand, before, details }) => ({ name, about, byHand: by_hand, before: before ?? [], details }));
+  const all = rows.rows.map(({ name, about, by_hand, before, before_ids, details }) => ({ name, about, byHand: by_hand, before: before ?? [], beforeIds: before_ids ?? [], details }));
   const isSaid = ({ about, byHand }: (typeof all)[number]) => about !== null || byHand;
   const others = all.filter((tag) => !isSaid(tag) && (tag.details.length > 0 || !isOver(tag)));
   return [...others.filter(({ name }, at) => at < MOST_TAGS || asked.includes(name)), ...all.filter(isSaid)];
+}
+
+/**
+ * Whether the entries that a model is shown with tags are still there and begin
+ * the same way. What you delete or write anew is not to be sent again, also not
+ * as an example for something else.
+ */
+export async function stillBegin(db: DbOrTx, ownerId: string, shown: readonly OwnTag[]): Promise<boolean> {
+  const examples = shown.flatMap(({ before, beforeIds = [] }) => beforeIds.map((id, at) => ({ id, words: before[at] })));
+  if (examples.length === 0) return true;
+  const there = await db
+    .select({ id: entries.id, words: beginningOf(entries.title, entries.body) })
+    .from(entries)
+    .where(and(eq(entries.ownerId, ownerId), isOneOf(entries.id, examples.map(({ id }) => id))));
+  const now = new Map(there.map(({ id, words }) => [id, words]));
+  return examples.every(({ id, words }) => now.get(id) === words);
 }
 
 /** Your lists that fill themselves, each with its tag. */

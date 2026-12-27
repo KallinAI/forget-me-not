@@ -59,9 +59,9 @@ import { z } from "zod";
 import { answerAsked as answerFromLog } from "./answer.ts";
 import { answerAsked, confirmGuesses, openQuestions } from "./assist/clarify.ts";
 import { heldUp, type ModelTrouble } from "./assist/fill.ts";
-import { namesInLog, tagsInUse } from "./assist/known.ts";
+import { namesInLog, stillBegin, tagsInUse } from "./assist/known.ts";
 import { readOldNote } from "./assist/oldNote.ts";
-import { type Assistant, AssistantProblem } from "./assist/provider.ts";
+import { askingWhile, type Assistant, AssistantProblem, NoLongerThere } from "./assist/provider.ts";
 import { takeOffBirthday } from "./assist/seeToBirthdays.ts";
 import { areSame } from "./assist/verify.ts";
 import type { Auth } from "./auth.ts";
@@ -891,9 +891,18 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const body = oldNote.safeParse(sent);
       if (!body.success || hasNul(sent)) return c.json({ error: "This part of the note is empty or too long to read." }, 400);
       if (!assistant) return c.json({ error: "No assistant is set up on this server yet, so your notes come in the way they are written." }, 409);
+      const ownerId = c.get("user").id;
+      const read = async (again: number): Promise<Awaited<ReturnType<typeof readOldNote>>> => {
+        const inUse = await tagsInUse(db, ownerId);
+        // An entry that is shown with a tag may be deleted or written anew meanwhile. Then it is begun once more, without it.
+        const asking = askingWhile(assistant, () => stillBegin(db, ownerId, inUse));
+        return readOldNote(asking, body.data, { ...(await namesInLog(db, ownerId)), inUse }).catch((error: unknown) => {
+          if (error instanceof NoLongerThere && again > 0) return read(again - 1);
+          throw error;
+        });
+      };
       try {
-        const ownerId = c.get("user").id;
-        return c.json(await readOldNote(assistant, body.data, { ...(await namesInLog(db, ownerId)), inUse: await tagsInUse(db, ownerId) }));
+        return c.json(await read(3));
       } catch (error) {
         if (!(error instanceof AssistantProblem)) throw error;
         console.error(`assistant: a part of an old note could not be read: ${error.detail ?? error.message}`);

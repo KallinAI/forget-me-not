@@ -1,6 +1,7 @@
 import { type CheckedReply, type CheckedWish, type ExtractedEntry, type Extraction, extraction, type LinkRole, wishExtraction } from "@forget-me-not/schema";
 import type { z } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
+import { kindOf } from "../faults.ts";
 import { norm, SMALL, words } from "./match.ts";
 import { buildRequest, type DayMaterial, type SavedEntry } from "./prompt.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest, NoLongerThere } from "./provider.ts";
@@ -143,7 +144,7 @@ export function asker(assistant: Assistant, transcript: StoredExchange[]): { ask
       const problem =
         error instanceof AssistantProblem
           ? error
-          : new AssistantProblem(WENT_WRONG, { detail: error instanceof Error ? error.message : String(error) });
+          : new AssistantProblem(WENT_WRONG, { detail: kindOf(error) });
       exchange.problem = problem.detail ?? problem.message;
       throw problem;
     }

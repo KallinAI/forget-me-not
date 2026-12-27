@@ -11,7 +11,7 @@ import { lookAround, RECENT_DAYS } from "./around.ts";
 import { answerFromDay } from "./clarify.ts";
 import { keepDoubts } from "./doubts.ts";
 import { joinEntries } from "./join.ts";
-import { type Assistant, AssistantProblem, whyNot } from "./provider.ts";
+import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, whyNot } from "./provider.ts";
 import { type Told, whichTogether } from "./together.ts";
 
 /**
@@ -128,7 +128,15 @@ export async function goOver(db: Db, assistant: Assistant, ownerId: string, day:
   const began = clock.rows[0]?.at;
   const before = await entriesOfDay(db, ownerId, day);
   const told = before.filter(({ words, alone }) => words !== "" && !alone);
-  const together = told.some(({ untouched }) => untouched) ? await whichTogether(assistant, told) : { groups: [], unsure: [] };
+  // An answer that cannot be used is asked for again. What you delete or write anew meanwhile goes no further.
+  const asking = askingWhile(assistant, async () => JSON.stringify(await entriesOfDay(db, ownerId, day)) === JSON.stringify(before));
+  const together = told.some(({ untouched }) => untouched)
+    ? await whichTogether(asking, told).catch((error: unknown) => {
+        if (error instanceof NoLongerThere) return null;
+        throw error;
+      })
+    : { groups: [], unsure: [] };
+  if (!together) return "changed";
   const groups = together.groups.map((group) => group.flatMap((at) => told[at] ?? []));
   for (const photo of before.filter(({ words, alone, untouched }) => words === "" && !alone && untouched)) {
     const main = whereTaken(photo, told);

@@ -27,6 +27,8 @@ export interface OwnTag {
   byHand?: boolean;
   /** What was tagged with it before, in the words of an entry or two. */
   before: readonly string[];
+  /** The ids of those entries. */
+  beforeIds?: readonly string[];
   /** What it says more about. */
   details?: TagWithDetails["details"];
 }

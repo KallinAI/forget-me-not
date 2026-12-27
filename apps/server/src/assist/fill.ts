@@ -15,13 +15,14 @@ import { askGaps, askMedium, askWhich, type Doubt, guessIn, keepDoubts, oftenWit
 import { BLANK } from "./fromPhotos.ts";
 import { asSaid, isLeftOut, learnWho, namesBefore, withGuesses } from "./guess.ts";
 import { dropSettled } from "./join.ts";
-import { filledOf, knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
+import { filledOf, knownThings, listsOf, namesInLog, stillBegin, tagsInUse } from "./known.ts";
 import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, placeIn, resolveName } from "./match.ts";
 import { nameNext, NAMING_VERSION } from "./nameEarlier.ts";
 import { seeToLists } from "./onLists.ts";
 import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, type Trouble } from "./provider.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
 import { seeToBirthdays } from "./seeToBirthdays.ts";
+import type { OwnTag } from "./tagging.ts";
 import { withStarters } from "./wishDrafts.ts";
 import { asOne, inPlaceOf, namedByPhotos, withGiven, withShown } from "./withPhotos.ts";
 import { isOnlyBefore, isPutRight } from "./writtenSince.ts";
@@ -304,10 +305,11 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
   const [note] = await db.select().from(notes).where(eq(notes.id, id));
   if (!note) return "done";
   const waiting = and(eq(notes.id, id), eq(notes.readState, "waiting"), ne(notes.status, "dismissed"));
-  // Reading it takes several requests. What you delete or write anew meanwhile goes no further, in its entry as well.
+  let inUse: OwnTag[] = [];
+  // Reading it takes several requests. What you delete or write anew meanwhile goes no further, in its entry as well, and in those that are shown with a tag.
   const asking = askingWhile(assistant, async () => {
     const [now] = await db.select({ text: notes.text, given: notes.given }).from(notes).where(waiting);
-    return now !== undefined && typedIn(now) === typedIn(note);
+    return now !== undefined && typedIn(now) === typedIn(note) && (await stillBegin(db, note.ownerId, inUse));
   });
   const finish = { readState: "done" as const, readVersion: READING_VERSION, namedVersion: NAMING_VERSION, readAttempts: 0, readNextAt: null, readError: null };
 
@@ -324,7 +326,8 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
     const seen = note.readVersion > 0 ? undefined : note.given?.seen;
     // Whoever puts a tag on an entry by hand and says no more about it may have done so in the words.
     const put = shown?.byHand ? note.tagsOn.filter((tag) => !shown.byHand?.detailed.includes(norm(tag))) : [];
-    const reading = await readNote(asking, { date: note.day, text: words, aboutPhotos, put, seen }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse: await tagsInUse(db, note.ownerId) });
+    inUse = await tagsInUse(db, note.ownerId);
+    const reading = await readNote(asking, { date: note.day, text: words, aboutPhotos, put, seen }, { ...names, lists: withStarters(own), filled: await filledOf(db, note.ownerId), inUse });
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(waiting).for("update");
       // It was deleted meanwhile, or its words changed. Then it is still waiting, and read again.
@@ -336,7 +339,11 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
     });
     return "done";
   } catch (error) {
-    if (error instanceof NoLongerThere) return "done";
+    if (error instanceof NoLongerThere) {
+      // When it is only an example that is gone, the note still waits, and is begun anew right away.
+      await db.update(notes).set({ readNextAt: null }).where(waiting);
+      return "done";
+    }
     const message = error instanceof AssistantProblem ? (error.detail ?? error.message) : error instanceof SaveProblem ? `refused with ${error.status}` : kindOf(error);
     if (error instanceof AssistantProblem && error.away) {
       await db.update(notes).set({ readNextAt: new Date(now.getTime() + 60_000), readError: message }).where(waiting);
