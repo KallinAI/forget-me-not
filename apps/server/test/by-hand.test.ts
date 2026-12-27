@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { type DaySummaryDTO, type EntryDTO, entrySave, type EntrySave, type LogDTO, type TagPageDTO, type ThingDTO } from "@forget-me-not/schema";
+import { type DaySummaryDTO, type EntryDTO, entrySave, type EntrySave, localDay, type LogDTO, type QuestionQueueDTO, type TagPageDTO, type ThingDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { daysToGoOver } from "../src/assist/night.ts";
 import { AssistantProblem } from "../src/assist/provider.ts";
 import { readByHand } from "../src/byHand.ts";
 import { notes } from "../src/db/schema.ts";
@@ -202,21 +203,63 @@ describe("an entry you write by hand", () => {
     expect((await get<TagPageDTO>("/api/tags/gift")).items.map(({ id }) => id)).toContain(its.id);
   });
 
-  it("stays as it is without words, without a whole date, or made of notes", async () => {
-    lineUpKites();
+  it("stays as it is without words", async () => {
     const wordless = await save({ date: "2026-03-12", links: [with_("Dana Whitfield")] });
-    const someday = await save({ date: "2026-03", title: "Kites at last", body: KITES });
-    const undated = await save({ date: "unknown", title: "Kites at last", body: KITES });
-    for (const entry of [wordless, someday, undated]) expect(entry).toMatchObject({ filledIn: false, sources: { notes: [] } });
+    expect(wordless).toMatchObject({ filledIn: false, sources: { notes: [] } });
     expect(read).toEqual([]);
-    // It stays what it was when it loses its whole date later on.
+  });
+
+  it("is filled in whatever its date, and is on no day by that", async () => {
+    lineUpKites();
+    const now = localDay(new Date(), "America/Denver");
+    for (const date of ["2026-03", "2024", "unknown"]) {
+      const entry = await save({ date, title: "Kites at last", body: KITES, links: [with_("Dana Whitfield")], timezone: "America/Denver" });
+      // Its note only says when you wrote it.
+      expect(entry).toMatchObject({ date, title: "Kites at last", body: KITES, tags: ["gift"], filledIn: true, sources: { notes: [{ byHand: true, reading: "done", day: now }] } });
+      expect(said(entry)).toEqual(["with Dana Whitfield in_person", "with Tessa in_person", "ate Plum cake", "played Boggle", "mentioned Anselm"]);
+    }
+    expect((await day(now)).entries).toEqual([]);
+    expect((await get<DaySummaryDTO[]>("/api/days")).map(({ date }) => date)).not.toContain(now);
+    expect((await get<LogDTO>("/api/log?q=kites")).texts).toEqual([]);
+
+    // The same when one loses its whole date later on: nothing speaks of the day it was on.
     const entry = await save({ date: "2026-03-13", title: "Kites at last", body: KITES });
-    const moved = await change(entry, { date: "2026", body: `${KITES} In spring.` });
+    lined.notes.set("Kites at last", [form("The kite festival", { people: ["Tessa", "Greta"], how: "in_person" })]);
+    const moved = await change(entry, { date: "2026", body: `${KITES} Greta ran with it.` });
     expect(moved).toMatchObject({ date: "2026", sources: { notes: [{ reading: "done" }] } });
-    expect(said(moved)).toEqual(said(entry));
-    // And nothing speaks of the day it was on.
+    expect(said(moved).toSorted()).toEqual([...said(entry), "with Greta in_person"].toSorted());
     expect((await get<DaySummaryDTO[]>("/api/days")).map(({ date }) => date)).not.toContain("2026-03-13");
     expect((await get<LogDTO>("/api/log?q=kites")).texts).toEqual([]);
+  });
+
+  it("asks right away what is open about one that is on no day, and settles it by none", async () => {
+    const now = localDay(new Date(), "UTC");
+    const asked = async () => (await get<QuestionQueueDTO>("/api/questions")).questions;
+    // Today you were with one of the two.
+    await save({ date: now, title: "Swept the jetty", links: [with_("Sam Okafor")], timezone: "UTC" });
+    lined.notes.set("Rowed out with Sam", [form("Rowed out with Sam", { people: ["Sam"], how: "in_person" })]);
+    const entry = await save({ date: "2017", title: "Rowed out with Sam to the island", timezone: "UTC" });
+    expect((await day(now)).asked).toEqual([]);
+    const [question, ...others] = (await asked()).filter(({ entryId }) => entryId === entry.id);
+    expect(others).toEqual([]);
+    expect(labels(question)).toEqual(expect.arrayContaining([expect.stringContaining("Sam Reyes"), expect.stringContaining("Sam Okafor")]));
+    await answer(question, "Sam Reyes");
+    expect(said(await entryNow(entry.id))).toEqual(["with Sam Reyes in_person"]);
+    expect((await asked()).filter(({ entryId }) => entryId === entry.id)).toEqual([]);
+  });
+
+  it("leaves alone the day it was written on", async () => {
+    const [today, later] = [localDay(new Date(), "UTC"), new Date(Date.now() + 36 * 3_600_000)];
+    const due = async () => (await daysToGoOver(ctx.db, { quietMs: 0, ownerId, now: later })).map((one) => one.day);
+    await save({ date: "2026-03-20", title: "Sharpened the skates", timezone: "UTC" });
+    expect(await due()).toContain("2026-03-20");
+    const before = await due();
+    await save({ date: "unknown", title: "Sharpened the oars", timezone: "UTC" });
+    expect(await due()).toEqual(before);
+    // "Today" says nothing about anybody's birthday there.
+    await save({ date: "2016-05", title: "Today is Dana Whitfield's birthday", timezone: "UTC" });
+    expect((await get<ThingDTO[]>("/api/things")).find(({ name }) => name === "Dana Whitfield")?.data).not.toHaveProperty("birthday");
+    expect((await day(today)).asked).toEqual([]);
   });
 
   it("is read as soon as there is something to read, and once more when that did not work", async () => {
@@ -307,15 +350,18 @@ describe("an entry you write by hand", () => {
   it("is read when it was there before those were read, once", async () => {
     lineUpKites();
     const [old, month] = [randomUUID(), randomUUID()];
+    // One without words has nothing to say.
+    await saveEntry(ctx.db, ownerId, randomUUID(), entrySave.parse({ date: "2026-02-01", links: [with_("Dana Whitfield")] }));
     for (const [id, date] of [[old, "2026-02-01"], [month, "2026-02"]] as const) {
       await saveEntry(ctx.db, ownerId, id, entrySave.parse({ date, title: "Kites at last", body: KITES, tags: ["outdoors"], links: [with_("Dana Whitfield")] }));
     }
-    expect(await readByHand(ctx.db)).toBeGreaterThan(0);
+    expect(await readByHand(ctx.db)).toBe(2);
     await ctx.settled();
-    const entry = await entryNow(old);
-    expect(entry).toMatchObject({ title: "Kites at last", body: KITES, tags: ["gift", "outdoors"], filledIn: true });
-    expect(said(entry)).toEqual(["with Dana Whitfield in_person", "with Tessa in_person", "ate Plum cake", "played Boggle", "mentioned Anselm"]);
-    expect(await entryNow(month)).toMatchObject({ tags: ["outdoors"], sources: { notes: [] } });
+    for (const id of [old, month]) {
+      const entry = await entryNow(id);
+      expect(entry).toMatchObject({ title: "Kites at last", body: KITES, tags: ["gift", "outdoors"], filledIn: true });
+      expect(said(entry)).toEqual(["with Dana Whitfield in_person", "with Tessa in_person", "ate Plum cake", "played Boggle", "mentioned Anselm"]);
+    }
     expect(await readByHand(ctx.db)).toBe(0);
     expect(await names()).toContain("Tessa");
   });

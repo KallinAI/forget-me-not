@@ -11,6 +11,7 @@ import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
+import { useIsRead } from "@/lib/reading";
 import { isInUse, whatFor } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -30,7 +31,7 @@ export default function TagsScreen() {
   const typing = useBoxInSight(scroller);
   const tags = useQuery({ queryKey: ["log", "tags"], queryFn: api.tags });
   // Without a model tags are put on by hand.
-  const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
+  const isRead = useIsRead();
   const [making, setMaking] = useState(false);
 
   const open = (name: string) => router.push({ pathname: "/tag/[name]", params: { name } });

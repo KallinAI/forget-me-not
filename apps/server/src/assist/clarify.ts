@@ -1,5 +1,5 @@
 import { addDays, type AskedAnswer, type AskedDTO, type AskedKind, dayIsOver, type EntryDTO, type LinkDetail } from "@forget-me-not/schema";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, not, sql } from "drizzle-orm";
 import { leaveOutFace, lookAgain, setFace } from "../connect/connections.ts";
 import { personOfFace } from "../connect/faces.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
@@ -7,7 +7,7 @@ import { asked, type AskedAbout, entries, entryLinks, notes, things } from "../d
 import { changeItem } from "../lists.ts";
 import { mediaForNotes } from "../notes.ts";
 import { dropEntries, entriesOfNote, wordsOfNote } from "../placing.ts";
-import { asWords } from "../shown.ts";
+import { asWords, isOfNoDay } from "../shown.ts";
 import { tieWords } from "../tags.ts";
 import { learnWhere } from "../spots.ts";
 import { addThings, sameNameThings, SaveProblem } from "../things.ts";
@@ -420,7 +420,7 @@ export async function answerFromDay(tx: DbOrTx, ownerId: string, day: string): P
     .select({ question: asked })
     .from(asked)
     .innerJoin(notes, eq(notes.id, asked.noteId))
-    .where(and(eq(asked.ownerId, ownerId), eq(asked.kind, "which"), eq(asked.state, "open"), eq(notes.day, day)))
+    .where(and(eq(asked.ownerId, ownerId), eq(asked.kind, "which"), eq(asked.state, "open"), eq(notes.day, day), not(isOfNoDay(notes.given))))
     .orderBy(asc(notes.capturedAt), asc(asked.position), asc(asked.id));
   if (open.length === 0) return 0;
   const there = await tx
@@ -489,17 +489,18 @@ function onceEach<T extends { question: AskedRow; day: string }>(rows: readonly 
 /**
  * The open questions, of one day or of all that are over, the newest day first
  * and in the order the notes were written. While a day still goes on they stand
- * only on its own page: the rest of it may answer them.
+ * only on its own page: the rest of it may answer them. One about an entry
+ * without a whole date is on no day's page, and nothing else will answer it.
  */
 export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, now: Date = new Date()): Promise<AskedDTO[]> {
   const all = await db
     .select({ question: asked, day: notes.day, timezone: notes.timezone, text: notes.text, given: notes.given })
     .from(asked)
     .innerJoin(notes, eq(notes.id, asked.noteId))
-    .where(and(eq(asked.ownerId, ownerId), eq(asked.state, "open"), day ? eq(notes.day, day) : undefined))
+    .where(and(eq(asked.ownerId, ownerId), eq(asked.state, "open"), day ? and(eq(notes.day, day), not(isOfNoDay(notes.given))) : undefined))
     .orderBy(desc(notes.day), asc(notes.capturedAt), asc(notes.id), asc(asked.position), asc(asked.createdAt), asc(asked.id))
     .limit(MOST_OPEN);
-  const rows = onceEach(day ? all : all.filter((row) => dayIsOver(row.day, row.timezone, now)));
+  const rows = onceEach(day ? all : all.filter((row) => row.given?.date !== undefined || dayIsOver(row.day, row.timezone, now)));
   const files = await mediaForNotes(db, ownerId, [...new Set(rows.map(({ question }) => question.noteId))]);
   // Whoever was offered and is not in the log any more is no answer.
   const offered = rows.flatMap(({ question }) => (OF_THINGS.has(question.kind) ? question.choices.map(({ value }) => value).filter((value) => IS_ID.test(value)) : []));

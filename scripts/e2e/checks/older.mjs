@@ -28,6 +28,13 @@ const api = (method, path, body) => page.evaluate(async ({ method, path, body })
 const day = async (date) => (await api("GET", `/api/days/${date}`)).json;
 const write = (date, time, text) => api("PUT", `/api/notes/${crypto.randomUUID()}`, { capturedAt: `${date}T${time}:00-06:00`, timezone: "America/Chicago", text });
 const byHand = (date, entry) => api("PUT", `/api/entries/${crypto.randomUUID()}`, { date, ...entry });
+/** An entry with nothing but its own words, or it would have the tag by now. */
+const plain = async (date, entry) => {
+  const { id } = (await byHand(date, entry)).json;
+  const noteOf = async () => (await api("GET", `/api/entries/${id}`)).json.sources.notes[0];
+  await until(async () => (await noteOf()).reading === "done");
+  await api("POST", `/api/notes/${(await noteOf()).id}/own-words`);
+};
 const tagged = async (name) => (await api("GET", `/api/tags/${encodeURIComponent(name)}`)).json;
 const older = async (name) => (await api("GET", `/api/tags/${encodeURIComponent(name)}/older`)).json;
 const entriesOf = (count) => (count === 1 ? "1 older entry" : `${count} older entries`);
@@ -103,9 +110,8 @@ await shot("older-other-words");
 await until(async () => (await older("leaks")).lookedAt !== null);
 
 // ── One that is known only by what has it ──────────────────────────────────
-// Without a day they are not read when they are written, or they would have the tag by now.
 await byHand("2025-12", { title: "Tomatoes on the windowsill", tags: ["plants"] });
-await byHand("2025-12", { title: "Watered the plants" });
+await plain("2025-12", { title: "Watered the plants" });
 await page.goto(`${base}/tag/plants`, { waitUntil: "networkidle" });
 say("without a word on what it is for, it looks when you ask", await seen("Look for older entries it fits") && !(await has("Does #plants fit")));
 await button("Look for older entries it fits").click();
@@ -116,7 +122,7 @@ say("a no says so", await seen("None of them got #plants.") && (await tagged("pl
 await shot("older-none");
 
 // ── What the tag says more about ───────────────────────────────────────────
-await byHand("2025-12", { title: "Got Dana a teapot for her birthday" });
+await plain("2025-12", { title: "Got Dana a teapot for her birthday" });
 await byHand("2025-12", { title: "Gift from Omar: a scarf", tags: ["gift"] });
 await page.goto(`${base}/tag/gift`, { waitUntil: "networkidle" });
 await button("Look for older entries it fits").click();

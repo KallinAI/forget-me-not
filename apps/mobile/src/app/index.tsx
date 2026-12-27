@@ -23,7 +23,7 @@ import { Unclaimed, Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
 import { formatDay, plural } from "@/lib/format";
 import { countQuestions } from "@/lib/questions";
-import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/reading";
+import { lookAgainIn, notesOf, stillToCome, useIsRead, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { asHeading, caption, display, heading, MAX_WIDTH, space, type Theme, useTheme, walnut } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -52,8 +52,7 @@ export default function HomeScreen() {
   const client = useQueryClient();
   const now = useToday();
   // All of it goes stale together when an entry changes, so it all sits under "log".
-  const filters = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters });
-  const assistant = filters.data?.asks ?? false;
+  const assistant = useIsRead();
   // What you just jotted down is filled in while you look.
   const showing = useIsFocused();
   const recent = useQuery({
@@ -165,7 +164,7 @@ export default function HomeScreen() {
                   {recent.data.length ? <Link href="/log" style={styles.link}>Your whole log ›</Link> : null}
                 </View>
                 {!recent.data.length ? <Text style={styles.muted}>Nothing logged yet.</Text> : null}
-                {recent.data.map(entry => <EntryCard key={entry.id} entry={entry} />)}
+                {recent.data.map(entry => <EntryCard key={entry.id} entry={entry} isFollowed />)}
               </View>
             ) : null}
 

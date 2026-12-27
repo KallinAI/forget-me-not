@@ -14,6 +14,7 @@ import { TextLink } from "@/components/ui";
 import { api, isGone } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
+import { useIsRead } from "@/lib/reading";
 import { whatFor } from "@/lib/tags";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -77,7 +78,7 @@ export default function TagScreen() {
 function Tag(props: { tag: TagPageDTO; userId: string; theme: Theme; onGrow: MakeRoom; onList: (id: string) => void; onRenamed: (name: string) => void; onDeleted: () => void }) {
   const { tag, userId, theme, onGrow, onList } = props;
   const styles = makeStyles(theme);
-  const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
+  const isRead = useIsRead();
   const [doing, setDoing] = useState<"change" | "list" | null>(null);
   const done = () => setDoing(null);
 

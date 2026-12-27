@@ -4,10 +4,13 @@ import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { asJustWritten } from "../src/assist/logTrial.ts";
 import { goOver } from "../src/assist/night.ts";
+import { readBetter } from "../src/assist/fill.ts";
 import { readAdded } from "../src/byHand.ts";
-import { notes } from "../src/db/schema.ts";
+import { entries, notes } from "../src/db/schema.ts";
 import { saveEntry } from "../src/entries.ts";
 import { collectLog } from "../src/export/log.ts";
+import { readGoodreads } from "../src/import/goodreads.ts";
+import { importRecordsOf } from "../src/import/load.ts";
 import { transcribeNext } from "../src/transcribe.ts";
 import { BASE_URL } from "./helpers.ts";
 import { answer, assistant, at, change, changed, cookie, ctx, day, entryNow, form, get, heard, holdModel, known, lined, listsNow, names, ownerId, plain, read, said, save, send, sureOf, valueOf, work, write } from "./note-bench.ts";
@@ -189,13 +192,15 @@ describe("words you add to an entry that came of a note", () => {
     expect(await day("2026-04-07")).toMatchObject({ entries: [], notes: [] });
     expect(await day("2026-04-08")).toMatchObject({ entries: [{ id: entry.id }], notes: [{ text: BOAT }] });
 
-    // Without a day there is none that its words are about. What it says is kept, for when it is put back.
+    // Without a day it is read all the same, and comes back like that when it was deleted.
+    withPeople(BOAT, "Ronan", "Bettina");
     const month = await change(moved, { date: "2026-03", body: `${MORE} Bettina rowed.` });
     expect(month).toMatchObject({ date: "2026-03", sources: { notes: [{ reading: "done" }] } });
-    expect(said(month)).toEqual(said(moved));
+    expect(said(month).toSorted()).toEqual([...said(moved), "with Bettina in_person"].toSorted());
     await send("DELETE", `/api/entries/${entry.id}`);
-    withPeople(BOAT, "Bettina");
-    expect(await putBack(month)).toMatchObject({ id: entry.id, date: "2026-03", title: BOAT, body: `${MORE} Bettina rowed.` });
+    const back = await putBack(month);
+    expect(back).toMatchObject({ id: entry.id, date: "2026-03", title: BOAT, body: `${MORE} Bettina rowed.` });
+    expect(said(back).toSorted()).toEqual(said(month).toSorted());
   });
 
   it("put on a list only what they ask for", async () => {
@@ -233,6 +238,64 @@ describe("words you add to an entry that came of a note", () => {
     const its = await entryNow(entry.id);
     expect(its).toMatchObject({ title: "The regatta", body: "Ivo came in third", tags: ["boat"], filledIn: true, sources: { notes: [{ reading: "done", media: [{ transcript: "Ivo came in third" }] }] } });
     expect(said(its)).toEqual(["with Ivo in_person"]);
+  });
+});
+
+describe("words you add to an entry that came in from elsewhere", () => {
+  const COLUMNS = "Book Id,Title,Author,My Rating,Date Read,Exclusive Shelf,My Review";
+  const bring = (...rows: string[]) => importRecordsOf(ctx.db, ownerId, readGoodreads([COLUMNS, ...rows].join("\n")));
+  const called = async (title: string) => {
+    const { entries } = await get<LogDTO>(`/api/log?q=${encodeURIComponent(title)}`);
+    const [its] = entries.filter((entry) => entry.title === `Read ${title}`);
+    if (!its) throw new Error("it did not come in");
+    return its;
+  };
+
+  it("are read, and nothing it said before is", async () => {
+    await bring('901,Piranesi,Susanna Clarke,5,,read,"Odile kept the lamp on for me."', "902,Station Eleven,Emily St. John Mandel,4,2021/03/04,read,");
+    const [book, dated] = [await called("Piranesi"), await called("Station Eleven")];
+    expect(book).toMatchObject({ date: "unknown", filledIn: false, sources: { notes: [] } });
+    read.length = 0;
+    // Nothing new in it, so there is nothing to read.
+    const tagged = await change(book, { tags: ["owned"] });
+    expect(tagged).toMatchObject({ tags: ["owned"], filledIn: false, sources: { notes: [] } });
+    expect(read).toEqual([]);
+
+    withPeople("Read Piranesi", "Odile", "Nadine");
+    const more = await change(tagged, { body: `${book.body} Nadine lent it to me.` });
+    expect(read).toHaveLength(1);
+    expect(read[0]).toContain("Nadine lent it to me.");
+    expect(more).toMatchObject({ date: "unknown", title: "Read Piranesi", tags: ["owned"], filledIn: true, sources: { notes: [{ byHand: true, reading: "done" }] } });
+    expect(said(more)).toEqual(["read Piranesi finished loved", "with Nadine in_person"]);
+    expect(await names()).not.toContain("Odile");
+
+    // One with a day is on that day, and only what was added goes again.
+    withPeople("Read Station Eleven", "Bettina");
+    const on = await change(dated, { body: `${dated.body} Bettina read it at the same time.` });
+    expect((await day("2021-03-04")).entries.map(({ id }) => id)).toEqual([on.id]);
+    expect(said(on)).toEqual(["read Station Eleven finished liked", "with Bettina in_person"]);
+    const own = await justWords(on);
+    expect(own).toMatchObject({ title: "Read Station Eleven", body: `${dated.body} Bettina read it at the same time.`, filledIn: false });
+    expect(said(own)).toEqual(["read Station Eleven finished liked"]);
+  });
+
+  it("leave it what it was there, also for the next version of the reading", async () => {
+    const CORALINE = ['903,Coraline,Neil Gaiman,3,,read,"Ivo found it creepy."'];
+    await bring(...CORALINE);
+    const book = await called("Coraline");
+    withPeople("Read Coraline", "Ivo", "Greta");
+    const more = await change(book, { body: `${book.body} Greta gave me hers.` });
+    expect(said(more)).toEqual(["read Coraline finished liked", "with Greta in_person"]);
+    const [row] = await ctx.db.select({ source: entries.source, sourceId: entries.sourceId }).from(entries).where(eq(entries.id, book.id));
+    expect(row).toEqual({ source: "goodreads", sourceId: "read:903" });
+    // What came in is still known by that.
+    expect(await bring(...CORALINE)).toMatchObject({ ok: true, inserted: { entries: 0 }, conflicts: [] });
+
+    await ctx.db.update(notes).set({ readVersion: 1 }).where(eq(notes.clientId, book.id));
+    await readBetter(ctx.db);
+    await ctx.settled();
+    expect(await entryNow(book.id)).toEqual(more);
+    expect((await rowOf(more))?.readVersion).toBe(1);
   });
 });
 

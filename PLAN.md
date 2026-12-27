@@ -688,12 +688,14 @@ Entries written by hand are filled in too, built 2026-12-26. Until then only not
 - What you put there yourself stays the way you put it: the title, who and where, tags and what they say more about, photos. The assistant only adds what the words name besides, and the entry says that something was filled in. "Just what I put there" takes that off again and nothing else, and "That's right" makes all of it yours.
 - A name in the text means whoever you picked, so nobody asks which Sam it was. What you left out is not asked about either.
 - New words are read when you add them later. What you took off stays off, and a change without a new word in it is not read.
-- One without words, or without a whole date, has nothing to read or no day that it is about, and stays as it is.
+- One without words has nothing to read and stays as it is.
+- One without a whole date is read too, since 2026-12-27. It is on no day by that: nothing that happened on a day fills it in, and what is unclear about it is asked right away, since no day will answer it.
 - It is one entry whatever it tells of, and is never joined with others by itself.
 - Behind it is a note, as behind any other entry, with its words and what you put there. It is not shown as one and in no export. Deleting the entry and putting it back brings back the very same entry.
 - Entries from before are read once, when the server starts with this version.
 - An entry can change while you have it open: the assistant got to it just then, or you changed it on another device. Saving changes only what you changed about it. Until then a save undid whatever had come in meanwhile, for every entry.
-- Not built: reading what you add by hand to an entry that came of an import.
+- What you add by hand to an entry that came of an import is read since 2026-12-27, such as "Nell lent it to me" in a book from Goodreads. Only what is new counts, so nothing its review says turns up on it all at once, and it stays what the import made of it.
+- Wherever you see an entry while it is being filled in, it says so and then shows what was found. Until then only its day and the start page did, and on the page of a book you had to load it again.
 
 Words you add to an entry that came of a note are read too, built 2026-12-26 as a second step. Until then such an entry was yours from the first change on, and nobody you added in words was on it. What was settled while building it:
 

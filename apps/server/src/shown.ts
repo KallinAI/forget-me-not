@@ -164,6 +164,9 @@ export const asWords = ({ title, body }: { title: string | null; body: string | 
 /** Whether a note is only there for an entry that you wrote by hand, and is not shown as one. By its `given`. */
 export const isBehind = (given: SQLWrapper) => sql<boolean>`(${given} is not null and not ${given} ? 'entry')`;
 
+/** Whether the entry of a note has no whole date. Then the note's day is only when it was written, or the one the entry had before. By its `given`. */
+export const isOfNoDay = (given: SQLWrapper) => sql<boolean>`(${given} is not null and ${given} ? 'date')`;
+
 /** What there is on the entry of a note besides what its words say: what its photos show, or what you put there by hand. Null when there is no such thing. */
 export async function shownIn(tx: DbOrTx, ownerId: string, noteId: string): Promise<Shown | null> {
   const [found] = await tx

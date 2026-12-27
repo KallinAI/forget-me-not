@@ -2,8 +2,11 @@ import type { EntryDTO, NoteDTO } from "@forget-me-not/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { useEffect, useRef } from "react";
-import { api } from "./api";
+import { api, isGone } from "./api";
 import { refreshLog } from "./refresh";
+
+/** Whether this server has a model that reads what you write. */
+export const useIsRead = (): boolean => useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
 
 /** The assistant reads a note within seconds. One that waits longer is held up: the model is busy, or away. */
 const SOON_MS = 5 * 60_000;
@@ -30,17 +33,27 @@ export function lookAgainIn(notes: readonly NoteDTO[], assistant: boolean): numb
 
 export const notesOf = (entries: readonly EntryDTO[] | undefined): NoteDTO[] => (entries ?? []).flatMap((entry) => entry.sources.notes);
 
-/** Follows an entry that was just written by hand until it was read, so that its page shows what that added. */
-export function useFollow(entry: EntryDTO | null): void {
+/**
+ * Follows an entry until it was read, on a page that does not look again by
+ * itself, and then has the page show what that added. Gives its notes the way
+ * they are by now.
+ */
+export function useFollow(entry: EntryDTO | null): { notes: NoteDTO[]; assistant: boolean } {
   const showing = useIsFocused();
+  const assistant = useIsRead();
   const notesIn = (now: EntryDTO | undefined) => notesOf([now ?? entry ?? []].flat());
-  const { data } = useQuery({
+  const { data, error, isFetchedAfterMount } = useQuery({
     queryKey: ["log", "entry", entry?.id],
     queryFn: () => api.entry(entry?.id ?? ""),
     enabled: entry !== null,
-    refetchInterval: ({ state }) => showing && lookAgainIn(notesIn(state.data), true),
+    // What is remembered of it may be from before it had anything to be read.
+    refetchOnMount: "always",
+    refetchInterval: ({ state }) => showing && !isGone(state.error) && lookAgainIn(notesIn(state.data), assistant),
   });
-  useRefreshWhenRead(stillToCome(notesIn(data), true) !== null);
+  // One that became part of another meanwhile is not there any more, and nothing is still to come for it.
+  const notes = isGone(error) ? [] : notesIn(isFetchedAfterMount ? data : undefined);
+  useRefreshWhenRead(stillToCome(notes, assistant) !== null);
+  return { notes, assistant };
 }
 
 /** How often to see whether notes are still held up, as long as some wait. */

@@ -7,7 +7,7 @@ import { BigButton } from "@/capture/ui";
 import { api, ApiError } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { dateOf, formatDate, plural } from "@/lib/format";
-import { useRefreshWhenRead } from "@/lib/reading";
+import { useIsRead, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
 import { PickLine } from "./PickEntries";
@@ -31,7 +31,7 @@ export function OlderEntries({ tag, asked = false }: { tag: string; asked?: bool
   const showing = useIsFocused();
   const key = ["log", "older", norm(tag)];
   // Without a model nobody looks.
-  const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
+  const isRead = useIsRead();
   const { data: look, error } = useQuery({ queryKey: key, queryFn: () => api.older(tag), enabled: isRead, refetchInterval: ({ state }) => showing && isLooking(state.data) && AGAIN_MS });
   const [without, setWithout] = useState<readonly string[]>([]);
   const [all, setAll] = useState(false);

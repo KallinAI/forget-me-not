@@ -7,6 +7,7 @@ import { BigButton } from "@/capture/ui";
 import { ApiError, api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { KIND_CHIPS, plural } from "@/lib/format";
+import { useIsRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { starterCalled, typedTags } from "@/lib/tags";
 import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
@@ -27,7 +28,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
   const client = useQueryClient();
   const known = useQuery({ queryKey: ["log", "tags"], queryFn: api.tags }).data ?? [];
   // Without a model nobody reads what a tag is for but you.
-  const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
+  const isRead = useIsRead();
   const [name, setName] = useState(tag?.name ?? "");
   const [about, setAbout] = useState(tag?.about ?? "");
   const [byHand, setByHand] = useState(tag?.byHand ?? false);

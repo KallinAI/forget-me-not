@@ -93,6 +93,12 @@ for (const [typed, want] of [["May 2011", "2011-05"], ["12/21/2010", "2010-12-21
   say(`"${typed}" is kept as ${want}`, now.date === want, now.date);
 }
 say("and the page has forgotten the date again", await seen("If you remember the year"));
+await link("Edit Read Frankenstein").click();
+await box("More about it").waitFor();
+await box("More about it").fill("4 of 5 stars. Read most of it out loud with Nell.");
+await button("Save").click();
+await page.waitForURL(/\/thing\//);
+say("words you add are read though it is on no day, and the page shows by itself who is in them", await until(async () => (await link("Open Nell").count()) > 0), (await text()).slice(0, 900));
 
 // ── In the log ─────────────────────────────────────────────────
 await page.goto(`${base}/log`, { waitUntil: "networkidle" });

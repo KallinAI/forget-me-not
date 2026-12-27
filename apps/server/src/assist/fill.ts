@@ -5,7 +5,7 @@ import { asked, type AskedAbout, entryLinks, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { faultOf, kindOf } from "../faults.ts";
 import { lookNext } from "../older.ts";
-import { dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, READ_FOR_GOOD, takeApart, thingsIn, typedIn, wordsOfNote } from "../placing.ts";
+import { cameIn, dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, READ_FOR_GOOD, takeApart, thingsIn, typedIn, wordsOfNote } from "../placing.ts";
 import { isBehind, isTakenOff, shownIn } from "../shown.ts";
 import { SaveProblem, townIds } from "../things.ts";
 import { dishesTo, type Save } from "./change.ts";
@@ -292,9 +292,10 @@ const joinedBefore = (others: readonly string[]) => sql`
  * Puts recent notes that an older version read back in line, once, when the
  * server starts. Says how many. A version that is better at a single thing says
  * here which notes that is about, so that the rest stay as they are. An entry
- * that you changed is left alone, also when your new words were read. One that
- * was put together from several notes comes apart for this, since each is read
- * by itself, and the next night puts it together again.
+ * that you changed is left alone, also when your new words were read, and so is
+ * one that came in from elsewhere. One that was put together from several notes
+ * comes apart for this, since each is read by itself, and the next night puts it
+ * together again.
  */
 export async function readBetter(db: DbOrTx): Promise<number> {
   return db.transaction(async (tx) => {
@@ -310,7 +311,7 @@ export async function readBetter(db: DbOrTx): Promise<number> {
       where n.read_state = 'done' and ${isOutdated(others)} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
         and (n.given is null or ${isBehind(sql`n.given`)})
         and exists (select 1 from entry_sources as s where s.note_id = n.id)
-        and not exists (select 1 from entry_sources as s join entries as e on e.id = s.entry_id where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or ${isJoined}))`);
+        and not exists (select 1 from entry_sources as s join entries as e on e.id = s.entry_id where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or ${isJoined} or ${cameIn(sql`e.source`)}))`);
     return count + (again.rowCount ?? 0);
   });
 }

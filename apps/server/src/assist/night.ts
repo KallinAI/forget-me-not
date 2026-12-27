@@ -6,6 +6,7 @@ import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, days, entries, notes } from "../db/schema.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
+import { isOfNoDay } from "../shown.ts";
 import { townIds } from "../things.ts";
 import { lookAround, RECENT_DAYS } from "./around.ts";
 import { answerFromDay } from "./clarify.ts";
@@ -195,7 +196,7 @@ export async function daysToGoOver(db: DbOrTx, { now = new Date(), quietMs = QUI
   const found = await db.execute<{ owner_id: string; day: string; timezone: string }>(sql`
     select n.owner_id, n.day::text as day, (array_agg(n.timezone order by n.captured_at desc))[1] as timezone
     from notes as n left join days as d on d.owner_id = n.owner_id and d.day = n.day
-    where n.status <> 'dismissed' ${ownerId ? sql`and n.owner_id = ${ownerId}` : sql``}
+    where n.status <> 'dismissed' and not ${isOfNoDay(sql`n.given`)} ${ownerId ? sql`and n.owner_id = ${ownerId}` : sql``}
     group by n.owner_id, n.day, d.gone_over_at
     having bool_and(n.read_state <> 'waiting')
       and max(n.updated_at) > coalesce(d.gone_over_at, '-infinity')
@@ -226,7 +227,7 @@ export async function daysToLookAround(db: DbOrTx, { now = new Date(), ownerId, 
         or (d.day > ${at}::date - ${RECENT_DAYS}::int and d.looked_around_at < ${at} - greatest(${at}::date - d.day, 1) * interval '1 hour'))
       ${evenNow ? sql`` : sql`and (d.look_next_at is null or d.look_next_at <= ${at})`}
       and exists (select 1 from connector_accounts as c where c.owner_id = d.owner_id)
-      ${evenNow ? sql`` : sql`and not exists (select 1 from notes as n where n.owner_id = d.owner_id and n.day = d.day and n.status <> 'dismissed' and n.updated_at > d.gone_over_at)`}
+      ${evenNow ? sql`` : sql`and not exists (select 1 from notes as n where n.owner_id = d.owner_id and n.day = d.day and n.status <> 'dismissed' and not ${isOfNoDay(sql`n.given`)} and n.updated_at > d.gone_over_at)`}
     order by d.look_next_at nulls first, d.day desc, d.owner_id`);
   return found.rows.map(({ owner_id, day }) => ({ ownerId: owner_id, day }));
 }

@@ -12,6 +12,7 @@ import { TellLists } from "@/components/TellLists";
 import { Chip, TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
+import { useIsRead } from "@/lib/reading";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight, useBringUp } from "@/lib/useBringUp";
@@ -32,7 +33,7 @@ export default function ListsScreen() {
   const typing = useBoxInSight(scroller);
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
   // Without a model nobody reads what is said, so then lists are made by hand.
-  const isRead = useQuery({ queryKey: ["log", "filters"], queryFn: api.logFilters }).data?.asks ?? false;
+  const isRead = useIsRead();
   const userId = useUserId();
   const [making, setMaking] = useState(false);
   const [starting, setStarting] = useState<string | null>(null);

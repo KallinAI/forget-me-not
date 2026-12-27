@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type EntryAsOpened, type EntryDTO, type entrySave, MAX_NOTE_CHARS, onTopOf } from "@forget-me-not/schema";
+import { type EntryAsOpened, type EntryDTO, type entrySave, localDay, MAX_NOTE_CHARS, onTopOf } from "@forget-me-not/schema";
 import { and, asc, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { asSave } from "./assist/change.ts";
@@ -7,7 +7,7 @@ import { norm, words } from "./assist/match.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { asked, entries, entrySources, type GivenByHand, notes, photoGroups, tags } from "./db/schema.ts";
 import { saveEntry } from "./entries.ts";
-import { dropUnused, handOver, ownWordsOf, UNREAD } from "./placing.ts";
+import { cameIn, dropUnused, handOver, ownWordsOf, UNREAD } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
 import { asWords, isBehind } from "./shown.ts";
 import { forgetWhere } from "./spots.ts";
@@ -24,10 +24,13 @@ import { forgetWhere } from "./spots.ts";
  * is, and from then on that is what is read. Only what is new in it puts anything
  * on it (`given.seen`).
  *
- * One without words or without a whole date has nothing to read, or no day that
- * its words are about, and stays as it is. So does one made of several notes, and
- * one of several that came of the same note: there is no telling whose words are
- * whose.
+ * One that came in from elsewhere, like a book from Goodreads, stays what it was
+ * there. What you write in it later is read in the same way as in one that came
+ * of a note: only the new words count.
+ *
+ * One without words has nothing to read. One made of several notes, and one of
+ * several that came of the same note, stay as they are: there is no telling
+ * whose words are whose.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
@@ -47,10 +50,10 @@ const stampOf = (input: Saving) => createHash("sha256").update(JSON.stringify(in
 
 const isWholeDate = (date: string) => /^\d{4}-\d\d-\d\d$/.test(date);
 
-/** Whether there is anything to read in an entry, and a day that it is about. */
-function canBeRead({ date, title, body }: Pick<EntryDTO, "date" | "title" | "body">): boolean {
+/** Whether there is anything to read in an entry. */
+function canBeRead({ title, body }: Pick<EntryDTO, "title" | "body">): boolean {
   const said = asWords({ title, body });
-  return isWholeDate(date) && said !== "" && said.length <= MAX_NOTE_CHARS;
+  return said !== "" && said.length <= MAX_NOTE_CHARS;
 }
 
 async function lockEntry(tx: DbOrTx, ownerId: string, entryId: string): Promise<EntryDTO | undefined> {
@@ -159,21 +162,24 @@ async function givenIn(tx: DbOrTx, ownerId: string, noteId: string | null, entry
   };
 }
 
-/** Puts a note behind an entry that has none, with its words, to be read. */
-async function putBehind(tx: DbOrTx, ownerId: string, entry: EntryDTO, first: string, { at = new Date(), timezone }: { at?: Date; timezone?: string | undefined } = {}): Promise<void> {
+/** Puts a note behind an entry that has none, with its words, to be read. With `seen`, which is what it said before, only what is new in them counts. */
+async function putBehind(tx: DbOrTx, ownerId: string, entry: EntryDTO, first: string, { at = new Date(), timezone, seen }: { at?: Date; timezone?: string | undefined; seen?: string | undefined } = {}): Promise<void> {
   const [last] = timezone ? [] : await tx.select({ timezone: notes.timezone }).from(notes).where(eq(notes.ownerId, ownerId)).orderBy(desc(notes.capturedAt)).limit(1);
   const picked = entry.sources.photos.length > 0 || entry.sources.events.length > 0;
+  const zone = timezone ?? last?.timezone ?? "UTC";
+  const given = await givenIn(tx, ownerId, null, entry, { title: entry.title, first, was: null, changes: { ...NOTHING, picked } });
   const fields = {
     capturedAt: at,
-    timezone: timezone ?? last?.timezone ?? "UTC",
-    day: entry.date,
+    timezone: zone,
+    // Without a whole date it is about no day (`given.date`), and this is only when you wrote it.
+    day: isWholeDate(entry.date) ? entry.date : localDay(at, zone),
     text: asWords(entry),
     status: "used" as const,
     // You wrote it as one entry, so it stays one.
     alone: true,
     tagsOn: entry.tags,
     tagsOff: [],
-    given: await givenIn(tx, ownerId, null, entry, { title: entry.title, first, was: null, changes: { ...NOTHING, picked } }),
+    given: seen === undefined ? given : { ...given, seen },
     ...UNREAD,
   };
   const [note] = await tx
@@ -222,7 +228,7 @@ async function keepGiven(tx: DbOrTx, ownerId: string, note: NoteRow, entry: Entr
   const text = asWords(given);
   await dropFromAnswers(tx, note.id, changes.off);
   const isWaiting = note.readState === "waiting";
-  const isAgain = isRead && canBeRead({ ...entry, title }) && (isBack || (note.readState !== "off" && (isWaiting || saysMore(text, seen ?? null))));
+  const isAgain = isRead && canBeRead({ title, body: entry.body }) && (isBack || (note.readState !== "off" && (isWaiting || saysMore(text, seen ?? null))));
   await tx
     .update(notes)
     .set({
@@ -246,13 +252,15 @@ const seenBefore = (note: NoteRow, title: string | null, own: string) => note.gi
 /** Whether a note is about old photos. Then those are on its entry because you wrote about them. */
 const isAboutPhotos = async (tx: DbOrTx, noteId: string) => (await tx.select({ id: photoGroups.id }).from(photoGroups).where(eq(photoGroups.noteId, noteId)).limit(1)).length > 0;
 
-/** Has an entry of yours read that has nothing behind it yet: a new one, or one that had no words or no day so far. */
-async function haveRead(tx: DbOrTx, ownerId: string, saved: { entry: EntryDTO; created: boolean }, first: string, timezone: string | undefined): Promise<{ entry: EntryDTO; created: boolean }> {
+/** Has an entry read that has nothing behind it yet: a new one, one that had no words so far, or one from elsewhere with something new in its words. */
+async function haveRead(tx: DbOrTx, ownerId: string, saved: { entry: EntryDTO; created: boolean }, before: EntryDTO | undefined, first: string, timezone: string | undefined): Promise<{ entry: EntryDTO; created: boolean }> {
   const { entry, created } = saved;
-  const [its] = await tx.select({ source: entries.source }).from(entries).where(eq(entries.id, entry.id));
-  // One that came in from elsewhere, or that is made of notes, is not one that you wrote by hand.
-  if (its?.source !== "manual" || entry.status !== "confirmed" || entry.sources.notes.length > 0 || entry.sources.media.length > 0 || !canBeRead(entry)) return saved;
-  await putBehind(tx, ownerId, entry, first, { timezone });
+  if (entry.status !== "confirmed" || entry.sources.notes.length > 0 || entry.sources.media.length > 0 || !canBeRead(entry)) return saved;
+  const [its] = await tx.select({ cameIn: cameIn(entries.source) }).from(entries).where(eq(entries.id, entry.id));
+  // What it said when it came in is nothing new, and you may have taken something off since.
+  const seen = before && its?.cameIn ? asWords(before) : undefined;
+  if (seen !== undefined && !saysMore(asWords(entry), seen)) return saved;
+  await putBehind(tx, ownerId, entry, first, { timezone, seen });
   return { entry: (await lockEntry(tx, ownerId, entry.id)) ?? entry, created };
 }
 
@@ -275,7 +283,7 @@ export const saveByHand = (db: Db, ownerId: string, entryId: string, input: Savi
       const { opened: _, ...yours } = input;
       // What is behind it is put there anew.
       const saved = await saveEntry(tx, ownerId, entryId, { ...yours, noteIds: note && isWritten(note) ? yours.noteIds.filter((id) => id !== note.id) : yours.noteIds });
-      if (!note?.given?.entry || !(await isMadeOf(tx, saved.entry, note))) return isRead ? haveRead(tx, ownerId, saved, stamp, yours.timezone) : saved;
+      if (!note?.given?.entry || !(await isMadeOf(tx, saved.entry, note))) return isRead ? haveRead(tx, ownerId, saved, undefined, stamp, yours.timezone) : saved;
       const { title, sources } = saved.entry;
       const changes = { ...NOTHING, picked: sources.photos.length > 0 || sources.events.length > 0 };
       await keepGiven(tx, ownerId, note, saved.entry, { changes, title, first: stamp, seen: note.given.seen, isRead, isBack: true });
@@ -290,7 +298,7 @@ export const saveByHand = (db: Db, ownerId: string, entryId: string, input: Savi
       if (note?.given) await tx.update(notes).set({ given: null }).where(eq(notes.id, note.id));
       const saved = await saveEntry(tx, ownerId, entryId, save);
       await forgetWhere(tx, ownerId, before, saved.entry);
-      return isRead ? haveRead(tx, ownerId, saved, stamp, input.timezone) : saved;
+      return isRead ? haveRead(tx, ownerId, saved, before, stamp, input.timezone) : saved;
     }
     const [its] = await tx.select({ isYours: sql<boolean>`${entries.clioAt} is null` }).from(entries).where(eq(entries.id, entryId));
     const own = await ownWordsOf(tx, note);
@@ -331,8 +339,7 @@ export async function readByHand(db: Db): Promise<number> {
       and(
         eq(entries.source, "manual"),
         eq(entries.status, "confirmed"),
-        eq(entries.datePrecision, "day"),
-        sql`${entries.day} is not null and coalesce(${entries.title}, ${entries.body}) is not null and not exists (select 1 from entry_sources as s where s.entry_id = ${entries.id})`,
+        sql`coalesce(${entries.title}, ${entries.body}) is not null and not exists (select 1 from entry_sources as s where s.entry_id = ${entries.id})`,
       ),
     )
     .orderBy(asc(entries.createdAt), asc(entries.id));
@@ -357,7 +364,6 @@ export async function readAdded(db: Db): Promise<number> {
       and(
         isNull(entries.clioAt),
         eq(entries.status, "confirmed"),
-        eq(entries.datePrecision, "day"),
         sql`exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id} and n.given is null and n.read_state = 'done' and n.read_version > 0)`,
       ),
     )

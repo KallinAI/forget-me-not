@@ -1,5 +1,5 @@
 import { asWritten, parseEntryDate } from "@forget-me-not/schema";
-import { and, asc, eq, inArray, ne, notExists, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notExists, or, type SQL, sql, type SQLWrapper } from "drizzle-orm";
 import { madeFor } from "./assist/wishDrafts.ts";
 import { takeBackOfNotes } from "./birthdays.ts";
 import type { DbOrTx } from "./db/client.ts";
@@ -185,10 +185,22 @@ async function reduceTo(tx: DbOrTx, entryId: string, words: { title: string | nu
 /** To be read from the start, as soon as the model has time for it. */
 export const UNREAD = { readState: "waiting", readVersion: 0, readAttempts: 0, readNextAt: null, readError: null } as const;
 
+/** Whether an entry came in from elsewhere, like a book from Goodreads. It says so for good, also once you wrote more in it. By its `source`. */
+export const cameIn = (source: SQLWrapper) => sql<boolean>`(${source} not in ('manual', 'note', 'session'))`;
+
 /** An entry is the assistant's to fill in with this note, for as long as nobody changes it. */
 export async function handOver(tx: DbOrTx, ownerId: string, entryId: string, noteId: string): Promise<void> {
   await freeName(tx, ownerId, noteId, entryId);
-  await tx.update(entries).set({ source: "note", sourceId: noteId, clioAt: sql`now()`, updatedAt: sql`now()` }).where(eq(entries.id, entryId));
+  const from = cameIn(entries.source);
+  await tx
+    .update(entries)
+    .set({
+      source: sql`case when ${from} then ${entries.source} else 'note' end`,
+      sourceId: sql`case when ${from} then ${entries.sourceId} else ${noteId} end`,
+      clioAt: sql`now()`,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(entries.id, entryId));
 }
 
 /**

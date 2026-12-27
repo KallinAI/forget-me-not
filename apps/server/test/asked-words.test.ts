@@ -343,6 +343,7 @@ describe("answers in the words of entries", () => {
     await save("2026-09-14", "Swam before work", "Eleven degrees. Never again.");
     await save("2026-11-02", "Talked about swimming", "Omar wants us to swim in the canal every week.", { links: [{ thingId: ids.omar, role: "with", detail: inPerson }] });
     await save("unknown", "The old ferry", "It had a red funnel and smelled of diesel. Uncle Bob used to work on it.");
+    await ctx.settled();
   });
   afterAll(() => ctx?.cleanup());
   beforeEach(() => {

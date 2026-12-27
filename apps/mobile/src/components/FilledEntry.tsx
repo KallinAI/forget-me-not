@@ -1,13 +1,14 @@
 import type { AskedDTO, EntryDTO, LeftOutDTO, NoteDTO } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { formatTime, writtenOn } from "@/lib/format";
 import { hasMoved, useThereForAMoment } from "@/lib/oneTap";
-import { stillToCome, useHeldUp } from "@/lib/reading";
+import { stillToCome } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Asked } from "./Asked";
+import { Coming } from "./Coming";
 import { EntryCard } from "./EntryCard";
 import { LeftOut } from "./LeftOut";
 import { TextLink } from "./ui";
@@ -56,35 +57,18 @@ export function FilledEntry(props: {
   // "Just my words" can be taken back, for as long as it is still nothing but those. An entry about old photos has who and where from those.
   const nothingMore = isYours || entry.links.length === 0 || entry.sources.photos.length > 0;
   const plain = assistant && first?.reading === "off" && notes.length === 1 && !entry.filledIn && nothingMore ? first : undefined;
-  const coming = stillToCome(notes, assistant);
-  const isHeldUp = useHeldUp(coming !== null) !== null;
-  const state = files.some((file) => !file.stored)
-    ? "Its files are still on their way."
-    : files.some((file) => file.transcriptState === "waiting")
-      ? "The words of the recording are not ready yet."
-      : coming === null
-        ? null
-        : isHeldUp
-          ? "This cannot be filled in just now."
-          : coming === "soon"
-            ? "Filling this in…"
-            : "This is filled in as soon as possible.";
+  const isComing = stillToCome(notes, assistant) !== null;
   const named = entry.title ?? "this entry";
   // Whom you picked yourself stays, too.
   const mine = isYours ? "Just what I put there" : "Just my words";
 
   return (
-    <EntryCard entry={entry} onDay={onDay} time={time} onEdit={props.onEdit} onTagOff={entry.filledIn && !onJoin && !act.isPending ? tagOff : undefined}>
-      {state ? (
-        <View style={styles.state} accessibilityLiveRegion="polite">
-          {coming === "soon" && !isHeldUp ? <ActivityIndicator size="small" color={theme.muted} /> : null}
-          <Text style={styles.small}>{state}</Text>
-        </View>
-      ) : null}
+    <EntryCard entry={entry} isFollowed onDay={onDay} time={time} onEdit={props.onEdit} onTagOff={entry.filledIn && !onJoin && !act.isPending ? tagOff : undefined}>
+      <Coming notes={notes} assistant={assistant} />
       {unheard.length > 0 ? (
         <Again label="Could not work out the words of the recording." onPress={() => hearAgain(unheard)} busy={act.isPending} styles={styles} />
       ) : null}
-      {unread && !state ? <Again label="This could not be filled in." onPress={() => readAgain(unread)} busy={act.isPending} styles={styles} /> : null}
+      {unread && !isComing ? <Again label="This could not be filled in." onPress={() => readAgain(unread)} busy={act.isPending} styles={styles} /> : null}
       {act.error ? <Text style={styles.problem}>{act.error.message}</Text> : null}
       {onJoin ? (
         <View style={styles.actions}>
@@ -96,7 +80,7 @@ export function FilledEntry(props: {
           {first ? <TextLink label={mine} onPress={() => myWords(first)} disabled={act.isPending} isNew={isNew} accessibilityLabel={`${mine} for ${named}`} /> : null}
           {notes.length > 1 ? <TextLink label="Take apart" onPress={apart} disabled={act.isPending} isNew={isNew} accessibilityLabel={`Take ${named} apart`} /> : null}
         </View>
-      ) : plain && !state ? (
+      ) : plain && !isComing ? (
         <View style={styles.actions}>
           <TextLink label="Fill it in for me" onPress={() => readAgain(plain)} disabled={act.isPending} isNew={isNew} accessibilityLabel={`Fill in ${named} for me`} />
         </View>

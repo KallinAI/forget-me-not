@@ -20,7 +20,7 @@ import { freshId, type KnownThing, norm } from "./match.ts";
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
 
-type NoteRow = Pick<typeof notes.$inferSelect, "id" | "ownerId" | "day" | "timezone" | "capturedAt">;
+type NoteRow = Pick<typeof notes.$inferSelect, "id" | "ownerId" | "day" | "timezone" | "capturedAt" | "given">;
 const NO = "no";
 
 /** What to ask, but for the entry it stands with. */
@@ -55,7 +55,9 @@ function askWhose(name: string | null, candidates: readonly KnownThing[], nearly
 
 /** Puts down the birthdays a note says outright, and keeps what it leaves to ask. `decided` is whom you meant by a name. */
 export async function seeToBirthdays(tx: DbOrTx, note: NoteRow, words: string, decided: Readonly<Record<string, string>>): Promise<void> {
-  const { ownerId, id: noteId, day, timezone, capturedAt } = note;
+  const { ownerId, id: noteId, day, timezone, capturedAt, given } = note;
+  // "It is her birthday" says when that is only on an entry with a day.
+  if (given?.date !== undefined) return;
   // Between midnight and four, "today" can be either day.
   const late = !dayIsOver(addDays(day, -1), timezone, capturedAt);
   const said = birthdaysSaid(words, { day, late }, await knownThings(tx, ownerId), decided);

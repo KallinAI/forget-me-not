@@ -4,9 +4,11 @@ import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { describeLink, formatDate, fromWhere } from "@/lib/format";
 import { serverFiles } from "@/lib/noteFiles";
+import { stillToCome } from "@/lib/reading";
 import { display, prose, space, type Theme, useTheme } from "@/lib/theme";
-import { Icon } from "./Icon";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
+import { BeingRead } from "./Coming";
+import { Icon } from "./Icon";
 import { NoteFiles } from "./NoteFiles";
 import { Photos } from "./Photos";
 import { TagValues } from "./TagValues";
@@ -24,6 +26,8 @@ import { TextLink } from "./ui";
  * the page has its own idea of it (`onTag`), as the log itself does. With
  * `onTagOff` each has a cross to take it off.
  * What the assistant still wants to know about it goes below, as children.
+ * While it is being filled in the card says so, and has the page show what came
+ * of it, unless the page looks again by itself (`isFollowed`).
  */
 export function EntryCard({
   entry,
@@ -32,6 +36,7 @@ export function EntryCard({
   onTagOff,
   onDay = false,
   time = null,
+  isFollowed = false,
   children,
 }: {
   entry: EntryDTO;
@@ -40,6 +45,7 @@ export function EntryCard({
   onTagOff?: (tag: string) => void;
   onDay?: boolean;
   time?: string | null;
+  isFollowed?: boolean;
   children?: ReactNode;
 }) {
   const theme = useTheme();
@@ -135,6 +141,7 @@ export function EntryCard({
       {media.length > 0 ? <SourceFiles media={media} /> : null}
       {entry.sources.photos.length > 0 ? <Photos photos={entry.sources.photos} atFirst={onDay ? 8 : 4} /> : null}
       {entry.filledIn ? <Text style={styles.small}>{`${joined > 1 ? `Put together from ${joined} notes and filled in for you.` : "Filled in for you."} ${fromWhere(entry.links)}`.trim()}</Text> : null}
+      {isFollowed || stillToCome(entry.sources.notes, true) === null ? null : <BeingRead entry={entry} />}
       {children}
     </View>
   );
