@@ -1,3 +1,4 @@
+import { MOST_TAG_VALUES } from "@forget-me-not/schema";
 import { inOwnWords } from "../placing.ts";
 import type { ByHand, Shown } from "../shown.ts";
 import type { Save } from "./change.ts";
@@ -91,6 +92,6 @@ export function withGiven(save: Save, links: readonly Link[], byHand: ByHand, no
     ...(isPut ? { title: byHand.title ?? now.title ?? made, body: byHand.body } : {}),
     links: all,
     newThings: save.newThings.filter(isUsed),
-    tagValues: values.slice(0, 100),
+    tagValues: values.slice(0, MOST_TAG_VALUES),
   };
 }

@@ -17,7 +17,14 @@ const SAYINGS: [RegExp, Reaction][] = [
   [/\b(?:nothing(?: (?:has|had))?(?: ever)? (?:tasted|been|was|looked|sounded) (?:that|so|as|this) good|(?:never had (?:a )?|could(?:n['’]?t| not) (?:be|have been) (?:any )?)better|to die for|have(?:n['’]?t| not) (?:enjoyed|liked|loved|laughed|eaten|had|seen|read|heard)\b[^.;!?]*\b(?:that|so|this|as) (?:much|good|well|hard))\b/i, "loved"],
   [/\b(?:better|nicer|funnier|tastier) than (?:(?:it|they|that|this) (?:sounds?|looks?|sounded|looked)|(?:i |we )?expected)\b/i, "liked"],
   [/\b(?:regret(?:t?ed|ting)? (?:it|that|them|every \p{L}+)|(?:can|could)(?:['’]?t|n['’]?t|not) stand (?:it|them|him|her|that|this|a single))\b/iu, "disliked"],
+  // "The jokes fell flat", and not "I fell flat on my face".
+  [/\b(?:fell|falls?|fallen|falling|land(?:s|ed|ing)?) (?:(?:kind of|kinda|sort of|a (?:bit|little)|pretty|completely|totally|so|just|rather|really) )*flat\b(?! (?:on|onto|against|in|out)\b)/i, "disliked"],
+  [/\b(?:not (?:really |quite |exactly |at all )?(?:my (?:thing|cup of tea|taste|jam)\b|for me(?=\s*(?:[.,;:!?)]|$)))|(?:did|do|does)(?:n['’]?t| not) (?:really |quite )?do (?:it|much|a lot|anything) for me\b|(?:complete |total |such )?a waste of (?:my |our )?(?:time|money|an? \p{L}+)\b)/iu, "disliked"],
+  [/\b(?:hit|hits) the spot\b/i, "liked"],
+  [/\b(?:could(?:n['’]?t| not) (?:put it down|stop (?:reading|laughing|eating|listening|watching))|bl(?:ew|own) (?:me |us )?away|knocked (?:my|our) socks off)\b/i, "loved"],
 ];
+/** The words of such a saying, when there is one. */
+export const sayingIn = (about: string): string | null => SAYINGS.map(([words]) => words.exec(about)?.[0]).find((found) => found !== undefined) ?? null;
 /** "Not good", "wasn't great", "could have been better", "solid, though a bit slow": up to you to say what that comes to. */
 const TURNED = /\b(not(?! bad\b)|never|hardly|could|should|would|than|but|(?:al)?though(?=\s+\p{L}))\b|n['’]t\b/iu;
 

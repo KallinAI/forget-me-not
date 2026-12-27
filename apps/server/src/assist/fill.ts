@@ -14,7 +14,6 @@ import { askGaps, askMedium, askWhich, type Doubt, guessIn, keepDoubts, oftenWit
 import { BLANK } from "./fromPhotos.ts";
 import { asSaid, isLeftOut, learnWho, namesBefore, withGuesses } from "./guess.ts";
 import { filledOf, knownThings, listsOf, namesInLog, tagsInUse } from "./known.ts";
-import { READ_WELL } from "./longNote.ts";
 import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, placeIn, resolveName } from "./match.ts";
 import { nameNext, NAMING_VERSION } from "./nameEarlier.ts";
 import { seeToLists } from "./onLists.ts";
@@ -39,12 +38,7 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 11;
-/**
- * What each version is better at says which notes that is about: 9 at long notes, 10 at several presents in one note, and
- * 11 at the people a short note names in passing. The rest stay as they are.
- */
-const [BEFORE_LONG, BEFORE_SEVERAL] = [8, 9];
+export const READING_VERSION = 12;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -212,27 +206,17 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   await answerFromDay(tx, ownerId, note.day);
 }
 
-/** Puts recent notes that an older version read back in line, once, when the server starts. Says how many. */
+/**
+ * Puts recent notes that an older version read back in line, once, when the
+ * server starts. Says how many. Version 12 reads every sort of note better. One
+ * that is better at a single thing says here which notes that is about, so that
+ * the rest stay as they are.
+ */
 export async function readBetter(db: DbOrTx): Promise<number> {
-  const howLong = sql`(
-    select sum(array_length(regexp_split_to_array(trim(said.words), '\\s+'), 1)) from (select n.text as words union all select m.transcript from media as m where m.note_id = n.id) as said
-  )`;
   const again = await db.execute(sql`
     update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
     where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
-      and exists (
-        select 1 from entry_sources as s
-        where s.note_id = n.id and (
-          n.read_version <= ${BEFORE_LONG}
-          or ${howLong} <= ${READ_WELL}
-          or (n.read_version <= ${BEFORE_SEVERAL} and exists (
-            select 1 from tagging_values as v join tag_details as d on d.id = v.detail_id
-            where v.target_type = 'entry' and v.target_id = s.entry_id and d.id = (select f.id from tag_details as f where f.tag_id = d.tag_id order by f.position, f.id limit 1)
-              and exists (select 1 from tag_details as f where f.tag_id = d.tag_id and f.id <> d.id)
-            group by v.detail_id having count(*) > 1
-          ))
-        )
-      )
+      and exists (select 1 from entry_sources as s where s.note_id = n.id)
       and not exists (
         select 1 from entry_sources as s join entries as e on e.id = s.entry_id
         where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or (select count(*) from entry_sources as o where o.entry_id = e.id and o.note_id is not null) > 1)

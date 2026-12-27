@@ -42,6 +42,10 @@ export const detailRequest = (text: string, { name, details }: TagWithDetails): 
 
 /** More than this for one detail is not an answer. */
 const MOST_SAID = 8;
+/** But all the presents of one Christmas may be in a note, with everybody who got one. */
+const MOST_THINGS = 40;
+/** A small model that is asked about more of them at once stops halfway through. */
+const AT_ONCE = 8;
 
 /** "Last fall" and "May" say when it was, and that is no answer to anything else. */
 const ONLY_WHEN = /^(?:(?:last|this|next|every|each) (?:night|week|weekend|month|year|spring|summer|fall|autumn|winter)|(?:(?:last|this|next|every|each) )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)|yesterday|today|tonight|tomorrow)$/iu;
@@ -113,7 +117,7 @@ export function checkDetails(found: readonly { detail: string; said: readonly st
     const inWords = isOccasion ? held.filter((said) => !NO_OCCASION.test(said) && !onlyAfter(HOW_THEY_ARE, said, text)).map((said) => said.replace(ITS_PRESENT, "")) : held.filter((said) => !ITS_PRESENT.test(said));
     const kept = fullest(kind === "words" ? inWords.map((said) => withoutWhose(said, named)).filter((said) => !isBeside(said, name, text)) : held.filter((said) => kind !== "person" || !(isLeftOut(said, text) || (isNamed && EVERYBODY.test(said)))));
     const itself = kept.filter((said) => !(POINTS_BACK.test(said) || (kind === "words" && isWithIt(said, text))));
-    return (itself.length > 0 ? itself : kept).slice(0, MOST_SAID).map((said) => ({ tag: tag.name, detail: name, kind, words: said }));
+    return (itself.length > 0 ? itself : kept).slice(0, kind === "person" || name === tag.details[0]?.name ? MOST_THINGS : MOST_SAID).map((said) => ({ tag: tag.name, detail: name, kind, words: said }));
   });
   // Nobody is at both ends: "the necklace for our anniversary" is from me, and to somebody it does not name.
   const isOnlyMe = (name: string) => all.some(({ detail }) => detail === name) && all.every(({ detail, words: said }) => detail !== name || said === "me");
@@ -160,7 +164,7 @@ function withOverlooked(flat: readonly ReadDetail[], text: string, tag: TagWithD
   const isThing = ({ detail }: ReadDetail) => detail === first.name;
   const placeOf = (said: string) => text.toLowerCase().indexOf(said.toLowerCase());
   for (const { said, at } of overlookedPresents(text, all.filter(isThing).map((one) => one.words), flat.filter(({ kind }) => kind === "person").map((one) => one.words))) {
-    if (all.filter(isThing).length >= MOST_SAID) break;
+    if (all.filter(isThing).length >= MOST_THINGS) break;
     const after = all.findIndex((one) => !isThing(one) || placeOf(one.words) > at);
     all.splice(after < 0 ? all.length : after, 0, { tag: tag.name, detail: first.name, kind: first.kind, words: said });
     added.push(said);
@@ -195,9 +199,9 @@ export async function readDetails(assistant: Assistant, text: string, tag: TagWi
     });
   for (let round = 0; round < MOST_ROUNDS; round++) {
     const left = things.map((thing, at) => ({ thing, number: at + 1 })).filter(({ number }) => !told.some((one) => one.number === number));
-    const found = left.length > 0 ? await askEach(left) : [];
-    if (found.length === 0) break;
-    told.push(...found);
+    const before = told.length;
+    for (let at = 0; at < left.length; at += AT_ONCE) told.push(...(await askEach(left.slice(at, at + AT_ONCE))));
+    if (told.length === before) break;
   }
   return checkEach(told, all, text, tag, added) ?? meOrUs(flat, text);
 }

@@ -236,6 +236,27 @@ describe("what a note is tagged with", () => {
       expect(signs(text), text).toBe(false);
   });
 
+  it("has no sign of a present in what is for a thing of yours", () => {
+    const gifts = (text: string) => hinted(text).some(({ tag }) => tag === "gift");
+    for (const text of ["Ordered a new belt for my old Volvo", "Bought two shelves for my office", "Found a buyer for my bike", "Got the parts for my radio"]) expect(gifts(text), text).toBe(false);
+    for (const text of ["Ordered a new belt for my brother", "Bought two shelves for my best friend", "Found a kite for my two nieces", "Got the parts for my sister-in-law", "Picked up something nice for my hosts"]) expect(gifts(text), text).toBe(true);
+  });
+
+  it("does not take what runs by itself for exercise", async () => {
+    const exercise = async (words: string, text = words) => (await tags(text, [{ words, tag: "exercise" }])).got;
+    for (const words of ["Left the dishwasher running", "The backup has been running since Monday", "Siri kept running in the background", "It was running for 72 hours", "the site is up and running again", "my nose is running"]) expect(await exercise(words), words).toEqual([]);
+    expect(await exercise("Alexa has been running", "Alexa has been running since we moved in. That chatbot never sleeps.")).toEqual([]);
+    for (const words of ["Trail running", "Been running for 40 days in a row", "Ran by the water", "Ran the half with Alexa", "Morning run along the canal", "running with the dog"]) expect(await exercise(words), words).toEqual(["exercise"]);
+  });
+
+  it("does not take the way home for the day when it only says when something was", async () => {
+    const travel = async (words: string, text: string) => (await tags(text, [{ words, tag: "travel" }])).got;
+    expect(await travel("getting back from Duluth", "Mowed the lawn after getting back from Duluth, front and back.")).toEqual([]);
+    expect(await travel("Mowed the lawn after getting back from Duluth", "Mowed the lawn after getting back from Duluth, front and back.")).toEqual([]);
+    expect(await travel("Got back from Duluth at noon", "Got back from Duluth at noon. Mowed the lawn.")).toEqual(["travel"]);
+    expect(await travel("Booked the next flight after getting back from Duluth", "Booked the next flight after getting back from Duluth.")).toEqual(["travel"]);
+  });
+
   it("knows what only sounds like a present", async () => {
     const only = async (words: string) => (await tags(words, [{ words, tag: "gift" }])).got.includes("gift");
     for (const words of ["Omar lent me his ladder", "Borrowed a tent for the weekend", "Might make Mom a step stool", "A teapot? She has nine", "Dana gave me his cold", "Omar gave us a tour", "Got myself a coat"]) expect(await only(words), words).toBe(false);
@@ -345,6 +366,9 @@ describe("what a note is tagged with", () => {
     expect((await tags("Made Mom's lasagna", [{ words: "Made Mom's lasagna", tag: "cooking" }])).got).toEqual(["cooking"]);
     expect((await tags("Call with Carol, she needs a new plumber", [{ words: "she needs a new plumber", tag: "home" }])).got).toEqual([]);
     expect((await tags("The plumber came, he has to order a part for our sink", [{ words: "he has to order a part for our sink", tag: "home" }])).got).toEqual(["home"]);
+    // A suitcase is no work on the house, and moving boxes are.
+    expect((await tags("Found the old suitcase, still packed", [{ words: "still packed", tag: "home" }])).got).toEqual([]);
+    expect((await tags("Unpacked the last of the boxes", [{ words: "Unpacked the last of the boxes", tag: "home" }])).got).toEqual(["home"]);
   });
 
   it("asks whether a tag of your own fits, going by what it was used for", async () => {

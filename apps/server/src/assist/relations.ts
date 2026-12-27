@@ -9,7 +9,7 @@ import { sentencesOf } from "./oldNoteRules.ts";
 
 const RELATIONS =
   "mom mum mother mama dad father papa parent stepmom stepmum stepdad brother sister sibling twin stepbrother stepsister son daughter kid child stepson stepdaughter husband wife spouse partner boyfriend girlfriend fiance fiancé fiancee fiancée ex cousin uncle aunt auntie nephew niece grandma grandmother grandpa grandfather grandson granddaughter godmother godfather godson goddaughter friend buddy pal mate neighbor neighbour roommate roomie flatmate housemate landlord landlady tenant coworker co-worker colleague teammate bandmate classmate boss manager supervisor mentor intern assistant client customer coach trainer teacher tutor instructor professor principal student doctor dentist therapist nurse midwife vet physio lawyer accountant barber hairdresser stylist mechanic plumber electrician contractor realtor babysitter sitter nanny pastor priest rabbi imam director recruiter date crush".split(" ");
-const RELATION = `(?:${RELATIONS.map(literally).join("|")})(?:-in-law)?`;
+export const RELATION = `(?:${RELATIONS.map(literally).join("|")})(?:-in-law)?`;
 /** "Best friend", "old college roommate", "upstairs neighbor". */
 const OF_WHAT_SORT = "(?:(?!(?:and|or|with|to|from|at|for|of)\\b)[\\p{Ll}-]+\\s+){0,2}?";
 

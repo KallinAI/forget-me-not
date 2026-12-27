@@ -75,6 +75,22 @@ describe("a town that a note speaks of", () => {
     expect(isWhereTheyAre("Denver", "No word of it.", [])).toBe(false);
   });
 
+  it("is not where you had come back from by then", () => {
+    expect(isWhereTheyAre("Duluth", "Mowed the lawn after getting back from Duluth.", [])).toBe(true);
+    expect(isWhereTheyAre("Duluth", "The cat has not left my lap since we came home from Duluth", [])).toBe(true);
+    expect(isWhereTheyAre("Duluth", "Home from Duluth. Mowed the lawn.", [])).toBe(false);
+    expect(isWhereTheyAre("Duluth", "Back from Duluth, mowed the lawn.", [])).toBe(false);
+    expect(isWhereTheyAre("Duluth", "Nadine from Duluth brought the canoe.", [])).toBe(true);
+    expect(isWhereTheyAre("Duluth", "Got back from Duluth at noon, then I mowed the lawn.", [])).toBe(false);
+    expect(isWhereTheyAre("Duluth", "After getting back from Duluth we watered the plants. Tomorrow again in Duluth.", [])).toBe(false);
+  });
+
+  it("is not a car that is called like one", () => {
+    expect(isWhereTheyAre("Pearl", "The ferry to Duluth was late. The odometer in Pearl says 90,000 now.", [])).toBe(true);
+    expect(isWhereTheyAre("Duluth", "The ferry to Duluth was late. The odometer in Pearl says 90,000 now.", [])).toBe(false);
+    expect(isWhereTheyAre("Pearl", "Stopped for lunch in Pearl.", [])).toBe(false);
+  });
+
   it("is known without capitals when everyone knows it, or when you went there", async () => {
     expect(await towns("a week in nyc, then flew home from st louis")).toEqual(["NYC", "St. Louis"]);
     expect(await towns("drove to madison for the farmers market")).toEqual(["Madison"]);

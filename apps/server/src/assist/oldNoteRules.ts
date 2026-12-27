@@ -99,6 +99,8 @@ const PLAYED = /\b(?:play(?:ed|ing)|rules|rounds?|won|lost|winn(?:er|ing)|losing
 
 /** Whether the note says that you did something with it, and not only that it came up. */
 function isDone(name: string, told: string, people: readonly string[], what: WorkMedium): boolean {
+  // "Alexa" may be a song.
+  if ((what === "game" || what === "other") && (A_MACHINE.test(name.trim()) || NAMED_LIKE_US.test(name.trim()))) return false;
   if (NO_TITLE.test(name.trim()) && !new RegExp(`["“‘']${literally(name.trim())}`, "iu").test(told)) return false;
   const all = standsIn(told, name);
   const capitals = (told.match(/(?<=[\p{L},]\s)\p{Lu}\p{Ll}/gu) ?? []).length > 0;
@@ -147,7 +149,29 @@ const NOBODY_REAL = /^(?:(?:the )?santa(?: claus)?|claus|father christmas|(?:st|
 /** "Two brothers from Omaha" are as little somebody as "my brothers". */
 const HOW_MANY = /^(?:\d+|two|three|four|five|six|seven|eight|nine|ten|dozen|dozens|both|several|some|few|couple|bunch|pair|lots|many|his|her|their|of)$/;
 const uncounted = (name: string) => words(name).filter((word) => !HOW_MANY.test(word)).join(" ") || name;
-export const isCrowd = (name: string) => all(uncounted(name), CROWD) || NOBODY_REAL.test(name.trim());
+/** "The Hollis gang", "Omar's crew": all of them together, whatever they are called. */
+const ALL_OF_THEM = /\S\s+(?:clan|crew|gang|bunch|squad|tribe|posse|fam|famil(?:y|ies)|household|siblings|cousins|in-laws)$/iu;
+export const isCrowd = (name: string) => all(uncounted(name), CROWD) || ALL_OF_THEM.test(name.trim()) || NOBODY_REAL.test(name.trim());
+
+/** Programs that answer and work by themselves, by names that nobody else has. */
+const A_MACHINE =
+  /^(?:chat\s?gpt|gpt[\s-]?\d[\w.]*|open\s?ai|claude (?:code|ai|opus|sonnet|haiku)(?: \d[\d.]*)?|(?:opus|sonnet|haiku|fable|llama|gemma|qwen|mistral|grok|gemini) \d[\w.]*(?: (?:pro|flash|mini|code))?|gemini(?: (?:pro|flash))?|(?:github )?copilot|codex|cursor|windsurf|grok|perplexity|midjourney|deepseek|notebooklm|siri|cortana|google assistant)$/iu;
+/** And by names that people have too. */
+const NAMED_LIKE_US = /^(?:claude|alexa|devin)$/iu;
+const OF_MACHINES = /\b(?:AI|agents?|LLMs?|chatbots?|prompt(?:s|ed|ing)?|tokens?|vibe[- ]?cod\p{L}+|cod(?:e|ed|ing)|Opus|Sonnet|Haiku|Anthropic|OpenAI|(?:the|this|my|our|an?) (?:app|website|site|repo)|smart speaker)\b/u;
+/** "It coded for 90 hours": nobody does that. */
+export const NIGHT_AND_DAY = /\bfor (?:\p{L}+ )?(?:2[4-9]|[3-9]\d|\d{3,}) (?:\p{L}+ )?hours\b/iu;
+/** Whether a name in a note is a program's: "Claude turned my recipes into code". It is nobody you were with, and nothing you played. */
+export const isMachine = (name: string, told: string): boolean =>
+  A_MACHINE.test(name.trim()) || (NAMED_LIKE_US.test(name.trim()) && (OF_MACHINES.test(told) || standsIn(told, name).some(({ after }) => NIGHT_AND_DAY.test(after))));
+
+/** "The flea market in Wexcombe's parking lot": a school or the like, and nobody. */
+const OF_A_SCHOOL = /^['’]s?\s+(?:\p{L}+\s+){0,2}(?:track|campus|stadium|arena|field\s?house|cafeteria|dining hall|parking lot|taproom|wine list|drive-?thr(?:u|ough))(?!\p{L})/iu;
+const GOING_THERE = /\b(?:on|at|around|round|to|in|across|by|near|of)\s+$/iu;
+export const isSchool = (name: string, told: string): boolean => {
+  const stands = standsIn(told, name);
+  return stands.length > 0 && stands.every(({ before, after }) => GOING_THERE.test(before) && OF_A_SCHOOL.test(after));
+};
 /** "Taco Town" in capitals is a name. "Thai place" is not, nor is "Local Park" or "Italian Place down the street". */
 export function isSomewhere(name: string, told: string): boolean {
   if (!all(name, hasCapitals(told) ? SOMEWHERE : SORT_OF_PLACE)) return false;
@@ -269,7 +293,7 @@ export const isPet = (name: string, told: string): boolean =>
   standsIn(told, name).some(({ before, after }) => PET_BEFORE.test(before) || PET_AFTER.test(after) || (AT_THE_VET.before.test(before) && AT_THE_VET.after.test(after)) || AT_THE_VET.had.test(after) || (WALKED.before.test(before) && WALKED.after.test(after)) || LIKE_ONE.test(after));
 
 /** "Two brothers from Omaha", "the guy who opened the door": someone without a name. */
-const isNobody = (name: string, told: string, log: LogNames) => (isLower(name, told) || isSomeSort(name, told) || isCrowd(name) || isPet(name, told)) && !new RegExp(`^(?:my |our )?${RELATIVE}`, "iu").test(name.trim()) && meant(name, log.people).length === 0;
+const isNobody = (name: string, told: string, log: LogNames) => (isLower(name, told) || isSomeSort(name, told) || isCrowd(name) || isPet(name, told) || isMachine(name, told) || isSchool(name, told)) && !new RegExp(`^(?:my |our )?${RELATIVE}`, "iu").test(name.trim()) && meant(name, log.people).length === 0;
 /** "The donation center", "the dog park": what sort of place it was, and not what it is called. */
 const isSortOf = (name: string, told: string) => isLower(name, told) && !/[\p{Lu}\d]/u.test(standsIn(told, name)[0]?.its ?? "") && SORT_OF_PLACE.has(words(name).at(-1) ?? "");
 
@@ -418,6 +442,12 @@ const WHERE_ABOUTS = /\s+(?:(?:just )?outside(?: of)?|near|next to|across from|j
 
 /** "The cake was from Dinkel's", "Ben brought bagels from Manny's": where something came from, and not where you were. */
 const CAME_FROM = /\b(?:(?:was|were|is|are|came|comes) (?:\p{L}+ly |all |both |just )?|brought\b[^.;!?]*\s)from\s+(?:the )?$/iu;
+/** "The odometer in Pearl says 90,000": that is the car. */
+const OF_MILEAGE = /\b(?:mileage|mpg|odometer|miles (?:per|to the|a) gallon)\b/i;
+export const isTheCar = (name: string, told: string): boolean => {
+  const stands = standsIn(told, name);
+  return stands.length > 0 && stands.every(({ before, after }) => /\bin\s+$/i.test(before) && OF_MILEAGE.test(before + after));
+};
 const onlyCameFrom = (place: string, told: string) => {
   const stands = standsIn(told, place);
   return stands.length > 0 && stands.every(({ before }) => CAME_FROM.test(before) || RANG.test(before));
@@ -602,7 +632,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
   const made = entries.map((entry) => {
     // "Thai place off 5th St" is no more of a name than "Thai place", and "near the park" is none at all.
     const isKnown = log.places.some((known) => namesOf(known).some((name) => norm(name) === norm(entry.place?.name ?? "")));
-    const isNowhere = !entry.place || onlyCameFrom(entry.place.name, told) || (!isKnown && ((all(entry.place.name, SORT_OF_PLACE) && isWhatSortOfPlace(entry.place.name, told)) || (isAll ? isSortOf(entry.place.name, told) : hasNoName(entry.place.name, told)))) || !isKnown && isSomewhere(entry.place.name.replace(/(?:^|\s+)(?:off|near|by|on|around|next to|in)\s+.*$/i, ""), told);
+    const isNowhere = !entry.place || onlyCameFrom(entry.place.name, told) || isTheCar(entry.place.name, told) || (!isKnown && ((all(entry.place.name, SORT_OF_PLACE) && isWhatSortOfPlace(entry.place.name, told)) || (isAll ? isSortOf(entry.place.name, told) : hasNoName(entry.place.name, told)))) || !isKnown && isSomewhere(entry.place.name.replace(/(?:^|\s+)(?:off|near|by|on|around|next to|in)\s+.*$/i, ""), told);
     const place = isNowhere || !entry.place ? null : { ...entry.place, name: entry.place.name.replace(WHERE_ABOUTS, "") };
     const hosts = place ? homeOf(place.name, log) : [];
     const isOut = entry.place !== null || entry.ate.length + entry.drank.length > 0;

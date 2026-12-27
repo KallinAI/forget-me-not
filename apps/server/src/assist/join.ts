@@ -1,4 +1,4 @@
-import { type EntryDTO, type LinkDetail, type LinkRole, setsBeside, type TagValueDTO, type TagValueSave } from "@forget-me-not/schema";
+import { type EntryDTO, type LinkDetail, type LinkRole, MOST_TAG_VALUES, setsBeside, type TagValueDTO, type TagValueSave } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { asked, entries, entryLinks, listItems, notes } from "../db/schema.ts";
@@ -127,7 +127,7 @@ export async function joinEntries(tx: DbOrTx, ownerId: string, entryIds: readonl
     mediaIds: unique(all.flatMap(({ sources }) => sources.media.map(({ id }) => id))),
     photos: all.flatMap(({ sources }) => sources.photos),
     events: all.flatMap(({ sources }) => sources.events),
-    tagValues: valuesTogether(all).slice(0, 100),
+    tagValues: valuesTogether(all).slice(0, MOST_TAG_VALUES),
   };
   // "Short rib is unreal" did not say where. Now it does.
   const towns = await townIds(tx, ownerId);

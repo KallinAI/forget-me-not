@@ -1,7 +1,7 @@
 import type { ExtractedLink, Extraction } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import type { DayMaterial, PhotoGroup, PlannedEvent } from "../src/assist/prompt.ts";
-import { reactionSaid } from "../src/assist/reaction.ts";
+import { judgesIt, reactionSaid } from "../src/assist/reaction.ts";
 import { tidyReply } from "../src/assist/reply.ts";
 
 const PEOPLE = [
@@ -277,6 +277,14 @@ describe("how you found something", () => {
     ]) {
       expect(say(told), told).toBeNull();
     }
+  });
+
+  it("is said by a whole saying as well", () => {
+    const told = "Coraline, with all the drawings. Not really my cup of tea.";
+    expect(judgesIt("Not really my cup of tea.", "Coraline", told)).toBe(true);
+    // Not when the note does not say it.
+    expect(judgesIt("not my thing", "Coraline", told)).toBe(false);
+    expect(judgesIt("all the drawings", "Coraline", told)).toBe(false);
   });
 
   it("goes on what the model left without, and never against what it wrote", () => {

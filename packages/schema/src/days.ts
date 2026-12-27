@@ -8,7 +8,7 @@ import type { MentionsDTO, ThingHit } from "./log.ts";
 import { type CatalogRef, catalogRef } from "./lookup.ts";
 import type { NoteDTO } from "./notes.ts";
 import type { AskedDTO } from "./questions.ts";
-import { tagValueSave } from "./tags.ts";
+import { MOST_TAG_VALUES, tagValueSave } from "./tags.ts";
 import { thingDataByKind, thingKind } from "./things.ts";
 
 /**
@@ -88,7 +88,7 @@ const entrySays = {
   body: z.string().max(50_000).nullish(),
   tags: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
   /** What it says for the details of its tags. Left out by an app that knows of none: the entry keeps what it says there. */
-  tagValues: z.array(tagValueSave).max(100).optional(),
+  tagValues: z.array(tagValueSave).max(MOST_TAG_VALUES).optional(),
   links: z.array(entryLinkSave).max(60).default([]),
   /** Quick notes this entry was built from. */
   noteIds: z.array(id).max(100).default([]),

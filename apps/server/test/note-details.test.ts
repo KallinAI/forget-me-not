@@ -203,7 +203,7 @@ describe("notes from before", () => {
     expect(await readBetter(ctx.db)).toBe(0);
   });
 
-  it("are read again where they may tell of several presents, and long ones only there", async () => {
+  it("are read again for several presents in one", async () => {
     const today = new Date().toISOString().slice(0, 10);
     await send("PUT", "/api/tags/bird", { details: [{ id: randomUUID(), name: "Which", kind: "words" }] });
     lined.tags.set("Both got something", ["gift"]);
@@ -219,12 +219,14 @@ describe("notes from before", () => {
     for (const { id } of written) await ctx.db.update(notes).set({ readVersion: 9 }).where(eq(notes.id, id));
     lined.each.set("Both got something", [["a sled for Dana", { From: ["me"], To: ["Dana"] }], ["a drum for Marcus", { From: ["me"], To: ["Marcus"] }]]);
     read.length = 0;
-    // One present for two people was read right, and so was a tag that says nothing else of its birds.
-    expect(await readBetter(ctx.db)).toBe(1);
+    expect(await readBetter(ctx.db)).toBe(3);
     await ctx.settled();
-    expect(read).toEqual([texts[0]]);
-    const entry = (await day(today)).entries.find(({ title }) => title?.startsWith("Both got"));
-    expect(bySet(entry?.tagValues ?? []).map((tagValues) => details({ tagValues }))).toEqual([["What it is: sled", "From: me", "To: [Dana Whitfield]"], ["What it is: drum", "From: me", "To: Marcus"]]);
+    expect(read.toSorted()).toEqual(texts.toSorted());
+    const sets = async (title: string) => bySet((await day(today)).entries.find((entry) => entry.title?.startsWith(title))?.tagValues ?? []).map((tagValues) => details({ tagValues }));
+    expect(await sets("Both got")).toEqual([["What it is: sled", "From: me", "To: [Dana Whitfield]"], ["What it is: drum", "From: me", "To: Marcus"]]);
+    // One present for two people stays one, and so does a tag that says nothing else of its birds.
+    expect(await sets("One thing for two")).toHaveLength(1);
+    expect(await sets("Two owls")).toHaveLength(1);
     expect(await readBetter(ctx.db)).toBe(0);
   });
 });

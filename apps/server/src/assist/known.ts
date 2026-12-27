@@ -44,8 +44,8 @@ export async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThi
   }));
 }
 
-/** The people, places and tags there are to know a name by. Whoever everyone has heard of is no one of yours, so a first name is never theirs. */
-export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayMaterial, "people" | "places" | "tags">> {
+/** The people, places and tags there are to know a name by, and the titles that are nobody's. Whoever everyone has heard of is no one of yours, so a first name is never theirs. */
+export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayMaterial, "people" | "places" | "tags"> & { titles: string[] }> {
   const mine = await knownThings(db, ownerId);
   const named = (kind: ThingKind) => mine.filter((thing) => thing.kind === kind && !thing.isPublic).map(({ name, aliases, located }) => ({ name, aliases, located }));
   // Tags of entries only. A shelf of books that was imported says nothing about a day.
@@ -55,7 +55,7 @@ export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayM
     .innerJoin(taggings, and(eq(taggings.tagId, tags.id), eq(taggings.targetType, "entry")))
     .where(eq(tags.ownerId, ownerId))
     .orderBy(asc(tags.name));
-  return { people: named("person"), places: named("place"), tags: inUse.map((tag) => tag.name) };
+  return { people: named("person"), places: named("place"), tags: inUse.map((tag) => tag.name), titles: named("work").flatMap(({ name, aliases }) => [name, ...aliases]) };
 }
 
 /** More tags than this, and the ones that are seldom used are left out. */

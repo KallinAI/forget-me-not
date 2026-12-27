@@ -47,6 +47,16 @@ describe("the names on a list of everybody in a note", () => {
     expect(all("Sam and Dana came.", ["Sam and Dana", "Dana"])).toEqual(["Sam", "Dana"]);
   });
 
+  it("has nobody who is all of them, a program or a school", () => {
+    expect(all("Potluck with the Hollis gang and Omar's crew.", ["the Hollis gang", "Omar's crew", "Omar"])).toEqual(["Omar"]);
+    expect(all("ChatGPT wrote the first draft and Copilot the rest.", ["ChatGPT", "Copilot"])).toEqual([]);
+    // Someone may be called like one.
+    expect(all("Claude turned my recipes into code.", ["Claude"])).toEqual([]);
+    expect(all("Claude brought the good cheese.", ["Claude"])).toEqual(["Claude"]);
+    expect(all("Alexa brought her code of conduct along.", ["Alexa"], [person("Alexa")])).toEqual(["Alexa"]);
+    expect(all("A flea market in Wexcombe's parking lot, then coffee at Hollis's.", ["Wexcombe", "Hollis"])).toEqual(["Hollis"]);
+  });
+
   it("keeps to what stands in the note", () => {
     expect(all("Reading Octavia again.", ["Octavia Butler", "Toni Morrison"])).toEqual(["Octavia"]);
     expect(all("Pastor Jim read it out.", ["Jim"])).toEqual(["Pastor Jim"]);
@@ -177,21 +187,41 @@ describe("everybody a note names", () => {
   it.each(TRIAL_NAMED.map((trial) => [trial.text, trial] as const))("%s", async (text, trial) => {
     const names = trial.right.filter((line) => !line.startsWith("?")).map((line) => ({ name: line.replace(/^with /, "").replace(/\s*\*$/, ""), isPublic: line.endsWith("*"), there: line.startsWith("with ") }));
     const part = { words: text, links: names.filter(({ there }) => there).map(({ name }) => link("with", name)) };
-    await mentionParts(perfect(Object.fromEntries(names.map(({ name, isPublic }) => [name, isPublic ? "famous" : "someone they know"]))), text, [part], []);
+    await mentionParts(perfect(Object.fromEntries(names.map(({ name, isPublic }) => [name, isPublic ? "famous" : "someone they know"]))), text, [part], { people: [] });
     expect(wrongInNamed(part.links, trial).wrong).toEqual([]);
   });
 
   it("puts nobody made up, no dog and no shop on an entry", async () => {
     const text = "Watched Fleabag with Pepper asleep on me. Claire is the best one. Then a slice at Sal's.";
     const part = { words: text, links: [] as ReadLink[] };
-    await mentionParts(perfect({ Claire: "a character", Pepper: "an animal", "Sal's": "no person" }), text, [part], []);
+    await mentionParts(perfect({ Claire: "a character", Pepper: "an animal", "Sal's": "no person" }), text, [part], { people: [] });
     expect(part.links).toEqual([]);
+  });
+
+  it("does not take a title for somebody", async () => {
+    const all = async (text: string, listed: string[], { read = [], titles = [], people = [] }: { read?: string[]; titles?: string[]; people?: string[] }) => {
+      const part = { words: text, links: read.map((name): ReadLink => ({ role: "read", kind: "work", name, medium: null, detail: {} })) };
+      await mentionParts(perfect(Object.fromEntries(listed.map((name) => [name, "someone they know"]))), text, [part], { people: people.map((name) => person(name)), titles });
+      return part.links.flatMap(({ role, name }) => (role === "mentioned" ? [name] : []));
+    };
+    // On the entry, or in the log.
+    expect(await all("Finished Jane Eyre on the porch.", ["Jane Eyre"], { read: ["Jane Eyre"] })).toEqual([]);
+    expect(await all("My Olive Kitteridge fell in the bath.", ["Olive Kitteridge"], { titles: ["Olive Kitteridge: A Novel"] })).toEqual([]);
+    expect(await all("Bel Canto by Ann Patchett, in one go.", ["Bel Canto", "Ann Patchett"], { read: ["Bel Canto"] })).toEqual(["Ann Patchett"]);
+    // Part of one, and nowhere else in the note.
+    expect(await all("Harold and the Purple Crayon, four times in a row.", ["Harold"], { read: ["Harold and the Purple Crayon"] })).toEqual([]);
+    expect(await all("Harold and the Purple Crayon, read by Harold.", ["Harold"], { read: ["Harold and the Purple Crayon"] })).toEqual(["Harold"]);
+    expect(await all("Harold and the Purple Crayon, four times in a row.", ["Harold"], { read: ["Harold and the Purple Crayon"], people: ["Harold"] })).toEqual([]);
+    expect(await all("Lunch with Harold.", ["Harold"], { titles: ["Harold and the Purple Crayon"] })).toEqual(["Harold"]);
+    // Whoever the log knows by it stays who they are, and so does somebody a book is called after.
+    expect(await all("Thought of Jane Eyre from the choir.", ["Jane Eyre"], { titles: ["Jane Eyre"], people: ["Jane Eyre"] })).toEqual(["Jane Eyre"]);
+    expect(await all("Emma came by with the ladder.", ["Emma"], { titles: ["Emma"] })).toEqual(["Emma"]);
   });
 
   it("does not take a town you were in for somebody", async () => {
     const all = async (text: string, ...towns: string[]) => {
       const part = { words: text, links: towns.map((name): ReadLink => ({ role: "at", kind: "place", name, medium: null, detail: {}, isTown: true })) };
-      await mentionParts(perfect({ Madison: "someone they know" }), text, [part], []);
+      await mentionParts(perfect({ Madison: "someone they know" }), text, [part], { people: [] });
       return part.links.flatMap(({ role, name }) => (role === "mentioned" ? [name] : []));
     };
     expect(await all("Madison to Minneapolis, rain the whole time", "Madison", "Minneapolis")).toEqual([]);
@@ -204,14 +234,14 @@ describe("everybody a note names", () => {
       { words: "Lunch with Farid.", links: [link("with", "Farid Mansour")] },
       { words: "Then I wrote to Yusuf about Farid's idea.", links: [] as ReadLink[] },
     ];
-    await mentionParts(perfect({ Farid: "someone they know", Yusuf: "someone they know" }), parts.map(({ words }) => words).join(" "), parts, []);
+    await mentionParts(perfect({ Farid: "someone they know", Yusuf: "someone they know" }), parts.map(({ words }) => words).join(" "), parts, { people: [] });
     expect(parts.map(({ links }) => links.map(({ role, name }) => `${role} ${name}`))).toEqual([["with Farid Mansour"], ["mentioned Farid", "mentioned Yusuf"]]);
   });
 
   it("takes a name as the note has it where the first reading cut an s off", async () => {
     const all = async (text: string, there: string, ...named: string[]) => {
       const part = { words: text, links: [link("with", there)] };
-      await mentionParts(perfect(Object.fromEntries(named.map((name) => [name, "someone they know"]))), text, [part], []);
+      await mentionParts(perfect(Object.fromEntries(named.map((name) => [name, "someone they know"]))), text, [part], { people: [] });
       return part.links.map(({ role, name }) => `${role} ${name}`);
     };
     expect(await all("told mags about the leak", "Mag", "Mags")).toEqual(["with Mags"]);
@@ -225,7 +255,7 @@ describe("everybody a note names", () => {
       { words: "Lunch with Dana, then a film with Omar, and Priya was sick.", links: [link("with", "Dana")] },
       { words: "", links: [link("with", "Omar")] },
     ];
-    await mentionParts(perfect({ Dana: "someone they know", Omar: "someone they know", Priya: "someone they know" }), parts[0]!.words, parts, []);
+    await mentionParts(perfect({ Dana: "someone they know", Omar: "someone they know", Priya: "someone they know" }), parts[0]!.words, parts, { people: [] });
     expect(parts.map(({ links }) => links.map(({ role, name }) => `${role} ${name}`))).toEqual([["with Dana", "mentioned Priya"], ["with Omar"]]);
   });
 
@@ -233,7 +263,7 @@ describe("everybody a note names", () => {
     const text = "Thought of Dana Whitfield and Mom.";
     const part = { words: text, links: [] as ReadLink[] };
     const model = perfect({ "Dana Whitfield": "a character", Mom: "a character" });
-    await mentionParts(model, text, [part], [person("Dana Whitfield")]);
+    await mentionParts(model, text, [part], { people: [person("Dana Whitfield")] });
     expect(part.links.map(({ name }) => name)).toEqual(["Dana Whitfield", "Mom"]);
     expect(model.asked.map(({ shape }) => shape)).toEqual(["names"]);
   });
@@ -241,13 +271,13 @@ describe("everybody a note names", () => {
   it("knows who is who to you, also of whoever was there", async () => {
     const text = "Called my sister Magda. My cousin Thaddeus was sick.";
     const part = { words: text, links: [link("with", "Magda")] };
-    await mentionParts(perfect({ Magda: "someone they know", Thaddeus: "famous" }), text, [part], []);
+    await mentionParts(perfect({ Magda: "someone they know", Thaddeus: "famous" }), text, [part], { people: [] });
     expect(part.links).toEqual([{ ...link("with", "Magda"), relationship: "sister" }, { ...link("mentioned", "Thaddeus"), relationship: "cousin" }]);
   });
 
   it("goes on without them when nothing can be made of the answer", async () => {
     const part = { words: "Lunch with Farid.", links: [] as ReadLink[] };
-    await mentionParts({ provider: "test", model: "test", extract: async () => ({ value: { nonsense: true }, model: null, usage: null }) }, "Lunch with Farid.", [part], []);
+    await mentionParts({ provider: "test", model: "test", extract: async () => ({ value: { nonsense: true }, model: null, usage: null }) }, "Lunch with Farid.", [part], { people: [] });
     expect(part.links).toEqual([]);
   });
 });

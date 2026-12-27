@@ -21,6 +21,9 @@ function tokensOf(text: string): Token[] {
   return [...text.matchAll(/[\p{L}\p{N}]+(?:['’]\p{L}+)*/gu)].flatMap(({ 0: found, index }) => words(found).slice(0, 1).map((word) => ({ word, start: index })));
 }
 
+/** The words of a text, one after the other. */
+export const wordsOf = (text: string): string[] => tokensOf(text).map(({ word }) => word);
+
 /**
  * Where in a text some words stand that were copied from it. A small model
  * leaves one out or changes one now and then, so the longest run of them counts.

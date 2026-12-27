@@ -1,4 +1,4 @@
-import { judgedIn, type Reaction } from "@forget-me-not/schema";
+import { judgedIn, type Reaction, sayingIn } from "@forget-me-not/schema";
 import { literally, SMALL, words } from "./match.ts";
 
 /**
@@ -51,6 +51,8 @@ export function judgesIt(copied: string, name: string, told: string): boolean {
   const isThere = (said: string) => told.toLowerCase().includes(said.toLowerCase());
   const [best] = BEST.exec(copied) ?? [];
   if (best !== undefined && isThere(best)) return true;
+  const saying = sayingIn(copied);
+  if (saying !== null && isThere(saying)) return true;
   if (/\bcold\b/i.test(copied) && cameCold(name, told)) return true;
   return [...copied.matchAll(JUDGES)].some(({ 0: all, 1: next }) => isThere(next === undefined ? all : all.slice(0, -next.length).trim()) && (next === undefined || isStillOfIt.test(next) || words(name).includes(next.toLowerCase())));
 }

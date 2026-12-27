@@ -44,6 +44,12 @@ describe("what in a note was not that day", () => {
     expect(other.links).toEqual(["with Dana Whitfield"]);
   });
 
+  it("asks of a book that was heard whether it was read or listened to", async () => {
+    const asks = async (text: string, name: string) => (await read(text, [form("Reading", { works: [{ name, what: "book", progress: "continued", reaction: null }] })])).asked.find(({ shape }) => shape === "when")?.text;
+    expect(await asks("Two more hours of The Overstory on Audible while I painted the fence. We should do the shed next.", "The Overstory")).toContain("1. The writer read or listened to The Overstory.");
+    expect(await asks("Read The Overstory on the porch. We should do the shed next.", "The Overstory")).toContain("1. The writer read The Overstory.");
+  });
+
   it("does not ask when there was nothing to find", async () => {
     expect((await read("Long day, I should sleep more.", [form("Long day")])).asked.map(({ shape }) => shape)).toEqual(["note", "names"]);
   });

@@ -108,7 +108,7 @@ export async function readNote(
   };
   /** All its entries, each with whoever else its words name. */
   const withEverybody = async (all: NotePart[]): Promise<NotePart[]> => {
-    await mentionParts(assistant, text, all, log.people, transcript);
+    await mentionParts(assistant, text, all, log, transcript);
     return all;
   };
   if (rest === "" && (list || wishes.length > 0 || things.length > 0)) return { parts: await withEverybody(await inLog()), wishes, list, onlyList };

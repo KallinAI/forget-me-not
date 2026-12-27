@@ -144,6 +144,11 @@ describe("reading a part of an old note", () => {
 describe("reading a note of a whole paragraph", () => {
   const book = (name: string, some: object = {}) => ({ name, what: "book" as const, progress: null, reaction: null, ...some });
 
+  it("makes no place of a car", async () => {
+    expect(said(await read("The odometer in Pearl says 90,000 now.", [form("Odometer", { place: { name: "Pearl", reaction: null } })]))).toEqual([]);
+    expect(said(await read("Stopped for lunch in Pearl.", [form("Lunch in Pearl", { place: { name: "Pearl", reaction: null } })]))).toEqual(["at Pearl"]);
+  });
+
   it("knows what stars come to, and which of the things in it they are for", async () => {
     const text = "I finished The Overstory this morning. It's long. I'd give it 4 out of 5 stars. I liked it less than Bewilderment.";
     expect(said(await read(text, [form("Finished The Overstory", { works: [book("Overstory", { progress: "finished" })] })]))).toEqual(["read The Overstory liked finished"]);

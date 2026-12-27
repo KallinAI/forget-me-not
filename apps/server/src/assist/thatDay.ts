@@ -46,11 +46,15 @@ const BY: Record<string, (name: string) => string> = {
 };
 const DID: Partial<Record<ExtractedLink["role"], string>> = { with: "was with", at: "was at", ate: "ate", drank: "drank", watched: "watched", read: "read", listened: "listened to", played: "played" };
 
-function statementOf({ role, name, medium }: ExtractedLink, aboutPhotos: boolean, isTown: boolean): string {
+/** A book may be one to listen to, and then the model says that nobody read it. */
+const IS_HEARD = /\b(?:audio\s?-?books?|audible|listen(?:ed|ing|s)?)\b/i;
+
+function statementOf({ role, name, medium }: ExtractedLink, text: string, aboutPhotos: boolean, isTown: boolean): string {
   if (aboutPhotos && role === "with") return `${name} was there.`;
   if (isTown) return `The writer was in ${name}.`;
   const afar = role === "with" && medium ? BY[medium] : undefined;
-  return afar ? afar(name) : `The writer ${DID[role] ?? role} ${name}.`;
+  if (afar) return afar(name);
+  return `The writer ${role === "read" && IS_HEARD.test(text) ? "read or listened to" : (DID[role] ?? role)} ${name}.`;
 }
 
 /** Of an entry it made of the note. "Vera's marathon" is nothing the writer did. */
@@ -59,7 +63,7 @@ const didThis = (title: string) => `The writer did this: ${title.trim().replace(
 export const whenRequest = (text: string, links: readonly ExtractedLink[], aboutPhotos = false, towns: readonly ExtractedLink[] = [], titles: readonly string[] = []): AssistantRequest => ({
   shape: "when",
   instructions: aboutPhotos ? LOOKING_BACK : INSTRUCTIONS,
-  text: `<note>\n${text}\n</note>\n<statements>\n${[...links.map((link) => statementOf(link, aboutPhotos, towns.includes(link))), ...titles.map(didThis)].map((line, at) => `${at + 1}. ${line}`).join("\n")}\n</statements>`,
+  text: `<note>\n${text}\n</note>\n<statements>\n${[...links.map((link) => statementOf(link, text, aboutPhotos, towns.includes(link))), ...titles.map(didThis)].map((line, at) => `${at + 1}. ${line}`).join("\n")}\n</statements>`,
 });
 
 /** "I promised him a hot dog", "he's flying in for it": the very words it goes by speak of something still to come. */

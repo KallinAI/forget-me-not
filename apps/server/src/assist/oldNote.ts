@@ -27,8 +27,8 @@ import { isTheirStory, isWhereTheyAre, townsOfOthers, townsSaid } from "./townsS
  * text of an entry is always the note's own words, all of them.
  */
 
-/** What the log knows already, as far as names go. */
-export type LogNames = Pick<DayMaterial, "people" | "places" | "tags">;
+/** What the log knows already, as far as names go. `titles` are those of every book, film and the like in it, which are nobody's name. */
+export type LogNames = Pick<DayMaterial, "people" | "places" | "tags"> & { titles?: readonly string[] };
 
 const INSTRUCTIONS = `You move one person's old notes into their private life log. A note is a few words they jotted down about a day, often in shorthand and without whole sentences. You fill in what happened: whom they were with, where it was, what they ate and drank, and what they watched, read, listened to or played.
 
@@ -469,7 +469,7 @@ export async function readOldNote(assistant: Assistant, note: OldNote, { inUse, 
   const { told } = givenOf(note.text, note.date, log.people);
   if (told === "") {
     const only = { ...asWritten(note.text), tags: tagsIn(note.text, log.tags) };
-    await mentionParts(assistant, note.text, [{ words: note.text, links: only.links }], log.people, transcript);
+    await mentionParts(assistant, note.text, [{ words: note.text, links: only.links }], log, transcript);
     return { entries: [{ ...only, links: mentionedAs(only.links, log) }] };
   }
   const { title, parts } = await readParts(assistant, note, log, { told, transcript });
@@ -481,6 +481,6 @@ export async function readOldNote(assistant: Assistant, note: OldNote, { inUse, 
     await tagParts(assistant, told, tagged, inUse, transcript);
     await detailParts(assistant, told, tagged, inUse, transcript, log.people);
   }
-  await mentionParts(assistant, note.text, tagged, log.people, transcript);
+  await mentionParts(assistant, note.text, tagged, log, transcript);
   return { entries: tagged.map(({ words: _, details, links, ...entry }) => ({ ...entry, links: mentionedAs(links, log), details: details.map((said) => detailOf(said, log)) })) };
 }

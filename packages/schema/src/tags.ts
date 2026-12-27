@@ -133,6 +133,8 @@ export const tagValueSave = z
   })
   .refine(({ thingId, words }) => (thingId === undefined) !== (words === undefined), { message: "Either something in the log or words" });
 export type TagValueSave = z.input<typeof tagValueSave>;
+/** As much as one entry can say for the details of its tags: a whole Christmas, with who gave what to whom. */
+export const MOST_TAG_VALUES = 400;
 
 export interface TagValueDTO {
   /** The tag it is about. */

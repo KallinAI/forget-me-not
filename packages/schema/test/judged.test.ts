@@ -25,5 +25,18 @@ describe("how something was", () => {
     expect(judgedIn("regreted it by 2")).toBe("disliked");
     expect(judgedIn("I can't stand a single person in it")).toBe("disliked");
     expect(judgedIn("cant stand it")).toBe("disliked");
+    expect(judgedIn("the jokes fell a little flat")).toBe("disliked");
+    expect(judgedIn("The songs land flat.")).toBe("disliked");
+    expect(judgedIn("not really my thing, but the songs are good")).toBe("disliked");
+    expect(judgedIn("it didn't do much for me")).toBe("disliked");
+    expect(judgedIn("a waste of an evening")).toBe("disliked");
+    expect(judgedIn("that hit the spot")).toBe("liked");
+    expect(judgedIn("couldn't put it down")).toBe("loved");
+  });
+
+  it("is not said by what only sounds like such a saying", () => {
+    expect(judgedIn("fell flat on my face")).toBeNull();
+    expect(judgedIn("landed flat against the wall")).toBeNull();
+    expect(judgedIn("not for me but for Dana")).toBeNull();
   });
 });

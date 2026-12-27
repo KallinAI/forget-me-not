@@ -279,6 +279,16 @@ describe("a note that tells of several things with one tag", () => {
     expect((await readEach(christmas, all, [scarf], gift, undefined, [[], [cookbook, socks]])).asked).toHaveLength(1 + 2);
   });
 
+  it("has all of them, however many there are, and is asked about a few at a time", async () => {
+    const names = ["Tessa", "Priya", "Anselm", "Ronan", "Odette", "Mirela", "Hollis", "Marisol", "Bettina", "Ivo", "Lorcan"];
+    const things = ["kettle", "kite", "lamp", "scarf", "puzzle", "teapot", "drum", "globe", "sled", "clock", "whistle"];
+    const text = `Everybody unwrapped at once: ${things.map((thing, at) => `a ${thing} for ${names[at]}`).join(", ")}.`;
+    const each = things.map((thing, at): Each => [`a ${thing} for ${names[at]}`, { From: ["me"], To: [names[at] ?? ""] }]);
+    const { lines, asked } = await readEach(text, { "What it is": things, From: ["me"], To: names }, each.slice(0, 8), gift, undefined, [each.slice(8)]);
+    expect(lines).toEqual(things.map((thing, at) => `${thing}: me > ${names[at]}`));
+    expect(asked.map(({ text: its }) => [...(/<things>\n([\s\S]*?)\n<\/things>/.exec(its)?.[1] ?? "").matchAll(/^\d+\./gm)].length)).toEqual([0, 8, 3]);
+  });
+
   it("goes by the numbers, not by the order of the answers", async () => {
     expect((await readEach(christmas, all, [socks, cookbook, scarf], gift, (at) => 3 - at)).lines).toEqual(["scarf: me > Mom, Christmas", "cookbook: Mom > me, Christmas", "socks: Nora > Dad, Christmas"]);
   });
@@ -385,6 +395,17 @@ describe("a note that tells of several things with one tag", () => {
     expect((await readEach(necklace, { "What it is": ["the necklace", "a kite"], From: ["me"], To: ["Dana"] }, [["Found the necklace at last", { From: ["me"], To: ["me"] }], ["Dana - a kite", { From: ["me"], To: ["Dana"] }]])).lines).toEqual(["necklace: me > ?", "kite: me > Dana"]);
   });
 
+  it("leaves out what somebody only bought", async () => {
+    const text = "Bought a tent and ordered a stove. Isolde gave me a sleeping pad.";
+    const all = { "What it is": ["a tent", "a stove", "a sleeping pad"], From: ["me", "Isolde"], To: ["me"] };
+    const mine = { From: ["me"], To: ["me"] };
+    const pad: Each = ["Isolde gave me a sleeping pad", { From: ["Isolde"], To: ["me"] }];
+    expect((await readEach(text, all, [["Bought a tent", mine], ["ordered a stove", mine], pad])).lines).toEqual(["sleeping pad: Isolde > me"]);
+    // With a day for it, or where the note calls it a present, it is for somebody the note does not name.
+    const day = "Bought a necklace for our anniversary, and wrapped a book.";
+    expect((await readEach(day, { "What it is": ["a necklace", "a book"], From: ["me"], To: ["me"], Occasion: ["anniversary"] }, [["Bought a necklace for our anniversary", { ...mine, Occasion: ["anniversary"] }], ["wrapped a book", mine]])).lines).toEqual(["necklace: me > ?, anniversary", "book: me > ?"]);
+  });
+
   it("names people the way they were found, one by one", async () => {
     const text = "Mugs for Marcus and Leah, and Grandma Jo gave us a quilt";
     const flat = { "What it is": ["Mugs", "a quilt"], From: ["me", "Grandma Jo"], To: ["Marcus", "Leah", "us"] };
@@ -401,6 +422,12 @@ describe("a note that tells of several things with one tag", () => {
     const gave = "We gave Omar a real drum, and we've knitted Ruth a hat";
     const ours: Each[] = [["We gave Omar a real drum", { From: ["me", "Dana"], To: ["Omar"] }], ["we've knitted Ruth a hat", { From: ["me", "Dana"], To: ["Ruth"] }]];
     expect((await readEach(gave, { "What it is": ["a real drum", "a hat"], From: ["me", "Dana"], To: ["Omar", "Ruth"] }, ours)).lines).toEqual(["real drum: us > Omar", "hat: us > Ruth"]);
+    // What a list begins with goes for all of it, up to where somebody else gives something.
+    const list = "We brought Ruth a fern, a jar of honey, and built a shelf for Omar. I knitted Leo a hat, and we found him a sled, but I made the mittens.";
+    const mine = (words: string, To: string): Each => [words, { From: ["me"], To: [To] }];
+    const longer: Each[] = [mine("We brought Ruth a fern", "Ruth"), mine("a jar of honey", "Ruth"), mine("built a shelf for Omar", "Omar"), mine("I knitted Leo a hat", "Leo"), mine("found him a sled", "Leo"), mine("made the mittens", "Leo")];
+    const things = ["a fern", "a jar of honey", "a shelf", "a hat", "a sled", "the mittens"];
+    expect((await readEach(list, { "What it is": things, From: ["me"], To: ["Ruth", "Omar", "Leo"] }, longer)).lines).toEqual(["fern + jar of honey: us > Ruth", "shelf: us > Omar", "hat + mittens: me > Leo", "sled: us > Leo"]);
     const weekend: Each[] = [["Omar got a drum from the both of us", { From: ["me", "Dana"], To: ["Omar"] }], ["Dana got us a weekend by the lake", { From: ["Dana"], To: ["me", "Omar"] }]];
     expect((await readEach(us, { "What it is": ["a drum", "a weekend by the lake"], From: ["me", "Dana"], To: ["Omar", "me"] }, weekend)).lines).toEqual(["drum: us > Omar", "weekend by the lake: Dana > us"]);
     // With one thing alone it is just as easily read past.

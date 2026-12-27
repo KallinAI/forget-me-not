@@ -133,7 +133,7 @@ export async function nameNext(db: Db, assistant: Assistant): Promise<"nothing" 
       links: linked.filter(({ entryId }) => entryId === entry.id).map(({ role, detail, name }): ReadLink => ({ role, kind: "person", name, medium: null, detail })),
     }));
     const told = parts.map((part) => part.words).filter(Boolean).join("\n\n") || words;
-    await mentionParts(asking, told, parts, (await namesInLog(db, ownerId)).people);
+    await mentionParts(asking, told, parts, await namesInLog(db, ownerId));
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(its).for("update");
       // Something about it changed meanwhile, so it is looked at once more.

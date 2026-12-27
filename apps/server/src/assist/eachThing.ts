@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { aboutOf, DREW, endOf, EVERYBODY, fullest, heldAgainst, I_WAS_GIVEN, IS_SOMEBODYS, isIn, isLeftOut, KIND_OF_ANSWER, ME, type TagWithDetails, token, WE } from "./held.ts";
 import { RELATIVE, senderIn } from "./given.ts";
 import { literally, norm, words } from "./match.ts";
+import { sentencesOf } from "./oldNoteRules.ts";
 import type { AssistantRequest } from "./provider.ts";
 
 /**
@@ -71,12 +72,23 @@ function isTurned(about: string, from: readonly string[], to: readonly string[],
 const HANDED_OVER = /\b(?:g[ai]ves?|giving|gvae|got|gets?|brought|bought|made|sent|knit(?:ted)?|slipped|handed|ordered|found|from|by)\b/i;
 /** "Me - a case of beer" and "got myself a brush" are no presents. */
 const FOR_ONESELF = /\b(?:my|our)sel(?:f|ves)\b|\btreated (?:me|us)\b|^\P{L}*(?:me|us)\s*[-–—:(]/iu;
+/** "Bought a lamp for the desk", with "me" at both ends. Not "bought the necklace for our anniversary". */
+const BOUGHT_IT = /\b(?:bought|ordered|purchased|splurged|treated)\b/iu;
+const CALLED_PRESENTS = /\b(?:presents?|gifts?|stockings?|wrapp(?:ed|ing))\b/iu;
 /** "Gave her n Paolo a rice cooker", "she and Paolo sent me a card": who that is stands somewhere else in the note. */
 const TO_SOMEONE = /\b(?:him|her|them)(?=\s+(?:an?|the|some|n|and|&|\+|two|three|\d|[$£€])(?!\p{L}))/iu;
 const FROM_SOMEONE = /\b(?:he|she|they)\s+(?:(?:n|and|&|\+)\s+\p{L}+\s+|\p{L}+\s+)?(?:gave|got|brought|sent|made|had|knit(?:ted)?|bought|slipped|handed)\b/iu;
 /** "From the both of us", "he got us a weekend away": that is us, and not me and whoever else comes up. */
 export const FROM_US = /\b(?:(?:from|off) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all) of )?us(?! (?:and|n|&|\+))|we(?:['’](?:ve|d)| have| had)? (?:(?:all|both|also|just|finally) )?(?:g(?:av|iv)en?|got|bought|brought|made|built|sent|knit(?:ted)?|found|ordered|chose|picked))(?!\p{L})/iu;
 export const TO_US = /\b(?:for|to|g(?:av|va)e|got|gets?|sent|mailed|left|brought|bought|made|knit(?:ted)?|handed|slipped) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all) of )?us(?! (?:and|n|&|\+))(?!\p{L})/iu;
+/** "We brought Ruth a fern, a jar of honey, and built a shelf": whoever a list begins with gave all of it, up to where somebody else gives something. */
+const GIVES = /(?<!\p{L})(\p{L}+)(?:['’](?:ve|d|s))?\s+(?:(?:have|had|has|all|both|also|just|finally|then)\s+)*(?:g(?:av|iv)en?|got|bought|brought|made|built|sent|knit(?:ted)?|found|ordered|chose|picked)(?!\p{L})/giu;
+const isOnOurList = (thing: string, text: string) => {
+  const sentence = sentencesOf(text).find((one) => isIn(thing, one)) ?? "";
+  const before = sentence.slice(0, sentence.toLowerCase().indexOf(thing.toLowerCase()));
+  const givers = [...before.matchAll(GIVES)].map(([, who = ""]) => who).filter((who) => !/^(?:and|then|but|also|n)$/i.test(who));
+  return /^we$/i.test(givers.at(-1) ?? "");
+};
 const IS_RELATIVE = new RegExp(`^(?:${RELATIVE})$`, "iu");
 /** "A scooter (us), a drum (Grandma + Omar), $20 (gram, she never misses one)": who is in the brackets is everybody it is from, or for. */
 function inBrackets(thing: string, text: string, people: readonly string[]): string[] {
@@ -143,10 +155,11 @@ export function checkEach(each: z.infer<typeof saidOfEach>["each"], flat: readon
       // "Grandma's box came. A kite for Leo, and for me a coat that was Grandpa's": all of it is from her.
       const isOutOfIt = sender !== null && about !== "" && !HANDED_OVER.test(about) && text.indexOf(about) > sender.at && !goes.get(to)?.some((one) => sender.names.includes(one));
       if (isOutOfIt) goes.set(from, sender.names);
-      if (FROM_US.test(about) && goes.get(from)?.includes("me")) goes.set(from, ["us"]);
+      if ((FROM_US.test(about) || isOnOurList(all[index]?.words ?? "", text)) && goes.get(from)?.includes("me")) goes.set(from, ["us"]);
       if (TO_US.test(about) && goes.get(to)?.includes("me")) goes.set(to, ["us"]);
     }
-    return { about, goes };
+    const isBought = BOUGHT_IT.test(about) && !CALLED_PRESENTS.test(about) && others.every(({ name, kind }) => kind === "person" || !(one?.details ?? []).some(({ detail, said }) => norm(detail) === norm(name) && said.some((its) => isIn(its, about))));
+    return { about, goes, isBought };
   });
 
   if (from && to) {
@@ -170,12 +183,12 @@ export function checkEach(each: z.infer<typeof saidOfEach>["each"], flat: readon
 
   // Nobody is at both ends, and what somebody bought for themselves is no present.
   const isMine = (said: readonly string[] | undefined) => said !== undefined && said.length > 0 && said.every((one) => one === "me" || one === "us");
-  const kept = read.flatMap(({ about, goes }, index) => {
+  const kept = read.flatMap(({ about, goes, isBought }, index) => {
     const thing = all[index];
     const isNobodys = others.every(({ name, kind }) => kind !== "person" || goes.get(name)?.length === 0);
     if (!thing || (added.includes(thing.words) && isNobodys)) return [];
     if (from && to && isMine(goes.get(from)) && isMine(goes.get(to))) {
-      if (FOR_ONESELF.test(about)) return [];
+      if (FOR_ONESELF.test(about) || isBought) return [];
       goes.set(I_WAS_GIVEN.test(about) ? from : to, []);
     }
     return [{ thing, goes }];

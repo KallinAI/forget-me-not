@@ -26,7 +26,7 @@ import { asker } from "./read.ts";
  */
 
 /** Up to so many words a note is read well in one go. */
-export const READ_WELL = 40;
+const READ_WELL = 40;
 export const isLong = (told: string) => told.trim().split(/\s+/).length > READ_WELL;
 
 const PEOPLE = `Someone wrote a note about their day. List the name of every person in it, as the note writes it, in the order they come up. Family without a name counts too: "mom", "my brother". Go through the note from the first word to the last, so that nobody is left out. Leave out places, titles, and groups like "the kids".`;

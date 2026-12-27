@@ -1,6 +1,6 @@
 import { plainTown, type TownCalled, townsCalled } from "../connect/towns.ts";
 import { literally, norm, words } from "./match.ts";
-import { isSomewhere, sentencesOf, whoDid, withCapitals } from "./oldNoteRules.ts";
+import { isSomewhere, isTheCar, sentencesOf, whoDid, withCapitals } from "./oldNoteRules.ts";
 
 /**
  * Which towns a note speaks of. The model names a restaurant or a park and
@@ -42,8 +42,8 @@ const theyAreIn = (names: readonly string[]) =>
   new RegExp(`(?<![\\p{L}'’])(?:${[...names.filter((name) => name.length > 2).map(literally), "(?:my|our|her|his|their)\\s\\p{L}+"].join("|")})(?:['’]?s|\\s(?:is|was|lives|lived))(?:\\s(?:still|back|now|again|currently|staying|living|stuck|off|away|out|up|down|over|both|all))*\\s$`, "iu");
 
 const RELATED = "(?:sisters?|brothers?|mother|father|mom|mum|dad|parents|folks|(?:grand)?(?:son|daughter|kid|child|children|parent|mother|father)s?|grandma|grandpa|aunts?|uncles?|cousins?|nieces?|nephews?|wife|husband|ex|partner|girlfriend|boyfriend|friends?|roommates?|mates?|in-laws)";
-/** "Teresa from Omaha", "a guy all the way from Santa Rosa", "a client from Nashik". */
-const IS_FROM = new RegExp(`(?:${NAME}|\\b(?:guys?|man|men|woman|women|lady|girl|boy|people|someone|somebody|anyone|neighbou?rs?|couple|team|crew|clients?|customers?|patients?|students?|tourists?|visitors?|guests?|drivers?|buyers?|vendors?|${RELATED}))\\s(?:(?:all the way|up|down|over|in|visiting|who (?:came|drove|flew)(?: in| up| down| over)?)\\s)*$`, "u");
+/** "Teresa from Omaha", "a guy all the way from Santa Rosa", "a client from Nashik", and not "Home from Duluth". */
+const IS_FROM = new RegExp(`(?:${NAME}(?<!(?<!\\p{L})${WENT})|\\b(?:guys?|man|men|woman|women|lady|girl|boy|people|someone|somebody|anyone|neighbou?rs?|couple|team|crew|clients?|customers?|patients?|students?|tourists?|visitors?|guests?|drivers?|buyers?|vendors?|${RELATED}))\\s(?:(?:all the way|up|down|over|in|visiting|who (?:came|drove|flew)(?: in| up| down| over)?)\\s)*$`, "u");
 /** "His sister in Amarillo", "my cousin over in Tulsa". */
 const THEIR_FOLKS = new RegExp(`(?<![\\p{L}'’])(?:my|our|his|her|their|\\p{L}+['’]s)\\s(?:\\p{L}+\\s)?${RELATED}\\s(?:(?:out|over|down|up|back|who lives|living)\\s)*$`, "iu");
 /** "He put his coat on and drove to some shop in Leicester", "u cant drive to kmart": where somebody else goes, lives or works. */
@@ -55,19 +55,23 @@ const isTheirWay = (how: string | undefined, before: string, named: readonly str
   if (!who || who.isMe || /\b(?:i|me|we|us)\b/i.test(who.did) || who.did.trim().split(/\s+/).length > SO_MANY) return false;
   return how === "from" || GOES_THERE.test(who.did) || (how === "in" && IS_IN.test(who.did));
 };
+/** "Mowed the lawn after getting back from Duluth": that says when it was. "Home from Duluth" by itself says that you were there. */
+const BACK_BY_THEN = /\b(?:after|since|once|when|before|until|till|now that|as soon as)\s+(?:(?:i|we)\s+)?(?:(?:had|have|just|finally|only|both|all)\s+)*(?:(?:getting|got|gotten|get|coming|came|come|arriving|arrived|being|were|was|driving|drove|flying|flew)\s+)?(?:(?:back|home|returning|returned|return)\s+)+$/iu;
 /** "The woman who sits near the Pune gate": something called after it. */
 const NEAR_THE = /\b(?:near|behind|beyond|opposite|by)\s+the\s+$/iu;
 /**
  * Whether a place is none of yours, every time the note names it: somebody else
  * is there ("Mom is still in Tucson"), comes from there or goes there ("the kids
- * drove to Leicester"), something is booked there or called after it. `named`
- * is everybody the note names, since where nobody uses capitals nothing else
- * tells who is somebody.
+ * drove to Leicester"), something is booked there or called after it, or you had
+ * come back from there by then. `named` is everybody the note names, since where
+ * nobody uses capitals nothing else tells who is somebody.
  */
 export function isWhereTheyAre(place: string, told: string, named: readonly string[]): boolean {
   const theirs = theyAreIn(named);
   const stands = sentencesOf(told).flatMap((sentence) => [...sentence.matchAll(new RegExp(`(?<![\\p{L}'’])(?:(in|at|to|from)\\s+(?:the\\s+)?)?${literally(place.trim())}(?![\\p{L}\\p{N}])`, "giu"))].map(({ 0: found, 1: how, index }) => ({ how: how?.toLowerCase(), before: sentence.slice(0, index), after: sentence.slice(index + found.length) })));
+  if (isTheCar(place, told)) return true;
   return stands.length > 0 && stands.every(({ how, before, after }) => {
+    if (how === "from" && BACK_BY_THEN.test(before)) return true;
     if (how === undefined) return NEAR_THE.test(before) && /^\s+\p{Ll}{3}/u.test(after);
     if (isTheirWay(how, before, named) || (how !== "to" && THEIR_FOLKS.test(before))) return true;
     return how === "from" ? IS_FROM.test(before) || named.some((name) => norm(before).endsWith(norm(name))) : how !== "to" && (SOMEBODY_IS.test(before) || theirs.test(before) || BOOKED.test(before));
