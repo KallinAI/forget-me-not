@@ -31,6 +31,10 @@ const wordsIn = (text: string) => text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
 const tells = (text: string) =>
   text.split(/[.!?;,]\s+|\s[-–—]\s/).some((part) => HAPPENED.test(part)) || WITH_SOMEONE.test(text) || isSentence(text) || wordsIn(text) >= 8 || (wordsIn(text) >= 4 && inSmallLetters(text) >= 0.5);
 
+/** "Moved to Duluth", "We bought the boat": what a year of a life is told by. "We Bought a Zoo" is a film. */
+const DID_THEN =
+  /^(?:(?:I|We|i|we)\s+(?=\p{Ll}))?(?:[Ff]inally\s+|[Ff]irst\s+)?(?:[Mm]et|[Ww]ent|[Gg]ot|[Tt]ook|[Mm]ade|[Vv]isited|[Mm]oved|[Ff]lew|[Dd]rove|[Ll]eft|[Aa]rrived|[Ss]tayed|[Bb]ought|[Ss]old|[Qq]uit|[Gg]raduated|[Ss]tarted|[Ff]inished|[Jj]oined|[Mm]arried|[Aa]dopted|[Ll]ost|[Ll]earned|[Rr]etired|[Oo]pened|[Bb]egan|[Cc]hanged|[Bb]roke|[Bb]uilt)\s+\S/u;
+
 /** Words for notes themselves, and for when and where somebody wrote them. */
 const OF_NOTES = new Set(
   "journal journals diary diaries log logs note notes notebook day days daily week weeks month months year years entry entries memory memories calendar timeline misc stuff thing things everything backup personal old other random happened wrote written copied exported phone iphone computer laptop early mid late spring summer fall autumn winter jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov november dec december".split(" "),
@@ -69,6 +73,9 @@ export function splitDated(written: string): { dated: DatedNote[]; rest: string;
   /** "10/12" is a day where every line ends like that. Scores are all out of the same number. */
   const inNumbers = ends.flatMap((end) => (end?.numbers && !hasYear(end.date) ? [end.date.slice(-2)] : []));
   const endInDays = inNumbers.length >= 3 && inNumbers.length * 2 > rows.length && new Set(inNumbers).size > 1;
+  /** "2014 Moved to Duluth": a list of films has its years in front as well, but few of those are called like that. */
+  const years = leads.flatMap((lead) => (lead?.date.length === 4 && !lead.apart && !lead.loose && !lead.alone ? [lead.rest] : []));
+  const yearsTell = years.filter((rest) => DID_THEN.test(rest)).length * 2 > years.length;
   const pieces: Piece[] = [];
   const taken = new Set<number>();
   /** Lines without a date that are on no list by its heading. */
@@ -174,7 +181,7 @@ export function splitDated(written: string): { dated: DatedNote[]; rest: string;
     // "5/12/19 - dinner with Sam"
     const isYear = lead?.date.length === 4;
     const leaves = !list || ((row.gap || !list.did) && lead !== null && lead !== undefined && !isYear && tells(lead.rest));
-    if (lead && !isOnlyDate && leaves && (!isYear || lead.loose || (lead.apart && tells(lead.rest)))) {
+    if (lead && !isOnlyDate && leaves && (!isYear || lead.loose || (lead.apart ? tells(lead.rest) : yearsTell))) {
       list = null;
       start(row, lead.date, lead.rest);
       return;
@@ -189,6 +196,10 @@ export function splitDated(written: string): { dated: DatedNote[]; rest: string;
       start(row, `${period}-${nth.day}`, nth.rest);
       return;
     }
+
+    // "Books to read: Dune, Circe" right under a day is a list of its own. "Food: dumplings, tea" is what there was that day.
+    const [name] = unrolled([row]).length > 1 ? row.text.split(":") : [];
+    if (open && name && ["todo", "best"].includes(useIn(name, sortIn(name)) ?? "")) return;
 
     if (open && !list) {
       const goesOn = open.whole || row.indent > open.indent || (!row.bullet && !ends[at] && (!row.gap || isSentence(row.text) || wordsIn(row.text) >= 8));

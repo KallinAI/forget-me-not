@@ -565,4 +565,40 @@ February 2019 journal
     ],
     tag: "concerts",
   },
+  {
+    about: "a life in years, with nothing between the year and what happened",
+    text: `2009 Left home for Duluth
+2012 Met Tessa at choir
+2014 We bought the boat
+2017 Adopted Biscuit
+2021 First year of the greenhouse`,
+    right: [
+      ["2009", "Left home for Duluth"],
+      ["2012", "Met Tessa at choir"],
+      ["2014", "We bought the boat"],
+      ["2017", "Adopted Biscuit"],
+      ["2021", "First year of the greenhouse"],
+    ],
+  },
+  {
+    about: "films with their year in front, some called after something that happened",
+    text: `1995 Heat
+2011 We Bought a Zoo
+2014 Left Behind`,
+    right: [],
+    lists: { "": ["1995 Heat", "2011 We Bought a Zoo", "2014 Left Behind"] },
+  },
+  {
+    about: "a list in one line right under a day, and what there was to eat on another",
+    text: `5/12/19 dinner with Tessa, she brought the good cheese
+books to read: Dune, Circe, Emma, Piranesi, Walden, Babel, Rebecca, Coraline
+we talked until the candles were out
+5/14/19 lunch with Priya
+food: dumplings, noodles, three kinds of tea and a pear tart`,
+    right: [
+      ["2019-05-12", "dinner with Tessa, she brought the good cheese\nwe talked until the candles were out"],
+      ["2019-05-14", "lunch with Priya\nfood: dumplings, noodles, three kinds of tea and a pear tart"],
+    ],
+    lists: { "books to read": ["Dune", "Circe", "Emma", "Piranesi", "Walden", "Babel", "Rebecca", "Coraline"] },
+  },
 ];
