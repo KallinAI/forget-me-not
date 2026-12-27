@@ -321,6 +321,24 @@ await seen("This is how your note was read.");
 await page.waitForTimeout(300);
 say("nothing sticks out on a narrow page", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 await shot("narrow");
+
+// ── A link that is longer than the page ──
+const LINK = "https://example.test/a/very/long/link/without/any/spaces/abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789";
+/** The buttons whose names begin like this, and those of them that are not all on the page. */
+const offPage = async (name) => {
+  const all = await button(name, false).all();
+  const boxes = await Promise.all(all.map((one) => one.boundingBox()));
+  return { all: all.length, off: boxes.filter((its) => !its || its.x < 0 || its.x + its.width > 390).length };
+};
+await button("Back to the note").click();
+await box("Your note").fill(`To read\n- ${LINK}\n- Dune\n\n5/12/19 - ${LINK}`);
+await button("Read it").click();
+await seen("This is how your note was read.");
+await until(async () => !(await has("Not read yet")));
+await page.waitForTimeout(300);
+const [change, leave] = [await offPage("Change "), await offPage("Leave ")];
+say("a link that is longer than the page pushes no button off it", change.all >= 3 && leave.all >= 3 && change.off + leave.off === 0, JSON.stringify([change, leave]));
+await shot("narrow-link");
 say("no errors in the page", errors.length === 0, errors.join(" | ").slice(0, 400));
 console.log(failed ? `${failed} FAILED` : "all ok");
 await browser.close();

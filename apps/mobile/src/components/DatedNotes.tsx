@@ -423,6 +423,6 @@ function makeStyles(theme: Theme) {
     chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
     actions: { flexDirection: "row", flexWrap: "wrap", gap: space.xl },
     editor: { backgroundColor: theme.background, borderRadius: 12, padding: space.md, gap: space.md },
-    grow: { flex: 1 },
+    grow: { flex: 1, minWidth: 0 },
   });
 }
