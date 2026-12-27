@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, KeyboardAvoidingView, Pressable, ScrollVie
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useButtonInSight } from "@/lib/useBringUp";
+import { phoneIsFull } from "./phoneIsFull";
 import { queue } from "./queue";
 
 export function BigButton(props: {
@@ -67,6 +68,8 @@ export function SeveralNotes({ text, files = 0 }: { text: string; files?: number
 }
 
 export function errorMessage(error: unknown): string {
+  // Whatever did not fit any more says so in its own way, for programmers.
+  if (phoneIsFull()) return "Your phone is full. Free some space and try again.";
   return error instanceof Error ? error.message : "Something went wrong. Please try again.";
 }
 

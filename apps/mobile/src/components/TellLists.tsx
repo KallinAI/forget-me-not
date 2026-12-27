@@ -7,7 +7,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useLocalNotes } from "@/capture/hooks";
 import { queue } from "@/capture/queue";
 import type { LocalNote } from "@/capture/types";
-import { BigButton } from "@/capture/ui";
+import { BigButton, errorMessage } from "@/capture/ui";
 import { api } from "@/lib/api";
 import { keepWords, keptWords } from "@/lib/keep";
 import { changesBy, taggedBy } from "@/lib/lists";
@@ -63,7 +63,7 @@ export function TellLists({ userId }: { userId: string }) {
         placeholder="Start a list of ramen places to try"
         maxLength={20_000}
       />
-      {tell.error ? <Text style={styles.problem}>{tell.error.message}</Text> : null}
+      {tell.error ? <Text style={styles.problem}>{errorMessage(tell.error)}</Text> : null}
       <View style={styles.row}>
         <BigButton label="Add it" onPress={() => tell.mutate(text)} disabled={text.trim() === ""} busy={tell.isPending} />
       </View>

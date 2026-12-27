@@ -6,7 +6,7 @@ import { Link, useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { queue } from "@/capture/queue";
-import { BigButton, SeveralNotes } from "@/capture/ui";
+import { BigButton, errorMessage, SeveralNotes } from "@/capture/ui";
 import { clockSpan, countPhotos, formatDay } from "@/lib/format";
 import { keepWords, keptWords } from "@/lib/keep";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
@@ -126,7 +126,7 @@ export function PhotoGroup(props: {
               {...props.sight.box}
             />
             <SeveralNotes text={text} />
-            {save.error ? <Text style={styles.problem}>{save.error.message}</Text> : null}
+            {save.error ? <Text style={styles.problem}>{errorMessage(save.error)}</Text> : null}
             <View style={styles.actions}>
               <BigButton label="Save and next" onPress={send} busy={save.isPending} disabled={props.busy || !hasWords} />
               {/* A browser has no way to record here yet. With words in the box, a recording would leave them behind. */}

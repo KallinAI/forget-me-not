@@ -6,6 +6,7 @@ import { type ComponentRef, useEffect, useLayoutEffect, useRef, useState } from 
 import { ActivityIndicator, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { fileSize } from "@/capture/fileSize";
+import { phoneIsFull } from "@/capture/phoneIsFull";
 import { queue } from "@/capture/queue";
 import type { CapturedFile } from "@/capture/types";
 import { BigButton, errorMessage, Problem, SeveralNotes } from "@/capture/ui";
@@ -218,9 +219,11 @@ export default function ShareScreen() {
           {shared.unreadable > 0 ? (
             <Problem
               message={
-                shared.unreadable === 1
-                  ? "One file could not be read from the other app. Go back and share it again."
-                  : `${shared.unreadable} files could not be read from the other app. Go back and share them again.`
+                phoneIsFull()
+                  ? "Your phone is full. Free some space, go back and share again."
+                  : shared.unreadable === 1
+                    ? "One file could not be read from the other app. Go back and share it again."
+                    : `${shared.unreadable} files could not be read from the other app. Go back and share them again.`
               }
             />
           ) : null}

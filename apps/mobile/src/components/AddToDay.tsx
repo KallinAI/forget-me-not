@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { queue } from "@/capture/queue";
-import { BigButton, SeveralNotes } from "@/capture/ui";
+import { BigButton, errorMessage, SeveralNotes } from "@/capture/ui";
 import type { CaptureKind } from "@/lib/capture";
 import { today } from "@/lib/format";
 import { keepWords, keptWords } from "@/lib/keep";
@@ -56,7 +56,7 @@ export function AddToDay({ date, userId, hint }: { date: string; userId: string;
         placeholder="Lunch with Sam at the noodle place"
       />
       <SeveralNotes text={text} />
-      {add.error ? <Text style={styles.problem}>{add.error.message}</Text> : null}
+      {add.error ? <Text style={styles.problem}>{errorMessage(add.error)}</Text> : null}
       <View style={styles.row}>
         <BigButton label="Add" onPress={() => add.mutate(text)} disabled={text.trim() === ""} busy={add.isPending} accessibilityLabel="Add to this day" />
         {/* A browser has no way to record or take a photo here yet. */}
