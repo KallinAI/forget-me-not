@@ -1,6 +1,10 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
+import { pauseBirthdays } from "@/notify/birthdays";
+import { pauseEvening } from "@/notify/evening";
+import { withTimeLimit } from "./api";
 import { authClient } from "./auth";
+import { clearDrafts } from "./drafts";
 
 /**
  * Whose pages are open, and when they go: when somebody logs out, and before somebody else's come.
@@ -31,10 +35,27 @@ if (Platform.OS === "web" && typeof window !== "undefined") {
   });
 }
 
-/** The one way to log out. Your pages go with it. */
-export function logOut() {
+/** Your pages go, with what you wrote in them and what the phone still had to say to you. */
+function leave(): void {
   setLoggedOut(true);
-  return authClient.signOut();
+  clearDrafts();
+  void pauseEvening();
+  void pauseBirthdays();
+}
+
+/** How long the server may take to log you out. */
+const OUT_WITHIN_MS = 20_000;
+
+/**
+ * The one way to log out. False when that did not work: a browser cannot let go of its login by itself, so without the
+ * server you are still logged in, and everything stays as it is. A phone can, and does so before it asks the server.
+ */
+export async function logOut(): Promise<boolean> {
+  const byItself = Platform.OS !== "web";
+  if (byItself) leave();
+  const isOut = await withTimeLimit(OUT_WITHIN_MS, (signal) => authClient.signOut({ fetchOptions: { signal } })).then(({ error }) => !error, () => false);
+  if (isOut && !byItself) leave();
+  return isOut || byItself;
 }
 
 /** For the layout: whose pages are open. Null when there are none, and for a moment before somebody else's come. */

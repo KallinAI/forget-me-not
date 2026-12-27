@@ -130,7 +130,7 @@ await new Promise((resolve) => setTimeout(resolve, 1500));
 say("closing the tab from the start page with an entry half written asks first", asked);
 if (!second.isClosed()) await second.close();
 
-// ---- Logging out takes half-written entries with it -----------------------------------------
+// ---- Logging out takes half-written entries with it, and asks before that --------------------
 await page.goto(base, { waitUntil: "networkidle" });
 await home();
 await row().click();
@@ -142,7 +142,30 @@ await page.getByRole("link", { name: "Open import and export", exact: true }).cl
 await page.getByLabel("Your note", { exact: true }).fill("Films to see\n- Tampopo");
 await page.goBack();
 await home();
-await page.getByText("Log out").click();
+const question = page.getByText("Something you wrote or changed is not saved yet. It is gone when you log out.", { exact: true });
+const comes = (what) => what.waitFor({ timeout: 5000 }).then(() => true, () => false);
+await button("Log out").click();
+say("logging out with something half written asks first", await comes(question));
+await shot("40-log-out-asks");
+await button("Stay logged in").click();
+say("and you can stay", (await question.count()) === 0 && (await button("Log out").count()) === 1);
+await page.route("**/api/auth/sign-out", (route) => route.abort());
+await button("Log out").click();
+await button("Yes, log out").click();
+say("without a connection it says that you are still logged in", await comes(page.getByText("Could not reach the server, so you are still logged in. Check your connection and try again.", { exact: true })));
+await shot("41-log-out-did-not-work");
+await row().click();
+const title = await page.getByLabel("Title").inputValue();
+await page.goBack();
+await home();
+await page.getByRole("link", { name: "Open import and export", exact: true }).click();
+const toImport = await page.getByLabel("Your note", { exact: true }).filter({ visible: true }).inputValue();
+await page.goBack();
+await home();
+say("and what you wrote is still there", title === "Private thought" && toImport === "Films to see\n- Tampopo");
+await page.unroute("**/api/auth/sign-out");
+await button("Log out").click();
+await button("Yes, log out").click();
 await page.getByPlaceholder("you@example.com").waitFor({ timeout: 15000 });
 await page.getByPlaceholder("you@example.com").fill(email);
 const codes = () => [...readFileSync(logFile, "utf8").matchAll(/login code is (\d{6})/g)].map((m) => m[1]);
@@ -160,6 +183,20 @@ await button("Write an entry by hand").waitFor({ timeout: 15000 });
 say("after logging out and in again, the half-written entry is gone", (await page.getByLabel("Title").count()) === 0);
 await page.getByRole("link", { name: "Open import and export", exact: true }).filter({ visible: true }).click();
 say("and so is a note that was to be imported", (await page.getByLabel("Your note", { exact: true }).filter({ visible: true }).inputValue()) === "");
+
+// In a small window the button is at the very end of the start page.
+await page.setViewportSize({ width: 412, height: 915 });
+await page.goto(base, { waitUntil: "networkidle" });
+await page.getByLabel("Journal entry", { exact: true }).fill("Walked home");
+await button("Log out").click();
+say("words in the box on the start page count too", await comes(question));
+const isInSight = (what) => what.evaluate((its) => { const { x, y, width, height } = its.getBoundingClientRect(); return its.contains(document.elementFromPoint(x + width / 2, y + height / 2)); });
+await page.waitForTimeout(300);
+say("and the question comes into sight there, with both answers", (await isInSight(question)) && (await isInSight(button("Yes, log out"))) && (await isInSight(button("Stay logged in"))));
+await shot("42-log-out-asks-small");
+await page.keyboard.press("Escape");
+await page.waitForTimeout(300);
+say("Escape stays, with the words still in the box", (await question.count()) === 0 && (await page.getByLabel("Journal entry", { exact: true }).inputValue()) === "Walked home");
 
 console.log(errors.length ? `page errors:\n${errors.join("\n")}` : "no page errors");
 say("nothing went wrong in the page", errors.length === 0);

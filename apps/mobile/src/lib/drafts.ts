@@ -1,6 +1,7 @@
+import { useEffect } from "react";
 import { Platform } from "react-native";
 import type { Draft } from "@/components/EntryEditor";
-import { forgetWords, keepWords, keptWords } from "./keep";
+import { areWordsKept, forgetWords, keepWords, keptWords } from "./keep";
 import { forgetPastedNotes, isNotePasted } from "./pastedNote";
 import type { PageDraft } from "./shares";
 
@@ -58,6 +59,21 @@ export function keepPageDraft(userId: string, page: string, draft: PageDraft | n
   if (draft) pages.set(key(userId, page), draft);
   else pages.delete(key(userId, page));
 }
+
+/** Forms with something in them that is kept nowhere else. */
+const forms = new Set<object>();
+/** For a form: whether something in it would be lost now. */
+export function useUnsaved(isUnsaved: boolean): void {
+  useEffect(() => {
+    if (!isUnsaved) return;
+    const form = {};
+    forms.add(form);
+    return () => void forms.delete(form);
+  }, [isUnsaved]);
+}
+
+/** Whether something was written or chosen, on this page or another, that logging out takes along. */
+export const isAnythingUnsaved = (): boolean => forms.size > 0 || drafts.size > 0 || pages.size > 0 || isNotePasted() || areWordsKept();
 
 /** For logging out. */
 export function clearDrafts(): void {

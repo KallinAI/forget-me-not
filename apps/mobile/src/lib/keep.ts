@@ -22,6 +22,16 @@ export function keepWords(key: string, words: string): void {
   }
 }
 
+/** Whether there are any, whatever they are about. */
+export function areWordsKept(): boolean {
+  try {
+    return Object.keys(window.localStorage).some((key) => key.startsWith(PREFIX) && window.localStorage.getItem(key)?.trim());
+  } catch {
+    // As above.
+    return false;
+  }
+}
+
 /** For logging out. */
 export function forgetWords(): void {
   try {

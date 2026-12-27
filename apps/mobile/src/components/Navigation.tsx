@@ -1,20 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { type Href, Link, useGlobalSearchParams, usePathname } from "expo-router";
-import { type ReactNode, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queue } from "@/capture/queue";
 import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
-import { clearDrafts } from "@/lib/drafts";
+import { isAnythingUnsaved } from "@/lib/drafts";
 import { KIND_HEADINGS, KIND_ORDER, plural } from "@/lib/format";
 import { canPickFile } from "@/lib/pickFile";
 import { SHARES } from "@/lib/shares";
 import { caption, space, useTheme, walnut } from "@/lib/theme";
 import { useKeyboardVisible } from "@/lib/useBarBelow";
+import { useEscape } from "@/lib/useEscape";
 import { logOut } from "@/lib/whosePages";
-import { pauseBirthdays } from "@/notify/birthdays";
-import { pauseEvening } from "@/notify/evening";
 import { Brand, LightSwitch } from "./Brand";
 import { Icon, type IconName } from "./Icon";
 
@@ -96,45 +95,72 @@ function IndexLinks({ paper = false }: { paper?: boolean }) {
   );
 }
 
-/** Notes that are not sent yet stay on this phone when you log out, and nobody else gets them. Whoever leaves for good should know. */
-async function mayLogOut(): Promise<boolean> {
+const UNSAVED = ["Something you wrote or changed is not saved yet", "It is gone when you log out."] as const;
+
+/**
+ * What to know before logging out, a title and more about it, or null. Notes that are not sent yet stay on this
+ * phone and nobody else gets them, but whoever leaves for good should know. Words that are not saved go.
+ */
+async function beforeLogOut(): Promise<readonly [title: string, more: string] | null> {
   const left = (await queue.list().catch(() => [])).filter(({ synced }) => !synced).length;
-  if (left === 0) return true;
-  return new Promise((resolve) => {
-    Alert.alert(
-      `${plural(left, "note is", "notes are")} not sent yet`,
-      `${left === 1 ? "It stays on this phone and is" : "They stay on this phone and are"} sent when you log in here again.`,
-      [
-        { text: "Stay logged in", style: "cancel", onPress: () => resolve(false) },
-        { text: "Log out", onPress: () => resolve(true) },
-      ],
-      { cancelable: true, onDismiss: () => resolve(false) },
-    );
-  });
+  const isUnsaved = isAnythingUnsaved();
+  if (left === 0) return isUnsaved ? UNSAVED : null;
+  const stays = `${left === 1 ? "It stays on this phone and is" : "They stay on this phone and are"} sent when you log in here again.`;
+  return [`${plural(left, "note is", "notes are")} not sent yet`, isUnsaved ? `${stays}\n\n${UNSAVED.join(". ")}` : stays];
 }
 
 function Account({ paper = false }: { paper?: boolean }) {
   const theme = useTheme();
   const email = authClient.useSession().data?.user.email;
+  const [asks, setAsks] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [didNotGo, setDidNotGo] = useState(false);
+  const stay = useRef<ComponentRef<typeof Pressable>>(null);
   const color = paper ? theme.muted : walnut.quiet;
+  useEscape(asks || undefined, () => setAsks(false));
+  // At the end of a page the question opens out of sight. Whatever gets the focus is brought into sight.
+  useEffect(() => {
+    if (asks) stay.current?.focus();
+  }, [asks]);
+
+  async function leave() {
+    setAsks(false);
+    setBusy(true);
+    setDidNotGo(!(await logOut()));
+    setBusy(false);
+  }
+
+  async function press() {
+    setDidNotGo(false);
+    const know = await beforeLogOut();
+    if (!know) return leave();
+    // A browser has no such window.
+    if (Platform.OS === "web") return setAsks(true);
+    Alert.alert(
+      ...know,
+      [
+        { text: "Stay logged in", style: "cancel" },
+        { text: "Log out", onPress: leave },
+      ],
+      { cancelable: true },
+    );
+  }
+
+  const says = asks ? UNSAVED.join(". ") : didNotGo ? "Could not reach the server, so you are still logged in. Check your connection and try again." : null;
   return (
     <View style={[styles.account, paper && { borderTopColor: theme.border }]}>
       <Text style={{ color, fontSize: 13 }} numberOfLines={1}>{email}</Text>
-      <Pressable
-        onPress={async () => {
-          if (!(await mayLogOut())) return;
-          clearDrafts();
-          void pauseEvening();
-          void pauseBirthdays();
-          void logOut();
-        }}
-        accessibilityRole="button"
-        hitSlop={6}
-        style={styles.logout}
-      >
+      {says ? <Text style={{ color: paper ? theme.text : walnut.ink, fontSize: 14, lineHeight: 20 }} accessibilityRole="alert">{says}</Text> : null}
+      <Pressable onPress={asks ? leave : press} disabled={busy} aria-busy={busy} accessibilityRole="button" hitSlop={6} style={styles.logout}>
         <Icon name="logout" size={16} color={color} />
-        <Text style={{ color, fontSize: 14 }}>Log out</Text>
+        <Text style={{ color, fontSize: 14 }}>{asks ? "Yes, log out" : busy ? "Logging out…" : "Log out"}</Text>
       </Pressable>
+      {/* Where the button was, so that a second click by mistake does no harm. */}
+      {asks ? (
+        <Pressable ref={stay} onPress={() => setAsks(false)} accessibilityRole="button" hitSlop={6} style={styles.stay}>
+          <Text style={{ color, fontSize: 14 }}>Stay logged in</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -215,6 +241,7 @@ const styles = StyleSheet.create({
   space: { flex: 1 },
   account: { paddingTop: 17, paddingHorizontal: space.md, gap: space.sm, borderTopColor: walnut.edge, borderTopWidth: 1, alignItems: "flex-start" },
   logout: { flexDirection: "row", gap: space.sm, alignItems: "center", paddingVertical: space.xs },
+  stay: { paddingLeft: 16 + space.sm, paddingVertical: space.xs },
   light: { alignItems: "flex-start", paddingLeft: space.md, marginVertical: -14 },
   tabs: { flexDirection: "row", justifyContent: "space-evenly", paddingTop: 5, backgroundColor: walnut.base, borderTopColor: walnut.edge, borderTopWidth: 1 },
   tab: { alignItems: "center", justifyContent: "center", flex: 1, minHeight: 51, gap: 4 },

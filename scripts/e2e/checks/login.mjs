@@ -152,7 +152,9 @@ await page.goto(`${base}/thing/${nell}`, { waitUntil: "networkidle" });
 await button("Change what is known about Nell Brandt").click();
 await box("Notes").fill("Gone by then");
 await button("Log out").click();
-say("and logging out here closes this one", await loginIsUp() && !(await has(ENDED)) && (await page.getByLabel("Notes", { exact: true }).count()) === 0 && !(await page.content()).includes("Nell"));
+say("logging out here asks first, for what is in an open form", await seen("Something you wrote or changed is not saved yet. It is gone when you log out."));
+await button("Yes, log out").click();
+say("and then closes this one", await loginIsUp() && !(await has(ENDED)) && (await page.getByLabel("Notes", { exact: true }).count()) === 0 && !(await page.content()).includes("Nell"));
 await shot("login-logged-out");
 
 // ── A code that does not work ──────────────────────────────────────────────

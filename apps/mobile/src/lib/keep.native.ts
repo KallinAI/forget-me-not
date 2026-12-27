@@ -21,6 +21,15 @@ export function keepWords(key: string, words: string): void {
   }
 }
 
+/** Whether there are any, whatever they are about. */
+export function areWordsKept(): boolean {
+  try {
+    return Storage.getAllKeysSync().some((key) => key.startsWith(PREFIX) && Storage.getItemSync(key)?.trim());
+  } catch {
+    return false;
+  }
+}
+
 /** For logging out. */
 export function forgetWords(): void {
   try {
