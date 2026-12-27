@@ -73,7 +73,7 @@ function makeStyles(theme: Theme) {
     link: { color: theme.accent, fontWeight: "600" },
     actions: { flexDirection: "row", gap: space.xl },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
-    muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1 },
+    muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1, minWidth: 0 },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });
 }

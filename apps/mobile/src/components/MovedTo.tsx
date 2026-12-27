@@ -29,7 +29,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     moved: { backgroundColor: theme.chip, borderRadius: 14, padding: space.md, gap: space.xs },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
-    text: { color: theme.text, fontSize: 15, lineHeight: 21, flexShrink: 1 },
+    text: { color: theme.text, fontSize: 15, lineHeight: 21, flexShrink: 1, minWidth: 0 },
     link: { color: theme.accent, fontWeight: "600" },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });

@@ -195,14 +195,15 @@ function makeStyles(theme: Theme) {
     dateLink: { color: theme.warm },
     edit: { color: theme.accent, fontSize: 14, fontWeight: "600" },
     suggested: { color: theme.muted, fontSize: 13, fontStyle: "italic" },
-    title: { color: theme.text, fontSize: 20, lineHeight: 27, letterSpacing: -0.35, fontFamily: display },
+    // In a browser a word as long as a link would be as wide as it likes, here and in every row that has no `minWidth` for its words.
+    title: { color: theme.text, fontSize: 20, lineHeight: 27, letterSpacing: -0.35, fontFamily: display, maxWidth: "100%" },
     grow: { flex: 1, alignItems: "flex-start" },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18, marginTop: space.xs },
     body: { color: theme.text, fontFamily: prose, fontSize: 17, lineHeight: 27 },
     read: { alignSelf: "flex-start", paddingTop: space.sm, paddingBottom: space.xs },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: space.xs },
     entity: { backgroundColor: theme.tint, flexDirection: "row", gap: 5, alignItems: "center", maxWidth: "100%", borderRadius: 7, paddingHorizontal: 9, paddingVertical: 6 },
-    detail: { color: theme.accent, fontSize: 13, lineHeight: 18, flexShrink: 1 },
+    detail: { color: theme.accent, fontSize: 13, lineHeight: 18, flexShrink: 1, minWidth: 0 },
     chip: {
       backgroundColor: theme.chip,
       color: theme.text,

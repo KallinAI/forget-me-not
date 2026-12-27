@@ -136,9 +136,9 @@ function makeStyles(theme: Theme) {
     heading: { ...heading, color: theme.text },
     row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
     lines: { flexShrink: 1, gap: space.xs },
-    text: { color: theme.text, fontSize: 15, lineHeight: 22, flexShrink: 1 },
+    text: { color: theme.text, fontSize: 15, lineHeight: 22, flexShrink: 1, minWidth: 0 },
     link: { color: theme.accent, fontWeight: "600" },
-    muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1 },
+    muted: { color: theme.muted, fontSize: 15, lineHeight: 21, flexShrink: 1, minWidth: 0 },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });
 }

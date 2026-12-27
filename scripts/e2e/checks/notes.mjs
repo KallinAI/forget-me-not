@@ -248,6 +248,35 @@ await play.first().click();
 say("one that the browser cannot play says so, and what to do", await seen("This browser could not play the video. Try again, or watch it in another browser or in the app on a phone.", true) && (await play.count()) === 1 && (await player.count()) === 1);
 await shot("notes-video-problem");
 
+// ── A note that is one long link ───────────────────────────────────────────
+const LINK = "https://example.test/a/very/long/link/without/any/spaces/abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789";
+const SENT = "2026-01-18";
+/** Whether something ends before the edge of the page. */
+const fits = async (its) => { await its.first().waitFor(); const { x, width } = await its.first().boundingBox(); return x > 0 && Math.round(x + width) <= 430 - 16; };
+await page.goto(`${base}/day/${SENT}`, { waitUntil: "networkidle" });
+await box("What happened that day?").fill(LINK);
+await button("Add to this day").click();
+const heading = visible(LINK, true).first();
+const edit = button(`Edit ${LINK}`);
+await edit.waitFor();
+const [its, beside] = [await heading.boundingBox(), await edit.boundingBox()];
+say("a note that is one long link goes on in the next line, beside Edit", its.x + its.width <= beside.x && (await fits(edit)), `${its.x + its.width} and ${beside.x}`);
+await shot("notes-long-link");
+const long = (await day(SENT)).entries[0];
+await page.goto(`${base}/shared/new?entries=${long.id}`, { waitUntil: "networkidle" });
+say("so it does when it is to be shared, beside Leave out", await fits(button(`Leave out “${LINK}”`)));
+await page.goto(`${base}/day/${SENT}`, { waitUntil: "networkidle" });
+await add("Sent to myself, to read later");
+await seen("Sent to myself, to read later", true);
+await edit.click();
+await button("Make Sent to myself, to read later part of the entry you are writing").click();
+say("and while its entry takes in another, beside Take out", await fits(button("Take this note out of the entry")));
+await button("Delete").click();
+await button("Yes, delete it").click();
+await button("Show 1 deleted note").click();
+say("and when it is deleted, beside the way back", await fits(button(`Put back: ${LINK}`)));
+await shot("notes-long-link-deleted");
+
 // ── Left open past midnight ────────────────────────────────────────────────
 const LATE = "2026-03-04";
 const halfAMinuteBefore = new Date(`${LATE}T23:59:30-06:00`);

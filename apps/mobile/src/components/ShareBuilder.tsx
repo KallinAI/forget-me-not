@@ -315,7 +315,7 @@ function makeStyles(theme: Theme) {
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, padding: space.lg, gap: space.sm },
     row: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.md },
     out: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, borderColor: theme.border, borderWidth: 1, borderStyle: "dashed", borderRadius: 16, paddingHorizontal: space.lg, paddingVertical: space.md },
-    grow: { flex: 1 },
+    grow: { flex: 1, minWidth: 0 },
     about: { color: theme.accent, fontSize: 15, lineHeight: 21 },
   });
 }

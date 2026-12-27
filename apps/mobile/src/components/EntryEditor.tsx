@@ -712,7 +712,7 @@ function makeStyles(theme: Theme) {
     grow: { flex: 1 },
     sources: { gap: space.xs },
     sourceRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: space.md },
-    sourceText: { flex: 1, color: theme.text, fontSize: 15, lineHeight: 21 },
+    sourceText: { flex: 1, minWidth: 0, color: theme.text, fontSize: 15, lineHeight: 21 },
     sourceTime: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
     link: {

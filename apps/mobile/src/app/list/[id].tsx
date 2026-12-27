@@ -372,7 +372,7 @@ function makeStyles(theme: Theme) {
     link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     section: { gap: space.sm },
     added: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, backgroundColor: theme.chip, borderRadius: 14, padding: space.md },
-    addedText: { color: theme.text, fontSize: 15, lineHeight: 21, flexShrink: 1 },
+    addedText: { color: theme.text, fontSize: 15, lineHeight: 21, flexShrink: 1, minWidth: 0 },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: space.md, paddingVertical: space.xs },
     moved,
     movedDivided: { ...moved, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
