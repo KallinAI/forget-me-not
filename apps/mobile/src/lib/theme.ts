@@ -1,5 +1,5 @@
-import { createContext, useContext } from "react";
-import { useColorScheme } from "react-native";
+import { createContext, useContext, useEffect } from "react";
+import { Appearance, Platform, useColorScheme } from "react-native";
 import { readAppearance, writeAppearance } from "./appearance";
 import { usePhoneSetting } from "./usePhoneSetting";
 
@@ -47,6 +47,11 @@ export function useReadingLight() {
   const system = useColorScheme();
   const setting = usePhoneSetting("appearance", readAppearance, writeAppearance);
   const theme = (setting.value ?? system) === "dark" ? dark : light;
+  // What the phone shows by itself goes by it too: its bar with the three buttons, and its questions.
+  // Said each time the app is opened, because Expo has every new window go by the phone again.
+  useEffect(() => {
+    if (Platform.OS !== "web" && setting.value) Appearance.setColorScheme(setting.value);
+  }, [setting.value]);
   return { theme, toggle: () => setting.change(theme.dark ? "light" : "dark"), busy: setting.busy, problem: setting.problem };
 }
 

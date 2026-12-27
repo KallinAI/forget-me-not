@@ -113,7 +113,8 @@
           "color": "#769FE2"
         }
       ],
-      "./plugins/withOpenedBy"
+      "./plugins/withOpenedBy",
+      "./plugins/withPhoneBar"
     ],
     "experiments": {
       "typedRoutes": true,
