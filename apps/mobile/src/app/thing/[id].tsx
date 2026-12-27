@@ -89,7 +89,7 @@ export default function ThingScreen() {
           <RefreshControl refreshing={page.isRefetching && !page.isPending} onRefresh={() => void page.refetch()} tintColor={theme.muted} />
         }
       >
-        <Stack.Screen options={{ title: page.data?.thing.name ?? "" }} />
+        <Stack.Screen options={{ title: page.data?.thing.name ?? (isGone(page.error) ? "No such page" : "") }} />
         {/* Opened straight from its address there is no back arrow, so offer a way to the start. */}
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         {page.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}

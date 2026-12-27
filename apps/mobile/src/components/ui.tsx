@@ -74,6 +74,8 @@ export function Chip(props: { label: string; selected?: boolean; onPress: () => 
 const BEGINNING = { start: 0, end: 0 };
 /** A box with one line in it. */
 const LINE_HEIGHT = 45;
+/** A browser makes an empty box as tall as its gray words by itself. One that does not know how leaves it at one line. */
+const AS_ITS_EXAMPLE = { height: "auto", fieldSizing: "content" } as object;
 
 /**
  * A text box with its label. With `grow` it gets taller as you type, so a long
@@ -97,6 +99,7 @@ export function Field({ label, wraps = false, grow = wraps, minHeight = wraps ? 
         onFocus={event => { setFocused(true); input.onFocus?.(event); }}
         onBlur={event => { setFocused(false); input.onBlur?.(event); }}
         multiline={grow || input.multiline}
+        {...(grow && Platform.OS === "web" ? { rows: 1 } : {})}
         {...(wraps ? { blurOnSubmit: true, onSubmitEditing: () => undefined, onChangeText: (text: string) => input.onChangeText?.(text.replace(/\s*\n\s*/g, " ")) } : {})}
         // Android shows the place where the cursor is, also while nobody is in the box: of a long title only its end.
         // A box that you are put into has it at the end, to write on.
@@ -110,7 +113,7 @@ export function Field({ label, wraps = false, grow = wraps, minHeight = wraps ? 
           focused && { borderColor: theme.accent },
           grow ? { minHeight, textAlignVertical: "top" } : null,
           // It never measures less than it is tall, so once it is emptied that says nothing.
-          grow && Platform.OS === "web" ? { height: input.value === "" ? minHeight : Math.max(minHeight, contentHeight + 2) } : null,
+          grow && Platform.OS === "web" ? (input.value === "" ? AS_ITS_EXAMPLE : { height: Math.max(minHeight, contentHeight + 2) }) : null,
           style,
         ]}
       />

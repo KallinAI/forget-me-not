@@ -67,7 +67,42 @@ export function EntryCard({
   ) : (
     formatDate(entry.date)
   );
-  // The first of these has Edit beside it. A note that is only its own words has no title, and an entry made by hand no time.
+  const chips = entry.links.length > 0 || entry.tags.length > 0 ? (
+    <View key="chips" style={styles.chips}>
+      {entry.links.map((link, index) => (
+        <Link key={`${link.role}-${link.thing.id}-${index}`} href={{ pathname: "/thing/[id]", params: { id: link.thing.id } }} asChild>
+          <Pressable style={styles.entity} accessibilityRole="link" accessibilityLabel={`${describeLink(link)}. Open ${link.thing.name}`}>
+            <Icon name={link.thing.kind} size={14} color={theme.accent} />
+            <Text style={styles.detail}>{describeLink(link)}</Text>
+          </Pressable>
+        </Link>
+      ))}
+      {entry.tags.map((tag) => {
+        const its = onTag ? (
+          <Pressable key={tag} onPress={() => onTag(tag)} style={styles.tagBox} accessibilityRole="button" accessibilityLabel={`Only the tag ${tag}`}>
+            <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
+          </Pressable>
+        ) : (
+          <Link key={tag} href={{ pathname: "/tag/[name]", params: { name: tag } }} asChild>
+            <Pressable style={styles.tagBox} accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
+              <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
+            </Pressable>
+          </Link>
+        );
+        return onTagOff ? (
+          <View key={tag} style={styles.withCross}>
+            {its}
+            <Pressable onPress={() => onTagOff(tag)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Take the tag ${tag} off`}>
+              <Text style={styles.cross}>×</Text>
+            </Pressable>
+          </View>
+        ) : (
+          its
+        );
+      })}
+    </View>
+  ) : null;
+  // The first of these has Edit beside it. A note that is only its own words has no title, an entry made by hand no time, and one about a person or a place need not say anything else.
   const [first, ...others] = [
     typeof date === "string" ? (
       <Text key="date" style={styles.date}>
@@ -85,53 +120,17 @@ export function EntryCard({
       onDay ? <Text key="body" style={styles.body}>{entry.body}</Text>
         : <Excerpt key="body" text={entry.body} theme={theme} />
     ) : null,
+    chips,
   ].filter((line) => line !== null);
 
   return (
     <View style={styles.card}>
-      {first || edit ? (
-        <View style={styles.row}>
-          <View style={styles.grow}>{first}</View>
-          {edit}
-        </View>
-      ) : null}
+      <View style={styles.row}>
+        <View style={date ? styles.grow : styles.roomy}>{first ?? <Text style={styles.date}>{inALine(entry)}</Text>}</View>
+        {edit}
+      </View>
       {entry.status === "proposed" ? <Text style={styles.suggested}>A suggestion. Not part of your log until you save it.</Text> : null}
       {others}
-      {entry.links.length > 0 || entry.tags.length > 0 ? (
-        <View style={styles.chips}>
-          {entry.links.map((link, index) => (
-            <Link key={`${link.role}-${link.thing.id}-${index}`} href={{ pathname: "/thing/[id]", params: { id: link.thing.id } }} asChild>
-              <Pressable style={styles.entity} accessibilityRole="link" accessibilityLabel={`${describeLink(link)}. Open ${link.thing.name}`}>
-                <Icon name={link.thing.kind} size={14} color={theme.accent} />
-                <Text style={styles.detail}>{describeLink(link)}</Text>
-              </Pressable>
-            </Link>
-          ))}
-          {entry.tags.map((tag) => {
-            const its = onTag ? (
-              <Pressable key={tag} onPress={() => onTag(tag)} style={styles.tagBox} accessibilityRole="button" accessibilityLabel={`Only the tag ${tag}`}>
-                <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
-              </Pressable>
-            ) : (
-              <Link key={tag} href={{ pathname: "/tag/[name]", params: { name: tag } }} asChild>
-                <Pressable style={styles.tagBox} accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
-                  <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
-                </Pressable>
-              </Link>
-            );
-            return onTagOff ? (
-              <View key={tag} style={styles.withCross}>
-                {its}
-                <Pressable onPress={() => onTagOff(tag)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Take the tag ${tag} off`}>
-                  <Text style={styles.cross}>×</Text>
-                </Pressable>
-              </View>
-            ) : (
-              its
-            );
-          })}
-        </View>
-      ) : null}
       <TagValues values={entry.tagValues} />
       {media.length > 0 ? <SourceFiles media={media} /> : null}
       {entry.sources.photos.length > 0 ? <Photos photos={entry.sources.photos} atFirst={onDay ? 8 : 4} /> : null}
@@ -193,7 +192,7 @@ function makeStyles(theme: Theme) {
       padding: 18,
       gap: 7,
     },
-    row: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: space.md },
+    row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "flex-start", columnGap: space.md, rowGap: space.xs },
     date: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     dateLink: { color: theme.warm },
     edit: { color: theme.accent, fontSize: 14, fontWeight: "600" },
@@ -201,6 +200,8 @@ function makeStyles(theme: Theme) {
     // In a browser a word as long as a link would be as wide as it likes, here and in every row that has no `minWidth` for its words.
     title: { color: theme.text, fontSize: 20, lineHeight: 27, letterSpacing: -0.35, fontFamily: display, maxWidth: "100%", overflow: "visible" },
     grow: { flex: 1, alignItems: "flex-start" },
+    // With everything at twice the size a long word has no room beside Edit. Then that goes below.
+    roomy: { flexGrow: 1, flexShrink: 1, flexBasis: 140, alignItems: "flex-start" },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18, marginTop: space.xs },
     body: { color: theme.text, fontFamily: prose, fontSize: 17, lineHeight: 27 },
     read: { alignSelf: "flex-start", paddingTop: space.sm, paddingBottom: space.xs },

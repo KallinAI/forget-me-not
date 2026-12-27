@@ -57,7 +57,7 @@ export default function ListScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={page.isRefetching && !page.isPending} onRefresh={() => void page.refetch()} tintColor={theme.muted} />}
       >
-        <Stack.Screen options={{ title: page.data?.name ?? "" }} />
+        <Stack.Screen options={{ title: page.data?.name ?? (isGone(page.error) ? "No such page" : "") }} />
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         {page.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
         {page.error ? (

@@ -85,9 +85,12 @@ say("it is the same in a tab that began with the log", new URL(page.url()).pathn
 
 // ── Something open over the whole window ──────────────────────────────────
 const picture = await page.screenshot({ type: "jpeg" });
-const file = randomUUID();
-await api("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2018-11-04T20:00:00.000-06:00", timezone: "America/Chicago", text: "Campfire", attachments: [{ clientId: file, kind: "photo", mimeType: "image/jpeg", byteSize: picture.length, sha256: createHash("sha256").update(picture).digest("hex") }] });
-await page.evaluate(async ({ file, bytes }) => { await fetch(`/api/media/${file}`, { method: "PUT", credentials: "include", headers: { "content-type": "application/octet-stream" }, body: Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)) }); }, { file, bytes: picture.toString("base64") });
+const withPhoto = async (note) => {
+  const file = randomUUID();
+  await api("PUT", `/api/notes/${randomUUID()}`, { timezone: "America/Chicago", ...note, attachments: [{ clientId: file, kind: "photo", mimeType: "image/jpeg", byteSize: picture.length, sha256: createHash("sha256").update(picture).digest("hex") }] });
+  await page.evaluate(async ({ file, bytes }) => { await fetch(`/api/media/${file}`, { method: "PUT", credentials: "include", headers: { "content-type": "application/octet-stream" }, body: Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)) }); }, { file, bytes: picture.toString("base64") });
+};
+await withPhoto({ capturedAt: "2018-11-04T20:00:00.000-06:00", text: "Campfire" });
 const photo = page.getByLabel("Photo. Tap to see it larger.").filter({ visible: true });
 const large = button("Close photo");
 /** It hears the keys from the moment it has the focus. */
@@ -216,7 +219,55 @@ await page.goto(base, { waitUntil: "networkidle" });
 const light = await page.getByRole("button", { name: /^(Dark|Light) mode$/ }).filter({ visible: true }).boundingBox();
 say("and the button for light and dark is on it", light.x + light.width <= 206, `it ends at ${Math.round(light.x + light.width)}`);
 await shot("twice-start");
+// What was written by hand, or on another day, has no time. So on its day it is what it says that stands beside “Edit”.
+const thanks = "2018-11-22";
+await save("Restaurants we tried", thanks);
+await save(null, thanks, { body: "Thanksgiving dinner at the neighbors" });
+await save(null, thanks, { links: [{ thingId: nell, role: "with", detail: { medium: "in_person" } }] });
+await withPhoto({ capturedAt: "2018-11-24T20:00:00.000-06:00", day: thanks, text: null });
+/** Words that are broken in two, or run into an “Edit”. */
+const torn = () => page.evaluate(() => {
+  const out = [];
+  const edits = [...document.querySelectorAll("main [aria-label^='Edit ']")].map((one) => one.getBoundingClientRect());
+  const walk = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    if (walk.currentNode.parentElement.closest("[aria-label^='Edit ']")) continue;
+    for (const { 0: word, index } of walk.currentNode.textContent.matchAll(/[\p{L}\p{N}]+/gu)) {
+      const range = document.createRange();
+      range.setStart(walk.currentNode, index);
+      range.setEnd(walk.currentNode, index + word.length);
+      const its = [...range.getClientRects()];
+      if (its.some(({ top }) => top !== its[0].top) || its.some((one) => edits.some((edit) => one.right > edit.left && one.left < edit.right && one.bottom > edit.top && one.top < edit.bottom))) out.push(word);
+    }
+  }
+  return out.join(" | ");
+});
+await page.goto(`${base}/day/${thanks}`, { waitUntil: "networkidle" });
+const allThere = await until(async () => (await page.getByRole("button", { name: /^Edit / }).filter({ visible: true }).count()) === 4);
+say("nor is a word of an entry broken in two on its day, or in the way of “Edit”", allThere && (await torn()) === "", allThere ? await torn() : "not all of the entries");
+await shot("twice-day");
+const wish = box("Put something on a list, or start a new one");
+const hidden = () => wish.evaluate((its) => its.scrollHeight - its.clientHeight);
+for (const width of [206, 320]) {
+  await page.setViewportSize({ width, height: 640 });
+  await page.goto(`${base}/lists`, { waitUntil: "networkidle" });
+  const atFirst = await hidden();
+  await wish.fill("Start a packing list for Austin: passport, charger, and whatever else we forgot the last time");
+  await wish.fill("");
+  say(`${width} pixels wide, the box on the Lists page has room for all of its example, also when it is empty again`, atFirst === 0 && (await hidden()) === 0, `${atFirst} and ${await hidden()} pixels of it are hidden`);
+}
+await shot("small-lists");
 await page.setViewportSize({ width: 1280, height: 900 });
+await page.goto(`${base}/day/${thanks}`, { waitUntil: "networkidle" });
+/** Whether something stands to the left of an “Edit”, on the same line. */
+const beside = async (its, called) => {
+  if (!(await its.count())) return false;
+  const [one, edit] = [await its.boundingBox(), await button(`Edit ${called}`).boundingBox()];
+  return one.y < edit.y + edit.height && edit.y < one.y + one.height && one.x + one.width < edit.x;
+};
+say("an entry with neither title nor words has who was there beside “Edit”, and no empty line", await beside(page.getByRole("link", { name: /Open Nell Brandt$/ }).filter({ visible: true }), "Nell Brandt"));
+say("and one that is only a photo says that it has no words", await beside(visible("An entry without words", true), "An entry without words"));
+await shot("no-words");
 
 // ── An address that leads nowhere ─────────────────────────────────────────
 const nowhere = "There is no page at this address.";
@@ -234,7 +285,7 @@ if (nothingShared) await button("Close").click();
 say("the page that other apps on a phone share to says that there is nothing, and leads on", nothingShared && (await start()), nothingShared ? page.url() : "an empty page");
 let asked = [];
 page.on("request", (request) => asked.push(new URL(request.url()).pathname));
-for (const [kind, words] of [["list", "No such list."], ["thing", "Nothing here."], ["entry", "No such entry."], ["tag", "Nothing has this tag."]]) {
+for (const [kind, words, title] of [["list", "No such list.", "No such page"], ["thing", "Nothing here.", "No such page"], ["entry", "No such entry.", "Entry"], ["tag", "Nothing has this tag.", "#whenever"]]) {
   for (const which of [randomUUID(), "whenever"]) {
     asked = [];
     await page.goto(`${base}/${kind}/${which}`);
@@ -242,6 +293,8 @@ for (const [kind, words] of [["list", "No such list."], ["thing", "Nothing here.
     const times = asked.filter((path) => path.startsWith("/api/") && path.endsWith(`/${which}`)).length;
     say(`/${kind}/${which === "whenever" ? which : "…"} says at once that it is not there, and not to try again`, says && times === 1 && !(await button("Try again").count()) && (await button("Start page").count()) === 1, `${says ? "said" : "not said"}, asked ${times} times`);
   }
+  const top = () => page.locator("h1").last().textContent();
+  say(`with “${title}” at the top and on the tab`, (await tab(`${title} · Forget Me Not`)) && (await top()) === title, `“${await top()}” and “${await page.title()}”`);
 }
 await page.route("**/api/lists/*", (route) => route.abort());
 await page.goto(`${base}/list/${randomUUID()}`);
