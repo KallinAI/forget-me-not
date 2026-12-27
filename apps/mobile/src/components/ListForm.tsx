@@ -153,7 +153,7 @@ export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: 
           <View style={styles.grow}>
             <BigButton label={list ? "Save" : "Make the list"} onPress={() => save.mutate()} busy={save.isPending} disabled={busy || name.trim() === "" || (from !== null && withoutSign(from) === "")} />
           </View>
-          <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setConfirming("cancel")} />
+          <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setConfirming("cancel")} saving={save.isPending} />
           {list ? <TextLink label="Delete" danger onPress={() => setConfirming("delete")} disabled={busy} /> : null}
         </View>
       )}

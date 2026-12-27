@@ -204,6 +204,47 @@ const closed = at("/tag/autumn") && (await box("Name").count()) === 0;
 await back();
 say("what is saved is asked about no more: one press leads from the new list to its tag, and one on to all tags", closed && at("/tags"), page.url());
 
+// ── While it is being saved ───────────────────────────────────────────────
+const packing = randomUUID();
+await api("PUT", `/api/lists/${packing}`, { name: "To pack", ticksOff: true });
+for (const [what, from, path, form, name, save] of [
+  ["a list", "/lists", `/list/${packing}`, "Change this list", "What it is for (optional)", `/api/lists/${packing}`],
+  ["a tag", "/tags", "/tag/autumn", "Change the tag autumn", "What it is for", "/api/tags/autumn"],
+  ["a person", "/log", `/thing/${person}`, /^Change what is known about /, "Notes", `/api/things/${person}`],
+]) {
+  let isHeldUp = 0;
+  /** Presses "Save", and Back while the server takes its time. Then it gets there or not. */
+  const leaves = async (getsThere) => {
+    let goOn;
+    const inAWhile = new Promise((resolve) => { goOn = resolve; });
+    const holdUp = async (route) => {
+      if (route.request().method() === "GET") return route.fallback();
+      isHeldUp++;
+      await inAWhile;
+      return getsThere ? route.fallback() : route.abort();
+    };
+    await page.route(`${base}${save}`, holdUp);
+    await button("Save").click();
+    await until(() => isHeldUp > 0);
+    await back();
+    const stayed = at(path) && (await says(name)) === WORDS;
+    goOn();
+    await page.waitForTimeout(500);
+    await page.unroute(`${base}${save}`, holdUp);
+    return stayed;
+  };
+  await writes(from, path, form, name);
+  const first = await leaves(false);
+  const isStillThere = at(path) && (await says(name)) === WORDS && (await seen("Could not reach the server. Check your connection and try again."));
+  say(`leaving while ${what} is being saved waits for that: when it goes wrong, all you wrote is still there and it says so`, first && isStillThere, `it stayed: ${first}, it is at ${page.url()} and says ${await says(name)}`);
+  if (!at(path)) await writes(from, path, form, name);
+  isHeldUp = 0;
+  const second = await leaves(true);
+  const isGone = await until(() => at(from));
+  await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+  say("and once it is saved, the page is left", second && isGone && (await until(async () => (await page.getByText(WORDS).filter({ visible: true }).count()) > 0)), `it stayed: ${second}, left: ${isGone}`);
+}
+
 // ── Closing the tab ───────────────────────────────────────────────────────
 const tab = await page.context().newPage();
 let asked = 0;

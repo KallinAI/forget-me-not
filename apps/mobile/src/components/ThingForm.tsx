@@ -227,7 +227,7 @@ export function ThingForm(props: {
               <BigButton label="Save" onPress={() => send()} busy={save.isPending} disabled={busy || typed.name.trim() === ""} />
             </View>
             {taken && !isPerson ? <TextLink label="Save it anyway" onPress={() => send({ allowSameName: true })} disabled={busy} /> : null}
-            <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setAsking("cancel")} />
+            <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setAsking("cancel")} saving={save.isPending && !save.variables.same} />
           </View>
           <View style={styles.actions}>
             {things.data ? <TextLink label="The same person as…" onPress={() => setAsking("who")} disabled={busy} accessibilityLabel={`Say who else in your log is the same person as ${thing.name}`} /> : null}

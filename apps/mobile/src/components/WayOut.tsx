@@ -1,5 +1,5 @@
-import { useIsFocused, usePreventRemove } from "expo-router";
-import { type ComponentProps, type ComponentRef, useRef } from "react";
+import { router, useIsFocused, usePreventRemove } from "expo-router";
+import { type ComponentProps, type ComponentRef, useEffect, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useUnsaved } from "@/lib/drafts";
 import { space, type Theme, useTheme } from "@/lib/theme";
@@ -13,7 +13,7 @@ import { TextLink } from "./ui";
  * something typed. Then logging out asks first, and where there is `onAsk`, so does pressing it and whatever else
  * leaves the page: Back, and the arrow at the top.
  */
-export function WayOut({ loses = false, onAsk, mayLeave = false, keeps = false, ...link }: ComponentProps<typeof TextLink> & {
+export function WayOut({ loses = false, onAsk, mayLeave = false, keeps = false, saving = false, ...link }: ComponentProps<typeof TextLink> & {
   loses?: boolean;
   /** Shows `NotSaved`. */
   onAsk?: () => void;
@@ -21,11 +21,14 @@ export function WayOut({ loses = false, onAsk, mayLeave = false, keeps = false, 
   mayLeave?: boolean;
   /** Leads back to something typed that is not saved, like "Keep it" where a form asks whether to delete. Then Back does the same. */
   keeps?: boolean;
+  /** What is typed is on its way to the server. Whoever leaves now does so once it is there. Until then it may still go wrong, and then it is all here. */
+  saving?: boolean;
 }) {
   const press = loses && onAsk ? onAsk : link.onPress;
+  const leaveWhenSaved = useLeavesWhenSaved(saving);
   useEscape(!loses && !link.disabled, link.onPress);
   useUnsaved(loses || keeps);
-  useStays(!link.disabled && (keeps || (loses && onAsk !== undefined && !mayLeave)), press);
+  useStays(saving || (!link.disabled && (keeps || (loses && onAsk !== undefined && !mayLeave))), saving ? leaveWhenSaved : press);
   return <TextLink {...link} onPress={press} />;
 }
 
@@ -66,6 +69,24 @@ export function NotSaved({ what, onThrowAway, onKeep, onGrow }: {
       </View>
     </View>
   );
+}
+
+/** What it gives has the page left as soon as its form closes, which it does once it is saved. When that goes wrong, nothing is left. */
+function useLeavesWhenSaved(saving: boolean): () => void {
+  const isLeaving = useRef(false);
+  useEffect(() => {
+    if (!saving) isLeaving.current = false;
+  }, [saving]);
+  useEffect(
+    () => () => {
+      // The page holds until all of the form is gone.
+      if (isLeaving.current) setTimeout(() => (router.canGoBack() ? router.back() : router.replace("/")));
+    },
+    [],
+  );
+  return () => {
+    isLeaving.current = true;
+  };
 }
 
 /** Has whatever would leave the page, while it shows, do `instead`. What it gives lets the page go after all. */

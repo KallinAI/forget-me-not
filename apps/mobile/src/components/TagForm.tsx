@@ -151,7 +151,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
           ))}
           <View style={styles.actions}>
             <TextLink label="Yes, take it out" danger onPress={() => save.mutate()} disabled={busy} />
-            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} keeps={isChanged} />
+            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} keeps={isChanged} saving={save.isPending} />
           </View>
         </View>
       ) : confirming === "delete" && tag ? (
@@ -177,7 +177,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
                 disabled={busy || called === "" || typed.length > 1 || other !== undefined || twice !== undefined}
               />
             </View>
-            <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setConfirming("cancel")} />
+            <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setConfirming("cancel")} saving={save.isPending} />
           </View>
           {tag && props.onDeleted ? <TextLink label="Delete this tag" danger onPress={() => setConfirming("delete")} disabled={busy} accessibilityLabel={`Delete the tag ${tag.name}`} /> : null}
         </>
