@@ -92,6 +92,7 @@ function Tag(props: { tag: TagPageDTO; userId: string; theme: Theme; onGrow: Mak
         }}
         onCancel={done}
         onDeleted={props.onDeleted}
+        onGrow={onGrow}
       />
     );
   }
@@ -122,7 +123,7 @@ function Tag(props: { tag: TagPageDTO; userId: string; theme: Theme; onGrow: Mak
         {tag.entries > 0 ? <ShareLink of={{ tag: tag.name }} label="Share as a page" accessibilityLabel={`Make a page to share from the tag ${tag.name}`} /> : null}
       </View>
       <OlderEntries tag={tag.name} />
-      {doing === "list" ? <ListForm tag={tag.name} onSaved={({ id }) => onList(id)} onCancel={done} /> : <AddTagged tag={tag} userId={userId} onGrow={onGrow} />}
+      {doing === "list" ? <ListForm tag={tag.name} onSaved={({ id }) => (done(), onList(id))} onCancel={done} onGrow={onGrow} /> : <AddTagged tag={tag} userId={userId} onGrow={onGrow} />}
       <Tagged tag={tag} />
     </>
   );

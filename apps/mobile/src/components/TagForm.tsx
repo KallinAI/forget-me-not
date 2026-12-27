@@ -10,6 +10,7 @@ import { KIND_CHIPS, plural } from "@/lib/format";
 import { refreshLog } from "@/lib/refresh";
 import { starterCalled, typedTags } from "@/lib/tags";
 import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
+import type { MakeRoom } from "@/lib/useBringUp";
 import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
@@ -19,7 +20,7 @@ const KIND_LABELS: Record<DetailKind, string> = { words: "Words", ...KIND_CHIPS 
 const MOST_DETAILS = 12;
 
 /** What a tag is called, what it is for, who puts it on and what it says more about, for a new one or one you have. */
-export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) => void; onOpen?: (name: string) => void; onCancel: () => void; onDeleted?: () => void }) {
+export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) => void; onOpen?: (name: string) => void; onCancel: () => void; onDeleted?: () => void; onGrow: MakeRoom }) {
   const { tag } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -140,7 +141,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
 
       {confirming === "cancel" ? (
-        <NotSaved what={tag ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setConfirming(null)} />
+        <NotSaved what={tag ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setConfirming(null)} onGrow={props.onGrow} />
       ) : confirming === "details" ? (
         <View style={styles.question}>
           {gone.map(({ name: its, count }) => (
@@ -150,7 +151,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
           ))}
           <View style={styles.actions}>
             <TextLink label="Yes, take it out" danger onPress={() => save.mutate()} disabled={busy} />
-            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} />
+            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} keeps={isChanged} />
           </View>
         </View>
       ) : confirming === "delete" && tag ? (
@@ -162,7 +163,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
           ))}
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />
-            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} />
+            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} keeps={isChanged} />
           </View>
         </View>
       ) : (

@@ -95,7 +95,7 @@ function ListPage({ list, theme, onGrow, onDeleted }: Props) {
   const [settings, setSettings] = useState(false);
   const { tagged } = list;
 
-  if (settings) return <ListForm list={list} onSaved={() => setSettings(false)} onCancel={() => setSettings(false)} onDeleted={onDeleted} />;
+  if (settings) return <ListForm list={list} onSaved={() => setSettings(false)} onCancel={() => setSettings(false)} onDeleted={onDeleted} onGrow={onGrow} />;
   return (
     <>
       <View style={styles.top}>

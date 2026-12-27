@@ -9,6 +9,7 @@ import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
 import { SUGGEST_CHOICES } from "@/lib/lists";
 import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
+import type { MakeRoom } from "@/lib/useBringUp";
 import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
@@ -20,7 +21,7 @@ const capital = (text: string) => `${text[0]?.toUpperCase() ?? ""}${text.slice(1
 const withoutSign = (tag: string) => tag.trim().replace(/^#/, "").trim();
 
 /** The name of a list and how it behaves, for a new one or one you have. With `tag` it is a new one that fills itself with whatever has that tag. */
-export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: ListPageDTO) => void; onCancel: () => void; onDeleted?: () => void }) {
+export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: ListPageDTO) => void; onCancel: () => void; onDeleted?: () => void; onGrow: MakeRoom }) {
   const { list } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -136,7 +137,7 @@ export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: 
       )}
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       {confirming === "cancel" ? (
-        <NotSaved what={list ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setConfirming(null)} />
+        <NotSaved what={list ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setConfirming(null)} onGrow={props.onGrow} />
       ) : confirming === "delete" ? (
         <View style={styles.question}>
           <Text style={styles.body}>
@@ -144,7 +145,7 @@ export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: 
           </Text>
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />
-            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} />
+            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} keeps={isChanged} />
           </View>
         </View>
       ) : (

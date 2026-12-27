@@ -558,7 +558,7 @@ export function EntryEditor(props: {
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
 
       {asking === "cancel" ? (
-        <NotSaved what={draft.existing ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setAsking(null)} />
+        <NotSaved what={draft.existing ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setAsking(null)} onGrow={props.onGrow} />
       ) : asking === "delete" ? (
         <View style={styles.question}>
           <Text style={styles.questionText}>Delete this entry? {whatStays(draft, notes)}</Text>
@@ -572,7 +572,7 @@ export function EntryEditor(props: {
           <View style={styles.grow}>
             <BigButton label="Save" onPress={trySave} busy={save.isPending} disabled={busy || sameName.length > 0} />
           </View>
-          <WayOut label="Cancel" onPress={() => (typed.current.trim() === "" ? props.onCancel() : setAsking("cancel"))} disabled={busy} loses={isWrittenIn(draft)} onAsk={() => setAsking("cancel")} />
+          <WayOut label="Cancel" onPress={() => (typed.current.trim() === "" ? props.onCancel() : setAsking("cancel"))} disabled={busy} loses={isWrittenIn(draft)} onAsk={() => setAsking("cancel")} mayLeave />
           {draft.existing ? <TextLink label="Delete" danger onPress={() => setAsking("delete")} disabled={busy} /> : null}
         </View>
       )}

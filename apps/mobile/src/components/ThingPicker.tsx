@@ -45,6 +45,8 @@ export function ThingPicker(props: {
   onlyThere?: boolean;
   onCancel: () => void;
   cancelLabel?: string;
+  /** "Cancel" leads back to something typed that is not saved. */
+  keeps?: boolean;
   onGrow?: MakeRoom | undefined;
 }) {
   const { kinds, taken, place = null, likely = [], fits = () => true, onWords, onlyThere = false } = props;
@@ -109,7 +111,7 @@ export function ThingPicker(props: {
     <View ref={room.part} style={styles.picker} onLayout={room.makeRoom}>
       <View style={styles.head}>
         <Text style={styles.prompt}>{props.prompt}</Text>
-        <WayOut label={props.cancelLabel ?? "Cancel"} onPress={props.onCancel} loses={q !== ""} />
+        <WayOut label={props.cancelLabel ?? "Cancel"} onPress={props.onCancel} loses={q !== ""} keeps={props.keeps} />
       </View>
       <TextInput
         style={styles.search}

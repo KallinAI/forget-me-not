@@ -177,7 +177,7 @@ export function ThingForm(props: {
       <Field label="Tags, with commas between" value={typed.tagged} onChangeText={(tagged) => change({ tagged })} autoCapitalize="none" maxLength={1000} />
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       {asking === "cancel" ? (
-        <NotSaved what="What you changed" onThrowAway={props.onCancel} onKeep={() => setAsking(null)} />
+        <NotSaved what="What you changed" onThrowAway={props.onCancel} onKeep={() => setAsking(null)} onGrow={props.onGrow} />
       ) : asking === "delete" ? (
         <View style={styles.question}>
           <Text style={styles.body}>
@@ -185,7 +185,7 @@ export function ThingForm(props: {
           </Text>
           <View style={styles.actions}>
             <TextLink label={`Yes, delete ${them}`} danger onPress={() => remove.mutate()} disabled={busy} />
-            <WayOut label={`Keep ${them}`} onPress={() => setAsking(null)} disabled={busy} />
+            <WayOut label={`Keep ${them}`} onPress={() => setAsking(null)} disabled={busy} keeps={isChanged} />
           </View>
         </View>
       ) : asking === "who" ? (
@@ -199,6 +199,7 @@ export function ThingForm(props: {
           onlyThere
           onPick={(same) => setAsking({ same })}
           onCancel={() => setAsking(null)}
+          keeps={isChanged}
           onGrow={props.onGrow}
         />
       ) : asking ? (
@@ -208,7 +209,7 @@ export function ThingForm(props: {
           </Text>
           <View style={styles.actions}>
             <TextLink label="Yes, the same person" onPress={() => send({ same: asking.same.id })} disabled={busy} />
-            <WayOut label="No" onPress={() => setAsking(null)} disabled={busy} />
+            <WayOut label="No" onPress={() => setAsking(null)} disabled={busy} keeps={isChanged} />
           </View>
         </View>
       ) : (

@@ -1,4 +1,4 @@
-// "Cancel" stands right beside "Save". It throws away nothing that was typed without asking. In a real browser.
+// "Cancel" stands right beside "Save". It throws away nothing that was typed without asking, and neither does the way back. In a real browser.
 //   node cancel.mjs <base> <email> <stack log> <shots folder>
 import { randomUUID } from "node:crypto";
 import { open } from "./session.mjs";
@@ -122,6 +122,75 @@ await button("Change Piranesi").click();
 await box("By").fill("Susanna Clarke");
 const paste = await givesUp(CHANGED, "By", async () => (await box("By").count()) === 0);
 say("so does a line of a pasted note", paste === "", paste);
+
+// ── The way back ──────────────────────────────────────────────────────────
+// On a phone, where the end of a form is out of sight while you write at its beginning.
+await page.setViewportSize({ width: 412, height: 700 });
+const at = (path) => new URL(page.url()).pathname === path;
+/** The browser's Back, pressed no quicker than a hand does it, and long enough for a page to go that should not. */
+const back = async () => { await page.waitForTimeout(250); await page.goBack(); await page.waitForTimeout(400); };
+/** Whether you see it: it is not further down, and nothing lies over it. */
+const inSight = (its) => its.evaluate((one) => { const { x, y, width, height } = one.getBoundingClientRect(); return one.contains(document.elementFromPoint(x + width / 2, y + height / 2)); });
+const WORDS = "Something I thought about for a while";
+const person = (await api("GET", "/api/things")).find(({ kind }) => kind === "person").id;
+/** Goes on to a page from the one before it, opens its form and writes something at its beginning. */
+async function writes(from, path, form, name) {
+  await page.goto(`${base}${from}`, { waitUntil: "networkidle" });
+  await page.locator(`a[href="${path}"]`).filter({ visible: true }).first().click();
+  if (path === "/import") {
+    await box("Your note").fill("Books to read:\n- Piranesi\n- The Overstory");
+    await button("Read it").click();
+  }
+  await page.getByRole("button", { name: form }).filter({ visible: true }).click();
+  await box(name).fill(WORDS);
+}
+/** Presses Back, which has to ask, then again, which goes on, and then gives it up after all. Says what was wrong with any of that. */
+async function comesBack(question, name, from, path, picture) {
+  await back();
+  if (!at(path) || !(await seen(question))) return `it did not ask, and went to ${page.url()}`;
+  if (!(await until(() => inSight(button("Go on with it")), 10))) return "it asks out of sight";
+  if (picture) await shot(picture);
+  await back();
+  if (!at(path) || (await visible(question).count()) > 0 || (await says(name)) !== WORDS) return `pressed again, it is at ${page.url()} and says ${await says(name)}`;
+  await back();
+  await button("Throw it away").click();
+  await until(async () => (await box(name).count()) === 0);
+  await back();
+  return at(from) ? "" : `with that thrown away it went to ${page.url()}`;
+}
+for (const [what, from, path, form, name, question, picture] of [
+  ["a new list", "/", "/lists", /^Make a list/, "Name", WROTE],
+  ["a list you have", "/lists", `/list/${list}`, "Change this list", "What it is for (optional)", CHANGED],
+  ["a new tag", "/", "/tags", "Make a tag", "What it is for", WROTE],
+  ["a tag you have", "/tags", "/tag/autumn", "Change the tag autumn", "What it is for", CHANGED],
+  ["a person", "/log", `/thing/${person}`, /^Change what is known about /, "Also called, with commas between", CHANGED, "back-person"],
+  ["a line of a pasted note", "/", "/import", "Change Piranesi", "By", CHANGED],
+]) {
+  await writes(from, path, form, name);
+  const its = await comesBack(question, name, from, path, picture);
+  say(`Back asks about ${what} too, where you see it: pressed again you go on writing, and thrown away it leads on`, its === "", its);
+}
+await writes("/lists", `/list/${list}`, "Change this list", "What it is for (optional)");
+await page.getByRole("link", { name: /, back$/ }).filter({ visible: true }).click();
+say("so does the arrow at the top", (await seen(CHANGED)) && at(`/list/${list}`), page.url());
+await button("Go on with it").click();
+await button("Delete").click();
+await button("Yes, delete it").waitFor();
+await back();
+say("Back closes the question whether to delete it, and what you wrote is still there", at(`/list/${list}`) && (await button("Yes, delete it").count()) === 0 && (await says("What it is for (optional)")) === WORDS, page.url());
+await button("Delete").click();
+await button("Yes, delete it").click();
+say("deleted after all, it is gone without another question", (await until(() => at("/lists"))) && (await visible(CHANGED).count()) === 0, page.url());
+await page.goto(`${base}/tags`, { waitUntil: "networkidle" });
+await page.locator('a[href="/tag/autumn"]').filter({ visible: true }).first().click();
+await button("Make a list that fills itself from the tag autumn").click();
+await box("Name").fill("Every autumn");
+await button("Make the list").click();
+await until(() => page.url().includes("/list/"));
+await back();
+const closed = at("/tag/autumn") && (await box("Name").count()) === 0;
+await back();
+say("what is saved is asked about no more: one press leads from the new list to its tag, and one on to all tags", closed && at("/tags"), page.url());
 
 say(`no errors in the browser${errors.length ? ": " + errors[0] : ""}`, errors.length === 0);
 await browser.close();

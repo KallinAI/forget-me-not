@@ -14,7 +14,7 @@ import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { useBoxInSight } from "@/lib/useBringUp";
+import { useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 import { useUserId } from "@/lib/whosePages";
 
@@ -28,6 +28,7 @@ export default function ListsScreen() {
   const client = useQueryClient();
   const headerHeight = useHeaderHeight();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const bringUp = useBringUp(scroller);
   const typing = useBoxInSight(scroller);
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
   // Without a model nobody reads what is said, so then lists are made by hand.
@@ -90,6 +91,7 @@ export default function ListsScreen() {
               open(page.id);
             }}
             onCancel={() => setMaking(false)}
+            onGrow={bringUp}
           />
         ) : lists.data ? (
           <BigButton label={isRead ? "Make a list by hand" : "Make a list"} onPress={() => setMaking(true)} quiet={lists.data.length > 0} />

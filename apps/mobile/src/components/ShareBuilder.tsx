@@ -116,7 +116,7 @@ export function ShareBuilder(props: {
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       <BigButton label={isUp ? "Put this up instead" : "Share it"} onPress={() => share.mutate()} busy={share.isPending} disabled={choices.title.trim() === "" || page.days.length === 0} />
       {leaving ? (
-        <NotSaved what={isUp ? "What you changed" : "What you wrote and chose"} onThrowAway={leave} onKeep={() => setLeaving(false)} />
+        <NotSaved what={isUp ? "What you changed" : "What you wrote and chose"} onThrowAway={leave} onKeep={() => setLeaving(false)} onGrow={onGrow} />
       ) : (
         <View style={styles.links}>
           <TextLink
@@ -127,7 +127,7 @@ export function ShareBuilder(props: {
             }}
             disabled={page.days.length === 0 && !looking}
           />
-          <WayOut label="Cancel" onPress={leave} disabled={share.isPending} loses={JSON.stringify(choices) !== begun} onAsk={() => setLeaving(true)} />
+          <WayOut label="Cancel" onPress={leave} disabled={share.isPending} loses={JSON.stringify(choices) !== begun} onAsk={() => setLeaving(true)} mayLeave />
         </View>
       )}
     </View>

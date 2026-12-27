@@ -14,7 +14,7 @@ import { plural } from "@/lib/format";
 import { isInUse, whatFor } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { useBoxInSight } from "@/lib/useBringUp";
+import { useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** All your tags, each with what it is for, and making a new one. */
@@ -26,6 +26,7 @@ export default function TagsScreen() {
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const bringUp = useBringUp(scroller);
   const typing = useBoxInSight(scroller);
   const tags = useQuery({ queryKey: ["log", "tags"], queryFn: api.tags });
   // Without a model tags are put on by hand.
@@ -72,6 +73,7 @@ export default function TagsScreen() {
               open(name);
             }}
             onCancel={() => setMaking(false)}
+            onGrow={bringUp}
           />
         ) : tags.data ? (
           <BigButton label="Make a tag" onPress={() => setMaking(true)} quiet={shown.length > 0} />
