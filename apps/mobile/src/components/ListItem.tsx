@@ -197,7 +197,7 @@ function Choices({ listId, item, things, moves, lists, run, busy, theme, ...prop
           </View>
         </View>
       ) : null}
-      {item.line === null ? null : <Field label="What it says" value={line} onChangeText={setLine} maxLength={300} {...room.box} />}
+      {item.line === null ? null : <Field label="What it says" value={line} onChangeText={setLine} maxLength={300} wraps {...room.box} />}
       <Field label="Note" value={note} onChangeText={setNote} placeholder={item.line === null ? "Why it is on here, what to order" : "Anything to remember about it"} grow minHeight={46} maxLength={2000} {...room.box} />
       {known ? <Field label="City or town" value={city} onChangeText={setCity} maxLength={100} {...room.box} /> : null}
       {newCity || newLine || note.trim() !== (item.note ?? "") ? (

@@ -95,7 +95,7 @@ export function ThingForm({ page: { thing, tags }, onSaved, onCancel }: { page: 
   const taken = save.error instanceof ApiError && save.error.sameName !== undefined;
   return (
     <View style={styles.card}>
-      <Field label="Name" value={name} onChangeText={setName} maxLength={200} />
+      <Field label="Name" value={name} onChangeText={setName} maxLength={200} wraps />
       <Field label="Also called, with commas between" value={aliases} onChangeText={setAliases} maxLength={1000} />
       <KindFacts kind={thing.kind} facts={facts} put={put} styles={styles} />
       <Field label="Tags, with commas between" value={tagged} onChangeText={setTagged} autoCapitalize="none" maxLength={1000} />

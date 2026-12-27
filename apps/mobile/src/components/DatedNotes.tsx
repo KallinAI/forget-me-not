@@ -292,7 +292,7 @@ function EntryForm({ entry, onDone, onCancel, theme }: { entry: ReviewedEntry; o
 
   return (
     <View style={styles.editor}>
-      <Field label="Title" value={title} onChangeText={setTitle} maxLength={200} />
+      <Field label="Title" value={title} onChangeText={setTitle} maxLength={200} wraps />
       <Field label="When" value={when} onChangeText={setWhen} placeholder="May 12, 2019, May 2019 or 2019" />
       <Field label="Text" value={body} onChangeText={setBody} grow minHeight={48} />
       {links.map((link, at) => (

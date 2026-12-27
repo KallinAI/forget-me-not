@@ -427,8 +427,6 @@ export function EntryEditor(props: {
   const notes = draft.notes.filter(({ byHand }) => !byHand);
   // An entry that is one of your notes is nothing without it. Out of it, there would be two of the same.
   const canTakeOut = !draft.existing || draft.notes.length > 1;
-  const isChanged = notes.some(({ changedTo }) => changedTo !== undefined);
-  const comesBack = notes.length > 0 && !isChanged ? "your note" : notes.length > 0 || (draft.notes.length > 0 && isDay(readWhen(draft.when) ?? "")) ? "it" : null;
   const place = draft.links.find((link) => link.role === "at")?.thing ?? null;
   const pending = [...draft.links.map((link) => link.thing), ...draft.values.flatMap(({ thing }) => thing ?? [])];
   const problem = missing ?? (sameName.length > 0 ? null : (save.error?.message ?? remove.error?.message ?? null));
@@ -481,6 +479,7 @@ export function EntryEditor(props: {
       {props.detailsFirst ? details : null}
       <Field
         label="Title"
+        wraps
         value={draft.title}
         onChangeText={(title) => change({ title })}
         placeholder="What happened, in a few words"
@@ -562,11 +561,7 @@ export function EntryEditor(props: {
         <NotSaved what={draft.existing ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setAsking(null)} />
       ) : asking === "delete" ? (
         <View style={styles.question}>
-          <Text style={styles.questionText}>
-            {comesBack
-              ? `Delete this entry? You can put ${comesBack} back at the bottom of its day. People and places you added yourself stay.`
-              : "Delete this entry? People and places stay."}
-          </Text>
+          <Text style={styles.questionText}>Delete this entry? {whatStays(draft, notes)}</Text>
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />
             <WayOut label="Keep it" onPress={() => setAsking(null)} disabled={busy} />
@@ -583,6 +578,15 @@ export function EntryEditor(props: {
       )}
     </View>
   );
+}
+
+/** What becomes of an entry that is deleted. What comes back is what the notes behind it say, and those of several notes say nothing of what you changed. */
+function whatStays({ notes: behind, when }: Draft, notes: NoteDTO[]): string {
+  const [note, another] = notes;
+  if (note && another) return `You can put its ${notes.length} notes back at the bottom of the day, the way you wrote them. People and places you added yourself stay.`;
+  if (note?.otherEntries) return "What else came of the same note stays. This one cannot be put back by itself, only with “Just my words” on one of the others.";
+  if (behind.length === 0 || (!note && !isDay(readWhen(when) ?? ""))) return "People and places stay.";
+  return `You can put ${note && note.changedTo === undefined ? "your note" : "it"} back at the bottom of its day. People and places you added yourself stay.`;
 }
 
 function describeFiles(note: NoteDTO): string {

@@ -129,7 +129,7 @@ say("down to the first one, and then there is no more to show", await until(asyn
 await link("Edit Rowing 1").click();
 await box("Title").fill("Rowing for the first time");
 await button("Save").click();
-say("one that you change all the way down there is changed on the page, and nothing is folded up again", await seen("Rowing for the first time", true) && await until(async () => await count() === TIMES), `${await count()}`);
+say("one that you change all the way down there is changed on the page, and nothing is folded up again", await until(async () => await link("Edit Rowing for the first time").count() === 1) && await until(async () => await count() === TIMES), `${await count()}`);
 await shot("people-more-changed");
 
 // The browser itself counts the answers that were cut off.

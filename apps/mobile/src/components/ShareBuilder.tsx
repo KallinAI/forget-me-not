@@ -149,7 +149,7 @@ export function ShareBuilder(props: {
   return (
     <>
       <Text style={styles.body}>Anyone with the link can open it, without a login. It has only what you see here, and it stays the way it is when your log changes.</Text>
-      <Field label="Title" value={choices.title} onChangeText={(title) => choose({ title })} maxLength={120} />
+      <Field label="Title" value={choices.title} onChangeText={(title) => choose({ title })} maxLength={120} wraps />
       <Field label="A few words at the top, if you like" value={choices.intro} onChangeText={(intro) => choose({ intro })} maxLength={5000} grow minHeight={64} />
 
       {look.entries.some(({ where, who }) => where !== null || who.length > 0) ? (

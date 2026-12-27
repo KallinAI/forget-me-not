@@ -56,7 +56,7 @@ await button("Pick The Office. BBC Two · 2001").click();
 await visible("watched The Office", false).first().waitFor();
 await shot("143-card");
 await button("Save").click();
-await visible("An evening in").first().waitFor();
+await button("Edit An evening in").waitFor();
 const things = (await api("GET", "/api/things")).json;
 const dune = things.find((t) => t.name === "Dune");
 const office = things.find((t) => t.name === "The Office");
@@ -114,7 +114,7 @@ say("one that is in your log already says so", await has("Already in your log", 
 await shot("148-in-log");
 await button("Pick Dune. Frank Herbert · 1965. Already in your log").click();
 await button("Save").click();
-await visible("More reading").first().waitFor();
+await button("Edit More reading").waitFor();
 say("picking it does not make a second one", (await api("GET", "/api/things")).json.filter((t) => t.name === "Dune").length === 1);
 
 // A film, from another catalog, that has no covers.
@@ -133,7 +133,7 @@ await button("Pick Up. Pete Docter, Bob Peterson · 2009").click();
 await visible("watched Up", false).first().waitFor();
 say("the card says which one it is", await has("Pete Docter, Bob Peterson, 2009", true));
 await button("Save").click();
-await visible("Film night").first().waitFor();
+await button("Edit Film night").waitFor();
 const up = (await api("GET", "/api/things")).json.find((t) => t.name === "Up");
 say("and it is kept", up?.data.year === 2009 && up?.data.creators.length === 2 && up?.data.cover === undefined);
 await page.goto(`${base}/thing/${up.id}`, { waitUntil: "networkidle" });

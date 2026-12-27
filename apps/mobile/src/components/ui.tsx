@@ -72,13 +72,17 @@ export function Chip(props: { label: string; selected?: boolean; onPress: () => 
 }
 
 const BEGINNING = { start: 0, end: 0 };
+/** A box with one line in it. */
+const LINE_HEIGHT = 45;
 
 /**
  * A text box with its label. With `grow` it gets taller as you type, so a long
- * entry is never read through a small window. In a browser it is an ordinary
- * text box, so the browser's own spellcheck and dictation work in it.
+ * entry is never read through a small window. With `wraps` it does the same and
+ * is one line still: Enter ends it, and what is pasted has no breaks in it. In a
+ * browser it is an ordinary text box, so the browser's own spellcheck and
+ * dictation work in it.
  */
-export function Field({ label, grow, minHeight = 96, style, ...input }: TextInputProps & { label: string; grow?: boolean; minHeight?: number }) {
+export function Field({ label, wraps = false, grow = wraps, minHeight = wraps ? LINE_HEIGHT : 96, style, ...input }: TextInputProps & { label: string; wraps?: boolean; grow?: boolean; minHeight?: number }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const [contentHeight, setContentHeight] = useState(0);
@@ -93,6 +97,7 @@ export function Field({ label, grow, minHeight = 96, style, ...input }: TextInpu
         onFocus={event => { setFocused(true); input.onFocus?.(event); }}
         onBlur={event => { setFocused(false); input.onBlur?.(event); }}
         multiline={grow || input.multiline}
+        {...(wraps ? { blurOnSubmit: true, onSubmitEditing: () => undefined, onChangeText: (text: string) => input.onChangeText?.(text.replace(/\s*\n\s*/g, " ")) } : {})}
         // Android shows the place where the cursor is, also while nobody is in the box: of a long title only its end.
         // A box that you are put into has it at the end, to write on.
         {...(Platform.OS === "android" && !grow && !focused && !input.autoFocus ? { selection: BEGINNING } : {})}

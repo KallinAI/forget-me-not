@@ -170,7 +170,7 @@ say("and one can be put back", await seen("with Dana · in person", true) && awa
 await button("Write an entry by hand").click();
 await box("Title").fill("Fixed the fence");
 await button("Save").click();
-say("an entry can still be written by hand", await seen("Fixed the fence", true) && !(await has("Just my words for Fixed the fence")));
+say("an entry can still be written by hand", await until(async () => (await button("Edit Fixed the fence").count()) === 1) && !(await has("Just my words for Fixed the fence")));
 await add("MODEL GARBAGE with Dana");
 say("a note no use can be made of is in the log all the same", await seen("MODEL GARBAGE with Dana", true));
 // It is asked three times, with pauses of minutes between them. Here that is over after the first one.

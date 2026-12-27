@@ -116,8 +116,7 @@ say("deleting asks first, in plain words", await has("Delete this entry?"));
 await button("Keep it").click();
 await button("Delete").click();
 await button("Yes, delete it").click();
-await button("Edit Started The Dispossessed").waitFor({ state: "detached", timeout: 15000 });
-await page.waitForTimeout(600);
+await button("Yes, delete it").waitFor({ state: "detached", timeout: 15000 });
 const after = (await api("GET", `/api/days/${day}`)).json;
 say("the entry is gone, and the others stay", !after.entries.some((e) => e.title === "Started The Dispossessed") && after.entries.length === 3);
 things = (await api("GET", "/api/things")).json;
@@ -151,7 +150,17 @@ say("it can be filled in again", (await seen("with Priya · in person")) && (awa
 await button("Edit Dinner with Priya at Joe's").click();
 say("its own words are not a note that could be taken out", !(await has("From your note")));
 await api("POST", "/api/tags/winter/entries", { entries: [(await entryThere()).id], on: true });
-await page.getByLabel("Title").fill("Late dinner with Priya at Joe's");
+const lines = () => page.getByLabel("Title").evaluate((its) => Math.round((its.clientHeight - 20) / 23));
+const atFirst = await lines();
+await page.setViewportSize({ width: 412, height: 915 });
+await page.waitForTimeout(500);
+await page.getByLabel("Title").fill("Late dinner with Priya at Joe's, after the concert that went on for an hour longer than anybody had said");
+await page.getByLabel("Title").press("Enter");
+await page.waitForTimeout(300);
+say("a long title is shown in full, on as many lines as it takes, and Enter starts no new one", atFirst === 1 && (await lines()) === 3 && !(await page.getByLabel("Title").inputValue()).includes("\n"));
+await shot("14-long-title");
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.getByLabel("Title").fill("Late dinner with\nPriya at Joe's");
 await button("Save").click();
 await button("Edit Late dinner with Priya at Joe's").waitFor({ timeout: 15000 });
 const late = await entryThere();
@@ -202,6 +211,30 @@ await button("Show 1 deleted entry").click();
 say("it is there with the words you added", await has("Mirela sends her love."));
 await page.getByRole("button", { name: /^Put back: Dinner with Priya/ }).click();
 say("and comes back as you left it", (await seen("ate Short rib")) && (await has("#food")) && !(await has("with Priya · in person")));
+
+// ---- Deleting one that is not all of one note ---------------------------------------------------
+const long = "2026-12-13";
+const noted = async (time, text) => (await note(long, time, text)).json.note.id;
+const made = (title, ...noteIds) => api("PUT", `/api/entries/${crypto.randomUUID()}`, { date: long, title, body: null, newThings: [], links: [], tags: [], noteIds, mediaIds: [] });
+const both = await noted("10:00:00", "Swept the stairs, then waited two hours for the plumber");
+const [soup, scarf] = [await noted("12:00:00", "Soup again"), await noted("15:00:00", "Found the green scarf")];
+await made("Swept the stairs", both);
+await made("Waited for the plumber", both);
+await made("Soup and the green scarf", soup, scarf);
+await page.goto(`${base}/day/${long}`, { waitUntil: "networkidle" });
+const asksOf = async (title, picture) => {
+  await button(`Edit ${title}`).click();
+  await button("Delete").click();
+  const says = await page.getByText(/^Delete this entry\?/).innerText();
+  await shot(picture);
+  await button("Keep it").click();
+  await button("Cancel").click();
+  return says;
+};
+const oneOfTwo = await asksOf("Swept the stairs", "15-one-of-two");
+say(`deleting one of two that came of a note promises nothing that is not so (${oneOfTwo})`, oneOfTwo.includes("This one cannot be put back by itself") && !oneOfTwo.includes("bottom of its day"));
+const ofTwo = await asksOf("Soup and the green scarf", "15-of-two-notes");
+say(`one that is made of two notes says that they come back as you wrote them (${ofTwo})`, ofTwo.includes("You can put its 2 notes back at the bottom of the day, the way you wrote them."));
 
 // ---- Going to another day ----------------------------------------------------------------
 await page.goto(`${base}/day/2026-12-18`, { waitUntil: "networkidle" });
