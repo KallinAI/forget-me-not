@@ -60,6 +60,9 @@ export function useBackEnds(goingOn: boolean, end: () => void) {
   }, [goingOn]);
 }
 
+/** The router hears of every step of a browser. */
+export function useBackWithNoneUnder(_goingOn: boolean, _end: () => void) {}
+
 /**
  * For a page that stays though Back was pressed. The router then sends the browser back to it, but not from a step of
  * before the page was loaded: on that it writes the address of the page that stays, and the step is lost. So it gets

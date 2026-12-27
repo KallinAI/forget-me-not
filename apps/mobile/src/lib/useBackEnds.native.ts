@@ -16,5 +16,8 @@ export function useBackEnds(goingOn: boolean, end: () => void) {
   }, [goingOn, showing]);
 }
 
+/** A page that was opened from outside the app may have none under it. Then the router does not hear of Back, and the app closes. */
+export const useBackWithNoneUnder = useBackEnds;
+
 /** Only a browser has steps that could be lost. */
 export function keepTheStep() {}

@@ -44,6 +44,7 @@ Being worked on, in this order:
 - [x] Small mistakes with lists: nothing is asked any more about something you took off a list, a note that asked for milk goes on saying so when milk is wanted again, and when two people turn out to be one, a list that has both keeps what it said about either
 - [x] Backups to rely on: one that breaks off halfway no longer counts as one and is tried again ten minutes later, and a clock that is wrong right after the server starts no longer dates one wrongly or has old ones removed
 - [x] Mistakes of older versions leave the log by themselves: recent notes that an older one read, or where it took a whole group or a title for somebody, are read again, now also when they were put together into one entry, and nothing the older version got wrong is taken for something the log knows. The rest stays as it is, and so does whatever you changed or confirmed
+- [x] Nothing half typed is lost by leaving: Back, the arrow at the top and closing the tab ask first when a form for a list, a tag or a person has something in it that is not saved, and an answer to a question that you only began is there again when you come back
 - [ ] The last things the testers found in the Android app, and then a new app file with all of it
 
 What the first real day asked for, in this order:
