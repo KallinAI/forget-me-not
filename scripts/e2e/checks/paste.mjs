@@ -147,6 +147,7 @@ await button("Just a list").click();
 say("all of them do as just a list", await seen("3 on a new list, “packing list austin”", true));
 await button("Import").click();
 await seen("It's in", true);
+say("what was taken out before is not said any longer", await gone("Taken out:"));
 say("and are on it as they were written", JSON.stringify((await items("packing list austin"))?.map(({ line }) => line)) === JSON.stringify(["charger", "passport", "sunscreen"]), JSON.stringify((await items("packing list austin"))?.map(({ line }) => line)));
 await button("Import something else").click();
 
@@ -194,14 +195,23 @@ say("two of one name are told apart by their birthdays", (await has("Theo (Octob
 await button("Theo is the same as Theo (October 3)").click();
 say("another birthday than the one there is shown", (await seen("Different in your log", true)) && (await has("Birthday: October 3 → October 2", true)));
 await shot("birthdays");
+const toTheo = page.getByRole("link", { name: "Open Theo", exact: true }).filter({ visible: true });
+const leads = (await toTheo.count()) === 1;
+if (leads) await toTheo.click();
+say("with the way to his page", leads && (await until(() => page.url().endsWith(`/thing/${people.Theo.id}`))) && (await seen("Birthday Oct 3")));
+await api("PUT", `/api/things/${people.Theo.id}`, { name: "Theo", data: { birthday: "10-02" } });
+if (leads) await page.goBack();
+say("what you put right there counts when you are back", (await gone("Different in your log")) && (await has("What would come in", true)));
+await api("PUT", `/api/things/${people.Theo.id}`, { name: "Theo", data: { birthday: "10-03" } });
 await button("Import").click();
 await seen("It's in", true);
 const born = async () => [await birthday("Dana"), await birthday("Theo"), ...(await api("GET", "/api/things")).json.flatMap(({ name, data }) => (name === "Grandma Jo" ? [data.birthday] : []))].join(", ");
 say("hers are on their pages, and his stays as it was", (await born()) === "1988-05-06, 10-03, 1941-03-14", await born());
-await button("Import something else").click();
 await button("Undo the import of Your notes, Birthdays").click();
 await button("Yes, undo it").click();
 say("an undo takes them off again", (await seen("Taken out: 2 birthdays.", true)) && (await born()) === "none, 10-03, 03-14", await born());
+say("and the page does not say any longer that they are in", (await gone("It's in", true)) && (await has("Undone", true)));
+await button("Import something else").click();
 
 // ── Left half done ─────────────────────────────────────────────
 const HALF = `Books to read

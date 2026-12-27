@@ -96,7 +96,6 @@ export function TimelineFound(props: {
   if (!found) return <ActivityIndicator color={theme.muted} accessibilityLabel="Working out where you were" />;
 
   const { towns, places, named } = offersOf(found);
-  const lastYear = found.years.at(-1) ?? found.from;
   const homes = found.homes.map(({ name, from, to }) => `${name} (${from === to ? from : `${from} to ${to}`})`);
   const isEmpty = towns.length + places.length + named.length + found.unnamed.length === 0;
   const either = found.unnamed.filter(({ maybe }) => maybe.length > 0);
@@ -105,7 +104,7 @@ export function TimelineFound(props: {
   return (
     <>
       <View style={styles.card}>
-        <Text style={styles.heading}>{`${plural(found.visits, "visit", "visits")}, ${found.from === lastYear ? `from ${found.from}` : `${found.from} to ${lastYear}`}`}</Text>
+        <Text style={styles.heading}>{`${plural(found.visits, "visit", "visits")}, ${found.from === found.to ? `from ${found.from}` : `${found.from} to ${found.to}`}`}</Text>
         {homes.length > 0 ? <Text style={styles.muted}>You lived in {listed(homes)}, by the look of it. Days in and around there do not count as being somewhere, and neither do home and work.</Text> : null}
         <StartWith years={found.years} from={found.from} onFrom={props.onFrom} />
       </View>

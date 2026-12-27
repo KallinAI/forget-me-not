@@ -78,6 +78,7 @@ say("it is read", await seen("Where you were away", true));
 await page.waitForTimeout(500);
 const body = await text();
 say("where you lived, by the nights", body.includes("You lived in Chicago, Illinois (2018 to 2019) and Denver, Colorado (2019 to 2020)"), body.match(/You lived in .*/)?.[0]);
+say("and the visits go up to the same year", /[\d,]+ visits, 2018 to 2020\n/.test(body), body.match(/.* visits, .*/)?.[0]);
 say("trips away, with their days", ["Lisbon · 7 days", "Naperville, Illinois · 4 days", "Utica, Illinois · 1 day"].every((one) => body.includes(one)), body.match(/Lisbon.*/)?.[0]);
 say("the diner is known by where it is", body.includes("Golden Nugget · 18 days") && (await selected("Golden Nugget, ")));
 say("the gym and Mom's house are asked about", body.includes("73 days · Chicago, Illinois") && body.includes("39 days · Naperville, Illinois") && body.includes("6 days · Lisbon"), body.match(/\d+ days · .*/g)?.join(" | "));
@@ -105,7 +106,7 @@ say("then those days come in too", (await until(async () => (await count()) === 
 say("and it asks whether that is the Mom's in the log", (await seen("In your log already?", true)) && (await has("The same as Mom's", true)));
 await button("Mom's house is the same as Mom's").click();
 await button("Start with 2019").click();
-say("a later year has less of it", (await until(async () => (await text()).includes("visits, from 2019"), 40)) && (await count()) < 64, String(await count()));
+say("a later year has less of it", (await until(async () => (await text()).includes("visits, 2019 to 2020"), 40)) && (await count()) < 64, String(await count()));
 say("and keeps what you said", (await box.count()) === 0 && (await page.getByLabel(/^What is it, where you were for \d+ days in Naperville, Illinois\?$/).inputValue()) === "Mom's house");
 await button("Start with 2018").click();
 await until(async () => (await count()) === 64, 20);

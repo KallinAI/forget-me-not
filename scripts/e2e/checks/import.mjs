@@ -116,6 +116,18 @@ await button("Pick another file").click();
 await pick("Pick the Goodreads file", "later.csv");
 say("a later file brings in only what is new", (await seen("What would come in", true)) && (await has("1 book", true)) && (await has("Different since the last import")));
 await shot("210-later");
+/** Whether a link leads to this page, and back to the file as it was. */
+const leads = async (name, path) => {
+  if ((await link(name, true).count()) !== 1) return false;
+  await link(name, true).click();
+  const isThere = await until(() => new URL(page.url()).pathname === path);
+  await page.goBack();
+  return isThere && (await seen("Different since the last import")) && (await has("What would come in", true));
+};
+const readDune = (await api("GET", "/api/entries?limit=500")).json.find((e) => e.title === "Read Dune");
+const favorites = (await api("GET", "/api/lists")).json.find((l) => l.name === "Favorite books");
+say("what is different leads to where you can change it", await leads("Open Read Dune", `/entry/${readDune?.id}`));
+say("and what is on a list to that list", await leads("Open Dune on Favorite books", `/list/${favorites?.id}`));
 await button("Import").click();
 say("and that goes in", await seen("It's in", true));
 

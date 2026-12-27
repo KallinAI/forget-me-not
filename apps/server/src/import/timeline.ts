@@ -49,12 +49,13 @@ interface MyPlace {
   data: Record<string, unknown>;
 }
 
-/** What there is in it that the log does not know about yet. `from` is the year to start with: without one, the first there is. */
+/** What there is in it that the log does not know about yet. `from` is the year to start with: without one, the first you went anywhere in. */
 export async function timelineFound(db: Db, ownerId: string, timeline: Timeline, from: number | null): Promise<FoundInTimeline> {
   const { around, known, mine, maybe } = await lookedAround(db, ownerId, timeline, {});
-  // Those you went anywhere in.
   const years = [...new Set(around.spots.flatMap(({ date, town, place }) => (town === null && place === null ? [] : [yearOf(date)])))].sort((a, b) => a - b);
-  const start = from ?? years[0] ?? new Date().getFullYear();
+  // With the days at home, or it would be over before your time there is.
+  const everyDay = around.spots.map(({ date }) => yearOf(date));
+  const start = from ?? years[0] ?? everyDay[0] ?? new Date().getFullYear();
   const seen = tally(
     around.spots.filter(({ date }) => yearOf(date) >= start),
     known,
@@ -73,6 +74,7 @@ export async function timelineFound(db: Db, ownerId: string, timeline: Timeline,
     visits: timeline.visits.filter(([, at]) => new Date(at * 1000).getUTCFullYear() >= start).length,
     years,
     from: start,
+    to: Math.max(start, everyDay.at(-1) ?? start),
     homes: around.homes.flatMap((home) => (home.to < start ? [] : [{ ...home, from: Math.max(home.from, start) }])),
     towns: [...seen.towns].flatMap(([key, days]) => {
       const town = around.towns.get(key)?.town;

@@ -67,11 +67,11 @@ import { type MyTag, tagsOf } from "./tags.ts";
 
 /**
  * Brings in records from a file. It only adds: what this source imported before
- * is left as it is, and when the file says something else about it now, that is
- * reported. The one thing it puts on a page that is there already is a birthday
- * where there is none, or only without its year. Everything is worked out first,
- * so a look at what would come in is the same work without the writing, and a
- * file with any problem changes nothing.
+ * is left as it is, and when the file says something else now about what you
+ * still have of that, it is reported. The one thing it puts on a page that is
+ * there already is a birthday where there is none, or only without its year.
+ * Everything is worked out first, so a look at what would come in is the same
+ * work without the writing, and a file with any problem changes nothing.
  *
  * An export of a log (source "clio") names everything by the ids it had there,
  * and keeps them where it can. So whatever has the id of something in the log is
@@ -257,6 +257,9 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
   ).map((thing) => ({ ...thing, hint: null, isPublic: thing.data.public === true }));
   const byId = new Map(mine.map((thing) => [thing.id, thing]));
   for (const thing of mine) thing.hint = hintHere(thing, thing.placeId ? (byId.get(thing.placeId)?.name ?? null) : null);
+  /** What the page of everything in the log goes by, by its id. */
+  const pages = new Map(mine.map(({ id }) => [id, id]));
+  for (const { id } of await tx.select({ id: entries.id }).from(entries).where(eq(entries.ownerId, ownerId))) pages.set(id, id);
 
   const ids = await tx
     .select({ thingId: thingIds.thingId, source: thingIds.source, externalId: thingIds.externalId })
@@ -282,6 +285,7 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     const tag = myTags.get(id) ?? { id, name, details: [] };
     if (detail) tag.details.push(detail);
     myTags.set(id, tag);
+    pages.set(id, name);
   }
   const listRows = await tx
     .select({ id: lists.id, name: lists.name, ranked: lists.ranked, tagId: lists.tagId, itemId: listItems.id, thingId: listItems.thingId, line: listItems.line, position: listItems.position })
@@ -294,8 +298,10 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     if (itemId && position !== null) {
       list.last = list.items.size > 0 ? Math.max(list.last, position) : position;
       list.items.set(onList(thingId, line), itemId);
+      pages.set(itemId, id);
     }
     listsById.set(id, list);
+    pages.set(id, id);
   }
   const dates = [...new Set(parsed.entries.map(({ record }) => record.date))];
   const onDays = dates.flatMap((date) => parseEntryDate(date)?.day ?? []);
@@ -348,6 +354,7 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     /** The birthdays that imports put on pages which were there, whatever those say by now. */
     birthdays: new Set(batches.flatMap(({ birthdays }) => birthdays.map(({ personId, born }) => `${personId} ${born}`))),
     lists: listsById,
+    pages,
     sameDays: Map.groupBy(sameDays, ({ day, precision }) => `${precision} ${day}`),
     did,
     /** Photos that were taken off their day here, and those of the file's that an entry here has. */
@@ -549,7 +556,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     if (!before) return false;
     // What an export says is held against the log as it is, where a tag may have another name since.
     const now = asJson(exported?.now.has(recordKey(type, sourceId)) ? tagged.withNamesHere(record) : record);
-    if (before.record === null || isDeepStrictEqual(before.record, now)) skipped[COUNTED[type]] += 1;
+    // Every day has a page. Of what you deleted since there is nothing to change.
+    const page = type === "day" ? sourceId : log.pages.get(before.targetId);
+    if (page === undefined || before.record === null || isDeepStrictEqual(before.record, now)) skipped[COUNTED[type]] += 1;
     else {
       const [was, is] = [saidIn(type, before.record, nameOf), saidIn(type, now, nameOf)];
       const changes = [...new Set([...was.keys(), ...is.keys()])].flatMap((what) => {
@@ -559,7 +568,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
         return then === since || isGap ? [] : [{ what, was: then, is: since }];
       });
       if (changes.length === 0) skipped[COUNTED[type]] += 1;
-      else conflicts.push({ ...about, type, inLog: exported?.now.has(recordKey(type, sourceId)) ?? false, changes, targetId: before.targetId });
+      else conflicts.push({ ...about, type, inLog: exported?.now.has(recordKey(type, sourceId)) ?? false, changes, page });
     }
     return true;
   }
@@ -585,7 +594,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     if (typeof has === "string") {
       if (says(has, birthday)) return false;
       if (!isMore(has, birthday)) {
-        conflicts.push({ line, type: "thing", name: person.name, inLog: true, changes: [{ what: "Birthday", was: birthdayInWords(has), is: birthdayInWords(birthday) }], targetId: person.id });
+        conflicts.push({ line, type: "thing", name: person.name, inLog: true, changes: [{ what: "Birthday", was: birthdayInWords(has), is: birthdayInWords(birthday) }], page: person.id });
         return false;
       }
     }

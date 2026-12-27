@@ -181,7 +181,8 @@ describe("a Timeline", () => {
     // Down the street from Mom's house, and not that.
     await place("The bakery", near(moms, 90));
     const found = await look();
-    expect(found).toMatchObject({ visits: YEARS.visits.length, years: [2018, 2019], from: 2018, homes: [{ name: "Chicago, Illinois" }, { name: "Denver, Colorado" }] });
+    // The last night ends in January, for the visits and for where that was alike.
+    expect(found).toMatchObject({ visits: YEARS.visits.length, years: [2018, 2019], from: 2018, to: 2020, homes: [{ name: "Chicago, Illinois", to: 2019 }, { name: "Denver, Colorado", to: 2020 }] });
     expect(found.towns.map(({ name, days }) => [name, days])).toEqual([
       ["Lisbon", 7],
       ["Naperville, Illinois", 4],
@@ -210,11 +211,16 @@ describe("a Timeline", () => {
     });
 
     const later = await look(YEARS, 2019);
-    expect(later).toMatchObject({ years: [2018, 2019], from: 2019, homes: [{ name: "Chicago, Illinois", from: 2019 }, { name: "Denver, Colorado", from: 2019 }] });
+    expect(later).toMatchObject({ years: [2018, 2019], from: 2019, to: 2020, homes: [{ name: "Chicago, Illinois", from: 2019 }, { name: "Denver, Colorado", from: 2019 }] });
     expect(later.towns.map(({ name }) => name)).toEqual(["Naperville, Illinois", "Chicago, Illinois", "Kearney, Nebraska"]);
     expect(later.unnamed.map(({ id }) => nameOf(id))).toEqual(["gym", "moms"]);
     expect(later.visits).toBeLessThan(found.visits);
     expect(await entries()).toHaveLength(2);
+  });
+
+  it("says from when it is, also when you never went anywhere", async () => {
+    const nights = Array.from({ length: 60 }, (_, n) => visit("house", `${day("2016-12-20", n)}T19:00`, `${day("2016-12-20", n + 1)}T07:00`));
+    expect(await look(read(JSON.stringify(nights)))).toMatchObject({ visits: 60, years: [], from: 2016, to: 2017, homes: [{ name: "Denver, Colorado", from: 2016, to: 2017 }], towns: [], unnamed: [] });
   });
 
   it("comes in as entries, and is taken out again", async () => {

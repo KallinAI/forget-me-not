@@ -87,8 +87,11 @@ export interface SeenSpot extends SeenOnDays {
 export interface FoundInTimeline {
   /** How many visits there are, from the year it starts with. */
   visits: number;
+  /** The ones you went anywhere in. */
   years: number[];
   from: number;
+  /** The year of the last visit. */
+  to: number;
   /** Where you lived, going by the nights. Days in or around there say nothing about where you were. */
   homes: { name: string; from: number; to: number }[];
   /** Whatever is on most days first. */

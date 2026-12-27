@@ -303,6 +303,26 @@ describe("a file that says something else than before", () => {
     expect(report).toMatchObject({ ok: true, conflicts: [], skipped: { things: 1, entries: 1, lists: 1, items: 1 } });
   });
 
+  it("leads to the page where each of it is by now, and says nothing of what you deleted since", async () => {
+    const me = await person(t, "where-it-is@example.com");
+    const TAG = '{"type":"tag","id":"t","name":"rereading","about":"Books I know"}';
+    const DAY = '{"type":"day","id":"2019-05-04","status":"reviewed","told":"Rain, and Emma"}';
+    expect(await me.bring(file(TAG, BOOK, READ, LIST, DAY))).toMatchObject({ ok: true, inserted: { things: 1, entries: 1, lists: 1, items: 1, days: 1, tags: 1 } });
+    const [book, read, classics] = [(await me.get<ThingDTO[]>("/api/things"))[0]?.id, (await me.get<EntryDTO[]>("/api/entries"))[0]?.id, (await me.get<ListDTO[]>("/api/lists"))[0]?.id ?? ""];
+    // The book goes to another list, and the tag gets another name.
+    const winter = await me.list({ name: "For the winter" });
+    await me.move({ id: classics }, "Emma", winter);
+    await me.tag("rereading", { name: "again" });
+
+    const later = file(TAG.replace("I know", "I love"), BOOK.replace("1815", "1816"), READ.replace("loved", "fine"), LIST.replace("Classics", "Old books").replace("Again", "Once more"), DAY.replace("Rain", "Sun"));
+    expect((await me.look(later)).conflicts.map(({ type, page }) => [type, page])).toEqual([["tag", "again"], ["thing", book], ["entry", read], ["list", classics], ["item", winter.id], ["day", "2019-05-04"]]);
+
+    for (const path of ["tags/again", `entries/${read}`, `lists/${classics}`, `lists/${winter.id}`]) await me.send("DELETE", `/api/${path}`);
+    const look = await me.look(later);
+    expect(look.conflicts.map(({ type }) => type)).toEqual(["thing", "day"]);
+    expect(look).toMatchObject({ inserted: { entries: 0, lists: 0, items: 0, tags: 0 }, skipped: { entries: 1, lists: 1, items: 1, tags: 1 } });
+  });
+
   it("does not bring back an entry you deleted", async () => {
     await t.db.delete(entries).where(eq(entries.ownerId, mine));
     expect(await importText(t.db, mine, file(BOOK, READ, LIST))).toMatchObject({ ok: true, inserted: { entries: 0 }, skipped: { entries: 1 } });
@@ -424,7 +444,7 @@ describe("birthdays of people who are in the log already", () => {
     const said = { "person:dana": dana };
     const look = await me.look(NOTE, said);
     expect(look).toMatchObject({ inserted: { things: 0, birthdays: 0 }, birthdays: [], matched: { things: 2 } });
-    expect(look.conflicts).toEqual([{ line: 2, type: "thing", name: "Dana", inLog: true, changes: [{ what: "Birthday", was: "May 7, 1988", is: "May 6, 1988" }], targetId: dana }]);
+    expect(look.conflicts).toEqual([{ line: 2, type: "thing", name: "Dana", inLog: true, changes: [{ what: "Birthday", was: "May 7, 1988", is: "May 6, 1988" }], page: dana }]);
     const batch = randomUUID();
     await me.bring(`${NOTE}\nNell: Jan 3`, batch, said);
     expect(await me.everybody()).toEqual({ Dana: "1988-05-07", Theo: "10-02", Nell: "01-03" });

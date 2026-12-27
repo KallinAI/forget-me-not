@@ -1,6 +1,6 @@
 import { type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, listsAsBefore, pastedFile, PHOTOS_SOURCE, readPasted, readTimeline, splitDated, type Timeline, TIMELINE_SOURCE } from "@forget-me-not/schema";
 import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Stack, useRouter } from "expo-router";
+import { Link, Stack, useIsFocused, useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -66,6 +66,14 @@ function fileOf({ id, lists, undated, notes }: Pasted): Picked | null {
   return { id, format: "clio", file: { name: pastedName(lists, daysName(notes)), text: pastedFile(taken, days) } };
 }
 
+/** What an undo took out of the log, in words, and what it had to leave there. */
+interface TakenOut {
+  /** The import it was. */
+  id: string;
+  took: string;
+  kept: ImportUndoneDTO["kept"];
+}
+
 /** How often to look how far reading the photos is. */
 const PROGRESS_MS = 1000;
 
@@ -83,6 +91,7 @@ export default function ImportScreen() {
   const end = useEndOfPage();
   const router = useRouter();
   const hasBack = useHasBack();
+  const showing = useIsFocused();
   const client = useQueryClient();
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const userId = authClient.useSession().data?.user.id ?? "";
@@ -96,7 +105,10 @@ export default function ImportScreen() {
   const [problem, setProblem] = useState<Problem | null>(null);
   /** What you said about names and entries that may be in the log already, when they are not from a note. */
   const [saidHere, setSaidHere] = useState<Record<string, string>>({});
-  const [done, setDone] = useState<ImportReport | null>(null);
+  /** What just came in, or that it was taken out again. */
+  const [done, setDone] = useState<ImportReport | "undone" | null>(null);
+  /** What was taken out last, until something else comes in. */
+  const [takenOut, setTakenOut] = useState<TakenOut | null>(null);
   /** The note once it is read, as long as nothing else is open here. */
   const pasted = fromFile || photos || timeline || done ? null : note.read;
   const said = pasted ? note.said : saidHere;
@@ -151,6 +163,10 @@ export default function ImportScreen() {
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });
+  useEffect(() => {
+    // You may have put something right on another page, and that counts when you are back.
+    if (showing) void client.invalidateQueries({ queryKey: ["import", id] });
+  }, [client, showing, id]);
   const isBringing = useIsMutating({ mutationKey: IMPORTING }) > 0;
   const bring = useMutation({
     mutationKey: IMPORTING,
@@ -158,6 +174,7 @@ export default function ImportScreen() {
     onSuccess: (report, { id, decisions }) => {
       if (report.ok) {
         setDone(report);
+        setTakenOut(null);
         pastedNoteIsIn(userId, id);
         // Nearly everything on every page may be different now.
         void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "import" });
@@ -396,7 +413,14 @@ export default function ImportScreen() {
         </>
       )}
 
-      <Imported theme={theme} />
+      <Imported
+        takenOut={takenOut}
+        onTakenOut={(what) => {
+          setTakenOut(what);
+          if (what && done !== "undone" && what.id === done?.batchId) setDone("undone");
+        }}
+        theme={theme}
+      />
     </ScrollView>
   );
 }
@@ -426,8 +450,17 @@ function unclear({ lists, undated, notes }: Pasted): string {
   return unsaid ? `Say what is on “${unsaid.heading || "the list without a name"}”, or leave it out.` : "Give each list a name.";
 }
 
-function Done({ report, ofPhotos, onAnother, theme }: { report: ImportReport; ofPhotos: boolean; onAnother: () => void; theme: Theme }) {
+function Done({ report, ofPhotos, onAnother, theme }: { report: ImportReport | "undone"; ofPhotos: boolean; onAnother: () => void; theme: Theme }) {
   const styles = makeStyles(theme);
+  const another = <TextLink label="Import something else" onPress={onAnother} />;
+  if (report === "undone") {
+    return (
+      <View style={styles.card}>
+        <Text style={styles.heading}>Undone</Text>
+        {another}
+      </View>
+    );
+  }
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
       <Text style={styles.heading}>It's in</Text>
@@ -451,7 +484,7 @@ function Done({ report, ofPhotos, onAnother, theme }: { report: ImportReport; of
         <Link href="/lists" style={styles.link}>
           Your lists ›
         </Link>
-        <TextLink label="Import something else" onPress={onAnother} />
+        {another}
       </View>
     </View>
   );
@@ -483,13 +516,12 @@ function TakeAlong({ theme }: { theme: Theme }) {
 }
 
 /** The imports there were, each to be undone. */
-function Imported({ theme }: { theme: Theme }) {
+function Imported({ takenOut, onTakenOut, theme }: { takenOut: TakenOut | null; onTakenOut: (what: TakenOut | null) => void; theme: Theme }) {
   const styles = makeStyles(theme);
   const client = useQueryClient();
   const imports = useQuery({ queryKey: ["imports"], queryFn: api.imports });
   /** The import you are being asked about. */
   const [asking, setAsking] = useState<string | null>(null);
-  const [undone, setUndone] = useState<{ took: string; kept: ImportUndoneDTO["kept"] } | null>(null);
   const undo = useMutation({
     mutationFn: async (id: string) => {
       try {
@@ -503,19 +535,19 @@ function Imported({ theme }: { theme: Theme }) {
     // Asked for again, the server says what it took out the first time.
     retry: (times, error) => times === 0 && error instanceof ApiError && error.status === 0,
     onSuccess: (result, id) => {
-      setUndone(result ? { took: counts(result.removed), kept: result.kept } : { took: NOTHING, kept: [] });
+      onTakenOut({ id, took: result ? counts(result.removed) : NOTHING, kept: result?.kept ?? [] });
       setAsking(null);
       client.setQueryData<ImportBatchDTO[]>(["imports"], (before) => result?.imports ?? before?.filter((one) => one.id !== id));
       void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "imports" });
     },
   });
 
-  if (!undone && !imports.error && !imports.data?.length) return null;
+  if (!takenOut && !imports.error && !imports.data?.length) return null;
   return (
     <View style={styles.section}>
       <Text style={styles.heading}>Imports so far</Text>
       {imports.error ? <Text style={styles.problem}>{imports.error.message}</Text> : null}
-      {undone ? <Undone {...undone} theme={theme} /> : null}
+      {takenOut ? <Undone took={takenOut.took} kept={takenOut.kept} theme={theme} /> : null}
       {imports.data?.map((one) => (
         <View key={one.id} style={styles.card}>
           <View style={styles.row}>
@@ -529,7 +561,7 @@ function Imported({ theme }: { theme: Theme }) {
                 label={one.undoneAt ? "Undo the rest" : "Undo"}
                 danger
                 onPress={() => {
-                  setUndone(null);
+                  onTakenOut(null);
                   undo.reset();
                   setAsking(one.id);
                 }}

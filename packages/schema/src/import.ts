@@ -448,8 +448,8 @@ export interface ImportConflict {
   /** What was is what the log says, and not what came in the last time. */
   inLog: boolean;
   changes: { what: string; was: string | null; is: string | null }[];
-  /** What it is in the log. */
-  targetId: string;
+  /** What the page goes by where you can change it: an id, a day's date, a tag's name. What is on a list is changed on the list's. */
+  page: string;
 }
 
 export interface ImportedList {

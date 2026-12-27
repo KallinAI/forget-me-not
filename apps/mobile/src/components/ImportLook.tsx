@@ -1,4 +1,5 @@
 import { EXPORT_SOURCE, type ImportCandidate, type ImportConflict, type ImportDouble, type ImportReport, PASTED_SOURCE } from "@forget-me-not/schema";
+import { type Href, Link } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
@@ -195,7 +196,18 @@ function Double({ double, answer, onSay, theme }: { double: ImportDouble; answer
   );
 }
 
-function Changed({ conflict: { name, changes }, theme }: { conflict: ImportConflict; theme: Theme }) {
+/** The page where each sort of record can be changed. */
+const PAGES: Record<ImportConflict["type"], (page: string) => Href> = {
+  thing: (id) => ({ pathname: "/thing/[id]", params: { id } }),
+  entry: (id) => ({ pathname: "/entry/[id]", params: { id } }),
+  list: (id) => ({ pathname: "/list/[id]", params: { id } }),
+  item: (id) => ({ pathname: "/list/[id]", params: { id } }),
+  day: (date) => ({ pathname: "/day/[date]", params: { date } }),
+  tag: (name) => ({ pathname: "/tag/[name]", params: { name } }),
+};
+
+/** What says something else, with the way to where it can be changed. */
+function Changed({ conflict: { type, name, changes, page }, theme }: { conflict: ImportConflict; theme: Theme }) {
   const styles = makeStyles(theme);
   return (
     <View style={styles.change}>
@@ -205,6 +217,9 @@ function Changed({ conflict: { name, changes }, theme }: { conflict: ImportConfl
           {what}: {cut(was ?? "nothing")} → {cut(is ?? "nothing")}
         </Text>
       ))}
+      <Link href={PAGES[type](page)} style={styles.link} accessibilityLabel={`Open ${calledBy(name)}`}>
+        Open it ›
+      </Link>
     </View>
   );
 }
@@ -229,6 +244,7 @@ function makeStyles(theme: Theme) {
     name: { color: theme.text, fontSize: 16, fontWeight: "600" },
     text: { color: theme.text, fontSize: 15, lineHeight: 22 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
+    link: { color: theme.accent, fontSize: 15, fontWeight: "600" },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     latest: { gap: 2, marginVertical: space.xs },
     some: { gap: space.md, marginTop: space.xs },
