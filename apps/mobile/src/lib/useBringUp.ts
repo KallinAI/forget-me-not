@@ -1,5 +1,5 @@
 import { type ComponentRef, type RefObject, useEffect, useEffectEvent, useRef } from "react";
-import { type FocusEvent, Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, TextInput, useWindowDimensions, type View } from "react-native";
+import { Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, TextInput, useWindowDimensions, type View } from "react-native";
 import { space } from "./theme";
 
 /**
@@ -25,6 +25,9 @@ export function useBringUp(scroller: RefObject<ComponentRef<typeof ScrollView> |
   };
 }
 
+/** The part around a box that has one, for the page the two are on (`useBoxInSight`). */
+const partAround = new WeakMap<object, ComponentRef<typeof View>>();
+
 /**
  * For a part of a page with boxes to type in: keeps all of it in sight while
  * one of them is typed in. Give it the `part` as its ref and each box the rest.
@@ -47,11 +50,12 @@ export function useRoomToType(onGrow: MakeRoom | undefined) {
     part,
     makeRoom,
     box: {
-      onFocus: (event: FocusEvent) => {
+      onFocus: () => {
         typing.current = true;
+        // A browser does not know which box that is.
+        const box = Platform.OS === "web" ? null : TextInput.State.currentlyFocusedInput();
+        if (box && part.current) partAround.set(box, part.current);
         makeRoom();
-        // The page has no need to look after this one as well (`useBoxInSight`).
-        if (onGrow) event.stopPropagation();
       },
       onBlur: () => {
         typing.current = false;
@@ -115,7 +119,11 @@ const A_BUTTON = 84;
 /**
  * For any other page with boxes to type in. What it gives goes on the page:
  * whichever box is typed in stays in sight above the keyboard, with room for the
- * button under it, also when the box grows. A browser sees to that by itself.
+ * button under it, also when the box grows. If the box is in a part with
+ * `useRoomToType`, that part starts at the top, as far as the box allows. The
+ * part asks for that as well, but before the page has made room for the
+ * keyboard, and near the end of a page Android then brings the box to the very
+ * edge of the keyboard after all. A browser sees to all of it by itself.
  */
 export function useBoxInSight(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
   const height = useRef(0);
@@ -125,6 +133,7 @@ export function useBoxInSight(scroller: RefObject<ComponentRef<typeof ScrollView
   function show(hasGrown = false) {
     const page = scroller.current?.getInnerViewRef();
     if (!page || !box.current || box.current !== TextInput.State.currentlyFocusedInput()) return;
+    const part = hasGrown ? undefined : partAround.get(box.current);
     box.current.measureLayout(page, (_x, y, _width, its) => {
       const before = boxHeight.current;
       boxHeight.current = its;
@@ -133,7 +142,8 @@ export function useBoxInSight(scroller: RefObject<ComponentRef<typeof ScrollView
       const toButton = y + its + A_BUTTON - height.current;
       // Of a box that is higher than what is left of the screen, its beginning, until you write on at its end.
       const missing = hasGrown ? toButton : Math.min(toButton, y - space.md);
-      if (missing > top.current) scroller.current?.scrollTo({ y: missing, animated: true });
+      if (part) part.measureLayout(page, (_left, start) => scroller.current?.scrollTo({ y: Math.max(0, start - space.md, missing), animated: true }));
+      else if (missing > top.current) scroller.current?.scrollTo({ y: missing, animated: true });
     });
   }
   return {
