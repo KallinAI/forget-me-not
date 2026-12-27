@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { norm } from "@/lib/draftThing";
 import { formatBirthday, formatDate, plural, readBirthday } from "@/lib/format";
 import { aboutLine, fittingLists, isLines, leftOut, putBack, sameSort, sortLabel, SORTS, takenIn, usesOf, useWith, usualName, whatBecomes } from "@/lib/pasted";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
 
@@ -71,7 +71,7 @@ function OneList({ list, mine, onChange, theme }: { list: ReviewedList; mine: Li
   return (
     <View style={styles.card}>
       <View style={styles.row}>
-        <Text style={[styles.heading, styles.grow]}>{list.heading || "A list without a name"}</Text>
+        <Text {...asHeading} style={[styles.heading, styles.grow]}>{list.heading || "A list without a name"}</Text>
         <TextLink label="Leave it out" onPress={() => onChange({ ...list, skip: true })} accessibilityLabel={`Leave out ${list.heading || "the list without a name"}`} />
       </View>
 

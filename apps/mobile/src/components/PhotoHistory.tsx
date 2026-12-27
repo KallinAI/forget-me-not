@@ -3,7 +3,7 @@ import { Link } from "expo-router";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { formatDate, listed, plural } from "@/lib/format";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type Offer, Offers, pickedOf, StartWith, type Turned } from "./Offers";
 import { TextLink } from "./ui";
 
@@ -28,7 +28,7 @@ export function PhotosCard({ isConnected, onStart }: { isConnected: boolean; onS
   const styles = makeStyles(theme);
   return (
     <View style={styles.card}>
-      <Text style={styles.heading}>Your photos in Immich</Text>
+      <Text {...asHeading} style={styles.heading}>Your photos in Immich</Text>
       <Text style={styles.text}>
         Who you were with and where, from the photos you took over the years: the people Immich recognizes, trips away from home, and the places in your log. You pick who and what counts.
       </Text>
@@ -108,7 +108,7 @@ export function PhotoHistory(props: {
   return (
     <>
       <View style={styles.card}>
-        <Text style={styles.heading}>{found.photos === 0 ? "No photos to go by" : `${plural(found.photos, "photo", "photos")}, ${found.from === lastYear ? `from ${found.from}` : `${found.from} to ${lastYear}`}`}</Text>
+        <Text {...asHeading} style={styles.heading}>{found.photos === 0 ? "No photos to go by" : `${plural(found.photos, "photo", "photos")}, ${found.from === lastYear ? `from ${found.from}` : `${found.from} to ${lastYear}`}`}</Text>
         {found.logSince ? <Text style={styles.text}>Your log begins on {formatDate(found.logSince)}. Photos from then on are on the page of their day, so these are the ones from before.</Text> : null}
         <Text style={styles.muted}>Only what a camera of yours took and that says who or where. Pictures from messages, screenshots and photos others share with you are left out.</Text>
         {homes.length > 0 ? <Text style={styles.muted}>You lived in {listed(homes)}, by the look of it. Days in and around there do not count as being somewhere.</Text> : null}
@@ -124,7 +124,7 @@ export function PhotoHistory(props: {
       </View>
       {people.length + towns.length + places.length === 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Nothing new in them</Text>
+          <Text {...asHeading} style={styles.heading}>Nothing new in them</Text>
           <Text style={styles.text}>They show nobody and nowhere that your log does not know about. Give more faces a name in Immich, and look again.</Text>
         </View>
       ) : null}

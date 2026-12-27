@@ -23,7 +23,7 @@ import { firstLook, pastedName } from "@/lib/pasted";
 import { backToText, changeDays, changePastedNote, type Pasted, pastedNoteIsIn, readDays, usePastedNote } from "@/lib/pastedNote";
 import { canPickFile, download, pickFile, type PickedFile, pickTimeline } from "@/lib/pickFile";
 import { SHARES } from "@/lib/shares";
-import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -281,7 +281,7 @@ export default function ImportScreen() {
           {canPickFile ? (
             <>
               <View style={styles.card}>
-                <Text style={styles.heading}>{FILE_HEADINGS.goodreads}</Text>
+                <Text {...asHeading} style={styles.heading}>{FILE_HEADINGS.goodreads}</Text>
                 <Text style={styles.text}>Your books, when you read them and what you thought of them, and your shelves as lists.</Text>
                 <View style={styles.steps}>
                   <Text style={styles.text}>
@@ -298,7 +298,7 @@ export default function ImportScreen() {
                 {wrongIn("goodreads")}
               </View>
               <View style={styles.card}>
-                <Text style={styles.heading}>Your notes</Text>
+                <Text {...asHeading} style={styles.heading}>Your notes</Text>
                 <Text style={styles.text}>
                   Paste a note as it is. Lists: books to read, favorite restaurants, films you saw, with one thing on each line and each list under its heading. Days: what happened, with the date in front, behind or above it.
                   Who, where and what are worked out for you, and which tags they get. Both can be in one note.
@@ -318,7 +318,7 @@ export default function ImportScreen() {
               {connections.data?.immich.available ? <PhotosCard isConnected={connections.data.immich.connected} onStart={lookAtPhotos} /> : null}
               <TimelineCard onPick={() => void pickFromTimeline()} isReading={opening} wrong={wrongIn("timeline")} />
               <View style={styles.card}>
-                <Text style={styles.heading}>{FILE_HEADINGS.clio}</Text>
+                <Text {...asHeading} style={styles.heading}>{FILE_HEADINGS.clio}</Text>
                 <Text style={styles.text}>What you downloaded below, to bring back what is gone from your log. Or records from anywhere else, one on each line, the way that file has them.</Text>
                 <BigButton label="Pick a file" onPress={() => void pick("clio")} quiet />
                 {wrongIn("clio")}
@@ -456,14 +456,14 @@ function Done({ report, ofPhotos, onAnother, theme }: { report: ImportReport | "
   if (report === "undone") {
     return (
       <View style={styles.card}>
-        <Text style={styles.heading}>Undone</Text>
+        <Text {...asHeading} style={styles.heading}>Undone</Text>
         {another}
       </View>
     );
   }
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
-      <Text style={styles.heading}>It's in</Text>
+      <Text {...asHeading} style={styles.heading}>It's in</Text>
       {comesIn(report).map((line) => (
         <Text key={line} style={styles.text}>
           {line}
@@ -497,7 +497,7 @@ function TakeAlong({ theme }: { theme: Theme }) {
   const canShare = useQuery({ queryKey: SHARES, queryFn: api.shares }).data?.ready ?? false;
   return (
     <View style={styles.card}>
-      <Text style={styles.heading}>Take it with you</Text>
+      <Text {...asHeading} style={styles.heading}>Take it with you</Text>
       <Text style={styles.text}>
         Everything in your log as one file to keep: your entries, people, places and lists, what you told about your days, and your quick notes with their photos and recordings. Photos that are in Immich stay there.
         {canShare ? " The pages you shared are not in it, and neither is what you wrote for them." : ""} The file can be read without Forget Me Not, and picked above to bring things back.
@@ -545,7 +545,7 @@ function Imported({ takenOut, onTakenOut, theme }: { takenOut: TakenOut | null; 
   if (!takenOut && !imports.error && !imports.data?.length) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>Imports so far</Text>
+      <Text {...asHeading} style={styles.heading}>Imports so far</Text>
       {imports.error ? <Text style={styles.problem}>{imports.error.message}</Text> : null}
       {takenOut ? <Undone took={takenOut.took} kept={takenOut.kept} theme={theme} /> : null}
       {imports.data?.map((one) => (

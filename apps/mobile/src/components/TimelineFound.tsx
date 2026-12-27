@@ -6,7 +6,7 @@ import { BigButton } from "@/capture/ui";
 import { listed, plural } from "@/lib/format";
 import { FILE_HEADINGS } from "@/lib/importText";
 import { mapLink, usuallyThere } from "@/lib/timeline";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type Offer, Offers, pickedOf, spanOf, StartWith, type Turned } from "./Offers";
 import { Chip, Field, TextLink } from "./ui";
 
@@ -52,7 +52,7 @@ export function TimelineCard({ onPick, isReading, wrong }: { onPick: () => void;
   const styles = makeStyles(theme);
   return (
     <View style={styles.card}>
-      <Text style={styles.heading}>{FILE_HEADINGS.timeline}</Text>
+      <Text {...asHeading} style={styles.heading}>{FILE_HEADINGS.timeline}</Text>
       <Text style={styles.text}>Where you were over the years, if your phone kept track of it: trips, the places in your log, and others you kept going back to. You pick what counts.</Text>
       <View style={styles.steps}>
         <Text style={styles.text}>
@@ -104,13 +104,13 @@ export function TimelineFound(props: {
   return (
     <>
       <View style={styles.card}>
-        <Text style={styles.heading}>{`${plural(found.visits, "visit", "visits")}, ${found.from === found.to ? `from ${found.from}` : `${found.from} to ${found.to}`}`}</Text>
+        <Text {...asHeading} style={styles.heading}>{`${plural(found.visits, "visit", "visits")}, ${found.from === found.to ? `from ${found.from}` : `${found.from} to ${found.to}`}`}</Text>
         {homes.length > 0 ? <Text style={styles.muted}>You lived in {listed(homes)}, by the look of it. Days in and around there do not count as being somewhere, and neither do home and work.</Text> : null}
         <StartWith years={found.years} from={found.from} onFrom={props.onFrom} />
       </View>
       {isEmpty ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Nothing new in it</Text>
+          <Text {...asHeading} style={styles.heading}>Nothing new in it</Text>
           <Text style={styles.text}>It says nothing about where you were that your log does not know.</Text>
         </View>
       ) : null}
@@ -119,14 +119,14 @@ export function TimelineFound(props: {
       <Offers title="Places it has a name for" about="Every shop is among them, so tap the ones that count." offers={named} turned={turned} onTurn={props.onTurn} />
       {either.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Which of yours was it?</Text>
+          <Text {...asHeading} style={styles.heading}>Which of yours was it?</Text>
           <Text style={styles.muted}>The file does not say, and there is more than one place right there. Pick the one it was, and each day there becomes an entry. The others stay out.</Text>
           {either.map(askAbout)}
         </View>
       ) : null}
       {unnamed.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Places you kept going back to</Text>
+          <Text {...asHeading} style={styles.heading}>Places you kept going back to</Text>
           <Text style={styles.muted}>The file does not say what they are. Give the ones that count a name, and each day there becomes an entry. The others stay out.</Text>
           {unnamed.slice(0, shown).map(askAbout)}
           {unnamed.length > shown ? <TextLink label={`Show more, ${unnamed.length - shown} are left`} onPress={() => setShown(shown + FIRST)} accessibilityLabel="Show more places without a name" /> : null}

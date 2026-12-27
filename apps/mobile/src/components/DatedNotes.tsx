@@ -5,7 +5,7 @@ import { BigButton } from "@/capture/ui";
 import { describeLink, formatDate, KIND_HEADINGS, MEDIUM_CHOICES, plural, REACTION_CHOICES, ROLE_WORDS, WORK_MEDIUM_WORDS, workWord } from "@/lib/format";
 import { allTags, detailsOn, type FoundName, hasTag, hasYear, isOut, namesIn, plainly, renameAll, type ReviewedEntry, type ReviewedNote, saidFor, setsIn, switchTag, tagsOn, whenFrom, withDetail, withTags } from "@/lib/oldNotes";
 import { typedTags } from "@/lib/tags";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useDetailsOf } from "@/lib/useDetailsOf";
 import { useIsChanged } from "@/lib/useIsChanged";
 import { TagValues } from "./TagValues";
@@ -46,7 +46,7 @@ export function DatedNotes(props: {
   return (
     <View style={styles.all}>
       <View style={styles.card} accessibilityLiveRegion="polite">
-        <Text style={styles.heading}>What happened when</Text>
+        <Text {...asHeading} style={styles.heading}>What happened when</Text>
         <Text style={styles.text}>
           {plural(notes.length, "part of your note says", "parts of your note say")} when something happened, {whenFrom(notes)}.
         </Text>
@@ -102,7 +102,7 @@ export function WhichYear({ first, count, said, onYear }: { first: string; count
   const day = formatDate(`2024-${first}`).replace(/,? 2024$/, "");
   return (
     <View style={styles.card}>
-      <Text style={styles.heading}>Which year is this from?</Text>
+      <Text {...asHeading} style={styles.heading}>Which year is this from?</Text>
       <Text style={styles.text}>Your note has {plural(count, "date", "dates")} and never says the year. The first one is {day}.</Text>
       <Field label={`${day} of the year`} value={year} onChangeText={setYear} onSubmitEditing={() => isYear && onYear(Number(year))} placeholder="2019" inputMode="numeric" maxLength={4} />
       <BigButton label="Go on" onPress={() => onYear(Number(year))} disabled={!isYear} />
@@ -129,7 +129,7 @@ function Names({ notes, onChange, theme }: { notes: ReviewedNote[]; onChange: Ch
   }
   return (
     <View style={styles.card}>
-      <Text style={styles.heading}>Names in it</Text>
+      <Text {...asHeading} style={styles.heading}>Names in it</Text>
       <Text style={styles.muted}>Press one to correct it everywhere at once. Two that get the same name become one.</Text>
       {(["person", "place", "work"] as const).map((kind) => {
         const its = names.filter((one) => one.kind === kind);

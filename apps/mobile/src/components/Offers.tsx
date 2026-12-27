@@ -2,7 +2,7 @@ import type { SeenOnDays } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { formatDate, listed, plural } from "@/lib/format";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, TextLink } from "./ui";
 
 /** What years of photos or a Timeline say about your days, to pick from. */
@@ -38,7 +38,7 @@ export function Offers({ title, about, offers, turned, onTurn }: { title: string
   return (
     <View style={styles.card}>
       <View style={styles.row}>
-        <Text style={[styles.heading, styles.grow]}>{title}</Text>
+        <Text {...asHeading} style={[styles.heading, styles.grow]}>{title}</Text>
         {offers.length > 1 ? (
           <>
             <TextLink label="All" onPress={() => all(true)} accessibilityLabel={`${title}: pick all`} />

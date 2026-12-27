@@ -46,6 +46,7 @@ for (const [path, first, parts] of [
   ["/day/2018-12-30", "Sun, Dec 30, 2018", ["What happened"]],
   [`/day/${today}`, "Today", ["From your photos"]],
   ["/connections", "Connections", ["Photos from Immich", "Calendar"]],
+  ["/import", "Import and export", ["Goodreads", "Your notes", "Take it with you"]],
   ["/shared/new?tag=lake+trip", "Share", ["On the page"]],
 ]) {
   await go(path);

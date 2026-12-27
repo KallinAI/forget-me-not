@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { formatDate, plural } from "@/lib/format";
 import { calledBy, comesIn, cut, sourceName, staysPut, whatThereIs } from "@/lib/importText";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, TextLink } from "./ui";
 
 /** How many of each to show before "Show all". */
@@ -28,7 +28,7 @@ export function ImportLook(props: {
   if (report.errors.length > 0) {
     return (
       <View style={styles.card} accessibilityLiveRegion="polite">
-        <Text style={styles.heading}>This file cannot come in as it is</Text>
+        <Text {...asHeading} style={styles.heading}>This file cannot come in as it is</Text>
         <Some
           all={report.errors}
           theme={theme}
@@ -63,7 +63,7 @@ export function ImportLook(props: {
   return (
     <>
       <View style={styles.card} accessibilityLiveRegion="polite">
-        <Text style={styles.heading}>{lines.length > 0 ? "What would come in" : "Nothing new"}</Text>
+        <Text {...asHeading} style={styles.heading}>{lines.length > 0 ? "What would come in" : "Nothing new"}</Text>
         {lines.map((line) => (
           <Text key={line} style={styles.text}>
             {line}
@@ -96,7 +96,7 @@ export function ImportLook(props: {
 
       {questions.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>In your log already?</Text>
+          <Text {...asHeading} style={styles.heading}>In your log already?</Text>
           <Text style={styles.muted}>
             {questions.length === 1
               ? "This has the name of something you have. Say if it is the same, so that it is not there twice."
@@ -108,7 +108,7 @@ export function ImportLook(props: {
 
       {doubles.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Written down already?</Text>
+          <Text {...asHeading} style={styles.heading}>Written down already?</Text>
           <Text style={styles.muted}>
             {doubles.length === 1
               ? "This is about the same as something you have, in other words. If it is the same, it can stay out, so that it is not there twice."
@@ -126,7 +126,7 @@ export function ImportLook(props: {
 
       {inLog.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Different in your log{report.source === EXPORT_SOURCE ? " now" : ""}</Text>
+          <Text {...asHeading} style={styles.heading}>Different in your log{report.source === EXPORT_SOURCE ? " now" : ""}</Text>
           <Text style={styles.muted}>
             {plural(inLog.length, "record is", "records are")} not the same in this {file} as in your log: first what your log says, then the {file}. Your log keeps what it has. If the {file} is right, change it there by hand.
           </Text>
@@ -135,7 +135,7 @@ export function ImportLook(props: {
       ) : null}
       {since.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>Different since the last import</Text>
+          <Text {...asHeading} style={styles.heading}>Different since the last import</Text>
           <Text style={styles.muted}>
             {plural(since.length, "record is", "records are")} not the same as when {since.length === 1 ? "it" : "they"} came in from {sourceName(report.source, true)} before. Your log keeps what it has. If the new version is right, change it there by hand.
           </Text>
