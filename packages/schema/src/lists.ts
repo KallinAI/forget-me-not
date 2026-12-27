@@ -108,6 +108,9 @@ const found = z.strictObject({
 /** Plain words on a list, for something the log has no use for: "Passport", "Wool blanket for Mom". */
 export const listLine = z.string().trim().min(1).max(300);
 
+/** What you want to remember about something on a list. */
+export const listNote = z.string().trim().max(2000);
+
 /** Puts something on a list. The app makes up the item's id, so the same request can be sent again. */
 export const listItemAdd = z
   .strictObject({
@@ -116,7 +119,7 @@ export const listItemAdd = z
     line: listLine.optional(),
     /** Whatever this needs that is not in the log yet: the thing itself, the place a new dish belongs to, whoever suggested it. */
     newThings: z.array(newThing).max(3).default([]),
-    note: z.string().trim().max(2000).nullish(),
+    note: listNote.nullish(),
     suggestedBy: id.nullish(),
     done: done.nullish(),
     /** Gives it a place on a ranked list right away. Without this it goes to the end. */
@@ -134,7 +137,7 @@ export type ListItemAdd = z.input<typeof listItemAdd>;
 export const listItemChange = z.strictObject({
   /** The words of a plain line, put right. */
   line: listLine.optional(),
-  note: z.string().trim().max(2000).nullable().optional(),
+  note: listNote.nullable().optional(),
   suggestedBy: id.nullable().optional(),
   newThings: z.array(newThing).max(1).default([]),
   /** Ticks it off, or with null puts it back. */
@@ -159,6 +162,14 @@ export const listItemChange = z.strictObject({
   later: z.literal(true).optional(),
 });
 export type ListItemChange = z.input<typeof listItemChange>;
+
+/** Moves something to another of your lists, with all that is said about it. The same request can be sent again. */
+export const listItemMove = z.strictObject({
+  to: id,
+  /** Takes it back to where it was: just before this other item, or with null to the end. Left out, it goes where something new does. */
+  before: id.nullable().optional(),
+});
+export type ListItemMove = z.input<typeof listItemMove>;
 
 /** Something you do not want on a list, so that it is not offered again. */
 export const listLeaveOut = z.strictObject({ thingId: id });
@@ -229,6 +240,12 @@ export interface ListPageDTO extends ListDTO {
   items: ListItemDTO[];
   /** What is on a list that fills itself from a tag. */
   tagged: TagPageDTO | null;
+}
+
+/** Both lists, after something was moved from one to the other. */
+export interface ListMoveDTO {
+  from: ListPageDTO;
+  to: ListPageDTO;
 }
 
 /** A list that something is on. */

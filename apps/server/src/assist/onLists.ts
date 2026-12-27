@@ -1,5 +1,5 @@
 import { type AskedList, belongsOn, type CheckedWish, listItemAdd, listSave } from "@forget-me-not/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { type AskedAbout, listItems, lists, things } from "../db/schema.ts";
 import { addItem, saveList } from "../lists.ts";
@@ -58,11 +58,13 @@ const MOST_OFFERED = 6;
 async function putWords(tx: DbOrTx, { ownerId, noteId }: Asking, list: OwnList, { name, suggestedBy }: CheckedWish, decided: Record<string, string>): Promise<Put> {
   const itemId = freshId(noteId, `item|${list.id}|${norm(name)}`);
   const [there] = await tx
-    .select({ id: listItems.id, isDone: sql<boolean>`${listItems.doneOn} is not null and ${listItems.line} is not null` })
+    .select({ id: listItems.id, listId: listItems.listId, isDone: sql<boolean>`${listItems.doneOn} is not null and ${listItems.line} is not null` })
     .from(listItems)
     .leftJoin(things, eq(things.id, listItems.thingId))
-    .where(and(eq(listItems.listId, list.id), sql`lower(coalesce(${listItems.line}, ${things.name})) = lower(${name})`));
-  if (there && !there.isDone) return { added: there.id === itemId, doubts: [] };
+    .where(or(eq(listItems.id, itemId), and(eq(listItems.listId, list.id), sql`lower(coalesce(${listItems.line}, ${things.name})) = lower(${name})`)))
+    .orderBy(sql`${listItems.id} = ${itemId} desc`);
+  // What this note put there may be on another list by now, and stays where you moved it.
+  if (there && (there.listId !== list.id || !there.isDone)) return { added: there.id === itemId, doubts: [] };
   // Nobody new is made for plain words.
   const who = suggestedBy ? whoWished(noteId, suggestedBy, await knownThings(tx, ownerId), decided) : null;
   await addItem(tx, ownerId, list.id, itemId, listItemAdd.parse({ line: name, noteId, ...(who && !who.fresh ? { suggestedBy: who.id } : {}) }), "note");
@@ -102,7 +104,8 @@ export async function putOnList(tx: DbOrTx, asking: Asking, wish: CheckedWish, {
     .select({ id: listItems.id })
     .from(listItems)
     .innerJoin(lists, eq(lists.id, listItems.listId))
-    .where(and(eq(lists.ownerId, ownerId), eq(listItems.listId, list.id), eq(listItems.thingId, thingId)));
+    .where(and(eq(lists.ownerId, ownerId), or(eq(listItems.id, itemId), and(eq(listItems.listId, list.id), eq(listItems.thingId, thingId)))))
+    .orderBy(sql`${listItems.id} = ${itemId} desc`);
   if (there) return { added: there.id === itemId, doubts: [] };
   await addItem(tx, ownerId, list.id, itemId, { thingId, newThings, noteId, ...(isSure ? { suggestedBy: suggestedBy.id } : {}) }, "note");
   if (!suggestedBy || isSure) return { added: true, doubts: [] };

@@ -6,16 +6,21 @@ import type {
   ListDTO,
   ListItemAdd,
   ListItemChange,
+  ListItemMove,
+  ListMoveDTO,
   ListPageDTO,
   ListSave,
   LogDTO,
   NewThing,
+  NoteUploadResult,
   SameNameProblem,
   ThingChange,
   ThingDTO,
   ThingPageDTO,
 } from "@forget-me-not/schema";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { listItems } from "../src/db/schema.ts";
 import { createUser } from "../src/users.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
@@ -68,6 +73,13 @@ async function add(list: { id: string }, thing: NewThing, more: Partial<ListItem
   const page = await ok<ListPageDTO>(put(list, { thingId: thing.id, newThings: [thing], ...more }));
   const item = page.items.find((one) => one.thing.id === thing.id);
   if (!item) throw new Error(`${thing.name} is not on the list`);
+  return item;
+}
+/** The same for plain words. */
+async function addLine(list: { id: string }, line: string, more: Partial<ListItemAdd> = {}) {
+  const page = await ok<ListPageDTO>(put(list, { line, ...more }));
+  const item = page.items.find((one) => one.line === line.trim());
+  if (!item) throw new Error(`${line} is not on the list`);
   return item;
 }
 const save = (entry: EntrySave, as = cookie) => ok<EntryDTO>(send("PUT", `/api/entries/${randomUUID()}`, entry, as));
@@ -318,13 +330,6 @@ describe("ticking off", () => {
 });
 
 describe("plain words on a list", () => {
-  const addLine = async (list: { id: string }, line: string, more: Partial<ListItemAdd> = {}) => {
-    const page = await ok<ListPageDTO>(put(list, { line, ...more }));
-    const item = page.items.find((one) => one.line === line.trim());
-    if (!item) throw new Error(`${line} is not on the list`);
-    return item;
-  };
-
   it("need nothing in the log, and leave nothing there", async () => {
     const list = await newList({ name: "Packing", ticksOff: true });
     await addLine(list, "Passport", { note: "In the blue folder" });
@@ -390,6 +395,262 @@ describe("plain words on a list", () => {
     await addLine(list, "Board games and candles");
     expect((await search("candle")).lists.map(({ name }) => name)).toEqual(["For the cabin"]);
     expect((await ok<LogDTO>(ctx.get("/api/log?q=candle", { cookie: otherCookie }))).lists).toEqual([]);
+  });
+});
+
+describe("moving something to another list", () => {
+  const moving = (from: { id: string }, item: string, to: { id: string }, as = cookie, more: Partial<ListItemMove> = {}) => send("POST", `/api/lists/${from.id}/items/${item}/move`, { to: to.id, ...more }, as);
+  const move = (from: { id: string }, item: string, to: { id: string }, more?: Partial<ListItemMove>) => ok<ListMoveDTO>(moving(from, item, to, cookie, more));
+  /** All that is kept about it, whatever the app shows. */
+  const kept = async (item: string) => (await ctx.db.select().from(listItems).where(eq(listItems.id, item)))[0];
+  let made = 0;
+  /** Two lists to move something between. */
+  const two = async (from: Partial<ListSave> = {}, to: Partial<ListSave> = {}) => {
+    made += 1;
+    return [await newList({ name: `Moved from ${made}`, ...from }), await newList({ name: `Moved to ${made}`, ...to })] as const;
+  };
+
+  it("takes along all that is said about it, and goes on top like something new", async () => {
+    const [best, shelf] = await two({ ranked: true }, { ticksOff: true });
+    const above = await add(shelf, fresh("work", "Already on the shelf"));
+    const { note } = await ok<NoteUploadResult>(send("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2026-11-08T15:00:00Z", timezone: "America/Chicago", text: "Nell says Babel is great" }));
+    const [babel, nell] = [fresh("work", "Babel"), fresh("person", "Nell Brandt")];
+    const item = await add(best, babel, { newThings: [babel, nell], suggestedBy: nell.id, note: "The one with the maps", noteId: note.id, done: { date: "2019-05" }, found: { reaction: "loved" } });
+    await ok(change(best, item.id, { notBy: randomUUID() }));
+    const before = await kept(item.id);
+
+    const { from, to } = await move(best, item.id, shelf);
+    expect(from).toMatchObject({ id: best.id, items: [] });
+    expect(to).toMatchObject({ id: shelf.id, count: 1, done: 1, items: [{ id: item.id, note: "The one with the maps", suggestedBy: { name: "Nell Brandt" }, addedAt: item.addedAt, done: { date: "2019-05", entryId: null }, reaction: "loved" }, { id: above.id }] });
+    const after = await kept(item.id);
+    expect(after).toEqual({ ...before, listId: shelf.id, position: expect.any(Number), placedAt: expect.any(Date), updatedAt: expect.any(Date) });
+    expect(after?.updatedAt.getTime()).toBeGreaterThan(before?.updatedAt.getTime() ?? 0);
+    expect((await ok<ThingPageDTO>(ctx.get(`/api/things/${babel.id}`, { cookie }))).lists).toMatchObject([{ id: shelf.id, itemId: item.id, done: "2019-05" }]);
+  });
+
+  it("goes to the end of a ranked list, where its place is a guess until you say", async () => {
+    const [soon, best] = await two({}, { ranked: true });
+    for (const name of ["Best one", "Best two"]) await add(best, fresh("work", name));
+    const film = await add(soon, fresh("work", "Best three"));
+    const { to } = await move(soon, film.id, best);
+    expect(names(to)).toEqual(["Best one", "Best two", "Best three"]);
+    expect(to.items[2]?.against).toHaveLength(2);
+    expect((await ok<ThingPageDTO>(ctx.get(`/api/things/${film.thing.id}`, { cookie }))).lists).toMatchObject([{ rank: 3, provisional: true }]);
+
+    // How you found something says more than that: it is under what you loved as much, and nothing you liked less is above it.
+    const [liked, loved] = [await add(best, fresh("work", "Best liked"), { found: { reaction: "liked" } }), await add(soon, fresh("work", "Best loved"))];
+    await ok(change(best, liked.id, { before: null }));
+    await save({ date: "2026-11-09", title: "Loved it", links: [{ thingId: loved.thing.id, role: "watched", detail: { reaction: "loved" } }] });
+    expect(names((await move(soon, loved.id, best)).to).slice(-2)).toEqual(["Best loved", "Best liked"]);
+
+    // Plain words are never asked about, and neither is anything where the order is only by hand.
+    const line = await addLine(soon, "The one with the boat");
+    expect((await move(soon, line.id, best)).to.items.at(-1)).toMatchObject({ line: "The one with the boat", against: [] });
+    const [, queue] = await two({}, { ranked: true, ticksOff: true });
+    const next = await add(queue, fresh("work", "First in line"));
+    expect((await move(best, film.id, queue)).to.items).toMatchObject([{ id: next.id }, { id: film.id, against: [] }]);
+    expect(await kept(film.id)).toMatchObject({ provisional: false });
+  });
+
+  it("joins what is on the other list already, which stays in its place and takes over what it lacks", async () => {
+    const [wish, shelf] = await two({ ticksOff: true }, { ticksOff: true });
+    const [theo, mirela] = [fresh("person", "Theo Lind"), fresh("person", "Mirela Sands")];
+    const [film, other] = [fresh("work", "Joined one"), fresh("work", "Joined two")];
+    const read = await save({ date: "2026-11-10", title: "Seen", links: [{ thingId: film.id, role: "watched", detail: {} }], newThings: [film] });
+    const there = await ok<ListPageDTO>(put(shelf, { thingId: film.id }));
+    await add(shelf, other, { note: "Bring it back", suggestedBy: theo.id, newThings: [other, theo], done: { date: "2020" } });
+    const bare = await ok<ListPageDTO>(put(wish, { thingId: film.id, note: "In French", suggestedBy: mirela.id, newThings: [mirela], done: { entryId: read.id, date: "2026-11-10" } }));
+    const [its] = [there.items[0]?.id ?? ""];
+
+    const { from, to } = await move(wish, bare.items[0]?.id ?? "", shelf);
+    expect(from.items).toEqual([]);
+    expect(to.items.map(({ id }) => id).at(-1)).toBe(its);
+    expect(to.items.at(-1)).toMatchObject({ id: its, addedAt: there.items[0]?.addedAt, note: "In French", suggestedBy: { name: "Mirela Sands" }, done: { date: "2026-11-10", entryId: read.id } });
+    expect(to.items).toHaveLength(2);
+
+    // What is said there already stays. Two notes are both kept, and the same words only once.
+    const again = async (note: string) => {
+      const page = await ok<ListPageDTO>(put(wish, { thingId: other.id, note, suggestedBy: mirela.id, done: { date: "2021-03" } }));
+      return (await move(wish, page.items[0]?.id ?? "", shelf)).to.items.find(({ thing }) => thing.id === other.id);
+    };
+    expect(await again("Lent to Dana")).toMatchObject({ note: "Bring it back\nLent to Dana", suggestedBy: { name: "Theo Lind" }, done: { date: "2020" } });
+    expect(await again("Lent to Dana")).toMatchObject({ note: "Bring it back\nLent to Dana" });
+    expect(await again("Bring it back\nLent to Dana\nAnd to Omar")).toMatchObject({ note: "Bring it back\nLent to Dana\nAnd to Omar" });
+
+    // So do how you found it and "not yet", which was said about the same thing.
+    const [best] = await two({ ranked: true });
+    const seen = await add(shelf, fresh("work", "Joined three"));
+    const entry = await save({ date: "2026-11-10", title: "Half of it", links: [{ thingId: seen.thing.id, role: "watched", detail: {} }] });
+    expect((await open(shelf)).items[0]?.maybeDone).toEqual({ date: "2026-11-10", entryId: entry.id });
+    const found = (await ok<ListPageDTO>(put(best, { thingId: seen.thing.id, found: { reaction: "loved" } }))).items[0]?.id ?? "";
+    await ok(change(best, found, { notBy: entry.id }));
+    expect((await move(best, found, shelf)).to.items[0]).toMatchObject({ id: seen.id, reaction: "loved", maybeDone: null });
+
+    // Too much for one note: nothing is cut off, and nothing moves.
+    const long = (await ok<ListPageDTO>(put(wish, { thingId: other.id, note: "x".repeat(1990) }))).items[0]?.id ?? "";
+    expect(await refusal(moving(wish, long, shelf))).toEqual({ status: 409, error: `"Joined two" is on "${shelf.name}" already, and both have a note. Together they are too long. Shorten one of them first.` });
+    expect((await open(wish)).items).toHaveLength(1);
+  });
+
+  it("works for plain words, whatever the capitals", async () => {
+    const [later, shopping] = await two({ ticksOff: true }, { ticksOff: true });
+    const milk = await addLine(shopping, "Milk", { note: "Oat" });
+    await addLine(shopping, "Eggs");
+    const more = await addLine(later, "milk", { note: "Two" });
+    const coffee = await addLine(later, "Coffee");
+    expect((await move(later, coffee.id, shopping)).to.items.map(({ line }) => line)).toEqual(["Coffee", "Eggs", "Milk"]);
+    const { from, to } = await move(later, more.id, shopping);
+    expect(from.items).toEqual([]);
+    expect(to.items.map(({ line, note }) => [line, note])).toEqual([["Coffee", null], ["Eggs", null], ["Milk", "Oat\nTwo"]]);
+
+    // Bought, and wanted again: the one that was ticked off gives way, as when it is put there anew.
+    await ok(change(shopping, milk.id, { done: { date: "2026-11-11" } }));
+    const wanted = await addLine(later, "MILK");
+    expect((await move(later, wanted.id, shopping)).to.items).toMatchObject([{ id: wanted.id, line: "MILK", note: "Oat\nTwo", done: null }, { line: "Coffee" }, { line: "Eggs" }]);
+
+    // The name of something in the log says it already.
+    const cheese = await add(shopping, fresh("dish", "Smoked cheese"));
+    const words = await addLine(later, "smoked cheese", { note: "The small one" });
+    const joined = (await move(later, words.id, shopping)).to.items;
+    expect(joined.filter(({ thing }) => /smoked cheese/i.test(thing.name))).toMatchObject([{ id: cheese.id, line: null, note: "The small one" }]);
+  });
+
+  it("changes nothing when it is sent again", async () => {
+    const [from, to] = await two({ ticksOff: true }, { ranked: true });
+    const item = await add(from, fresh("work", "Sent twice"));
+    await add(to, fresh("work", "Sent before"));
+    const first = await move(from, item.id, to);
+    const row = await kept(item.id);
+    expect(await move(from, item.id, to)).toEqual(first);
+    expect(await kept(item.id)).toEqual(row);
+
+    // Nor when it went into the one that was there.
+    const same = (await ok<ListPageDTO>(put(from, { thingId: item.thing.id, note: "Once" }))).items[0]?.id ?? "";
+    const joined = await move(from, same, to);
+    expect(joined.to.items.find(({ id }) => id === item.id)).toMatchObject({ note: "Once" });
+    expect(await move(from, same, to)).toEqual(joined);
+
+    // Onto the list it is on.
+    expect(await move(to, item.id, to)).toEqual({ from: joined.to, to: joined.to });
+    expect(await kept(item.id)).toMatchObject({ provisional: true });
+  });
+
+  it("is refused in plain words", async () => {
+    const [from, to] = await two();
+    const item = await add(from, fresh("work", "Not so fast"));
+    await ok(send("PUT", "/api/tags/present", { name: "present" }));
+    const filled = await newList({ name: "All presents", tag: "present" });
+    const fills = { status: 400, error: '"All presents" fills itself from a tag. Whatever you tag with it is on the list.' };
+    expect(await refusal(moving(from, item.id, filled))).toEqual(fills);
+    expect(await refusal(moving(filled, item.id, to))).toEqual(fills);
+    expect(await refusal(moving(from, item.id, { id: randomUUID() }))).toEqual({ status: 404, error: "No such list." });
+    expect(await refusal(moving({ id: randomUUID() }, item.id, to))).toEqual({ status: 404, error: "No such list." });
+    for (const body of [{}, { to: "there" }, { to: to.id, before: "last" }, { to: to.id, at: 1 }]) expect((await send("POST", `/api/lists/${from.id}/items/${item.id}/move`, body)).status).toBe(400);
+    expect((await moving(from, "it", to)).status).toBe(400);
+    // Somebody moved it on in the meantime.
+    const third = await newList({ name: "Moved on" });
+    await move(from, item.id, third);
+    expect(await refusal(moving(from, item.id, to))).toEqual({ status: 404, error: "That is not on this list any more." });
+    expect(names(await open(third))).toEqual(["Not so fast"]);
+  });
+
+  it("is only between your own lists", async () => {
+    const [from, to] = await two();
+    const item = await add(from, fresh("work", "Mine to move"));
+    const theirs = await newList({ name: "Not yours" }, otherCookie);
+    const film = fresh("work", "Theirs to move");
+    const [its] = (await ok<ListPageDTO>(put(theirs, { thingId: film.id, newThings: [film] }, randomUUID(), otherCookie))).items;
+    expect((await ctx.app.request(`/api/lists/${from.id}/items/${item.id}/move`, { method: "POST", headers: { "content-type": "application/json", origin: BASE_URL }, body: JSON.stringify({ to: to.id }) })).status).toBe(401);
+    expect((await moving(from, item.id, theirs)).status).toBe(404);
+    expect((await moving(theirs, its?.id ?? "", to)).status).toBe(404);
+    for (const [one, other] of [[from, to], [from, theirs], [theirs, from]] as const) expect((await moving(one, item.id, other, otherCookie)).status).toBe(404);
+    // With the lists of one and the item of another, nothing is said about it and nothing happens.
+    expect(await move(from, its?.id ?? "", to)).toMatchObject({ from: { items: [{ id: item.id }] }, to: { items: [] } });
+    expect((await open(theirs, otherCookie)).items).toMatchObject([{ id: its?.id }]);
+  });
+
+  it("can happen both ways at once", async () => {
+    const [one, other] = await two({}, { ranked: true });
+    const there: { from: typeof one; to: typeof one; item: string }[] = [];
+    for (let at = 0; at < 8; at++) {
+      const [from, to] = at % 2 === 0 ? [one, other] : [other, one];
+      there.push({ from, to, item: (await add(from, fresh("work", `Crossing ${at}`))).id });
+    }
+    const answers = await Promise.all(there.map(({ from, to, item }) => moving(from, item, to)));
+    expect(answers.map(({ status }) => status)).toEqual(there.map(() => 200));
+    expect((await open(one)).items.map(({ id }) => id).sort()).toEqual(there.filter(({ to }) => to === one).map(({ item }) => item).sort());
+    const ranked = await open(other);
+    expect(ranked.items.map(({ id }) => id).sort()).toEqual(there.filter(({ to }) => to === other).map(({ item }) => item).sort());
+    const places = await ctx.db.select({ position: listItems.position }).from(listItems).where(eq(listItems.listId, other.id));
+    expect(new Set(places.map(({ position }) => position)).size).toBe(4);
+
+    // The same one to two lists at once ends up on one of them.
+    const third = await newList({ name: "Crossing over" });
+    const item = there[0]?.item ?? "";
+    const both = await Promise.all([moving(other, item, one), moving(other, item, third)]);
+    expect(both.map(({ status }) => status).sort()).toEqual([200, 404]);
+    expect((await ctx.db.select().from(listItems).where(eq(listItems.id, item)))).toHaveLength(1);
+  });
+
+  it("can be taken back to where it was", async () => {
+    const [wish, plain] = await two({ ticksOff: true });
+    const [last, middle, first] = [await add(wish, fresh("work", "Back C")), await add(wish, fresh("work", "Back B")), await add(wish, fresh("work", "Back A"))];
+    const entry = await save({ date: "2026-11-15", title: "Seen", links: [{ thingId: middle.thing.id, role: "watched", detail: {} }] });
+    const before = await open(wish);
+    expect(before.items.map(({ id, maybeDone }) => [id, maybeDone?.entryId])).toEqual([[first.id, undefined], [middle.id, entry.id], [last.id, undefined]]);
+    await move(wish, middle.id, plain);
+    // What was asked about it there is still to be answered.
+    for (let i = 0; i < 2; i++) expect((await move(plain, middle.id, wish, { before: last.id })).to).toEqual(before);
+    await move(wish, last.id, plain);
+    expect((await move(plain, last.id, wish, { before: null })).to.items.map(({ id }) => id)).toEqual([first.id, middle.id, last.id]);
+    // What came after it is gone, so it goes where something new would.
+    await move(wish, middle.id, plain);
+    expect((await move(plain, middle.id, wish, { before: randomUUID() })).to.items.map(({ id }) => id)).toEqual([middle.id, first.id, last.id]);
+
+    // On a ranked list that is the place it had, and nothing is asked.
+    const [best] = await two({ ranked: true });
+    const [one, two_, three] = [await add(best, fresh("work", "Back one")), await add(best, fresh("work", "Back two")), await add(best, fresh("work", "Back three"))];
+    await move(best, one.id, plain);
+    const { to } = await move(plain, one.id, best, { before: two_.id });
+    expect(to.items.map(({ id, against }) => [id, against])).toEqual([[one.id, []], [two_.id, []], [three.id, []]]);
+    await move(best, one.id, plain);
+    expect((await move(plain, one.id, best, { before: randomUUID() })).to.items.map(({ id }) => id)).toEqual([two_.id, three.id, one.id]);
+  });
+
+  it("leaves nothing of the old list behind that would be wrong on either", async () => {
+    const [best, wish] = await two({ ranked: true, suggests: { kind: "work", medium: "movie" } }, { ticksOff: true });
+    const [a, b, c] = [await add(best, fresh("work", "Left A")), await add(best, fresh("work", "Left B")), await add(best, fresh("work", "Left C"))];
+    // Better than A, so it is first.
+    await ok(change(best, c.id, { compared: { with: a.id, was: "better" } }));
+    const watch = (date: string, thing: string) => save({ date, title: "Seen", links: [{ thingId: thing, role: "watched", detail: {} }] });
+    await watch("2026-11-12", c.thing.id);
+
+    // What was watched before is nothing to tick it off by: it was not on a list that asks.
+    const { from, to } = await move(best, c.id, wish);
+    expect(from.items.map(({ id, against }) => [id, against])).toEqual([[a.id, []], [b.id, []]]);
+    expect(to.items).toMatchObject([{ id: c.id, done: null, maybeDone: null }]);
+    expect((await ok<DayDTO>(ctx.get("/api/days/2026-11-12", { cookie }))).ticks).toEqual([]);
+    const later = await watch("2026-11-13", c.thing.id);
+    expect((await open(wish)).items[0]?.maybeDone).toEqual({ date: "2026-11-13", entryId: later.id });
+
+    // From one such list to another, what is still to be answered stays so, and "not yet" does too.
+    const [, now] = await two({}, { ticksOff: true });
+    expect((await move(wish, c.id, now)).to.items[0]?.maybeDone).toEqual({ date: "2026-11-13", entryId: later.id });
+    await ok(change(now, c.id, { notBy: later.id }));
+    expect((await move(now, c.id, wish)).to.items[0]?.maybeDone).toBeNull();
+
+    // Back on the ranked list, what you said about the two still holds.
+    const back = (await move(wish, c.id, best)).to;
+    expect(back.items.map(({ id }) => id)).toEqual([c.id, a.id, b.id]);
+    expect(back.items[0]?.against).toEqual([]);
+
+    // "Not on this list" was said before it was put there.
+    const film = await add(wish, fresh("work", "Left out"));
+    await ok(send("POST", `/api/lists/${best.id}/leave-out`, { thingId: film.thing.id }));
+    await move(wish, film.id, best);
+    await ok(send("DELETE", `/api/lists/${best.id}/items/${film.id}`));
+    await watch("2026-11-14", film.thing.id);
+    expect((await ok<DayDTO>(ctx.get("/api/days/2026-11-14", { cookie }))).ranks).toMatchObject([{ list: { id: best.id }, thing: { id: film.thing.id }, why: "new" }]);
   });
 });
 

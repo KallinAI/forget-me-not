@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type { DayDTO, HeldUpDTO, ListPageDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@forget-me-not/schema";
+import type { DayDTO, HeldUpDTO, ListMoveDTO, ListPageDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { heldUp, MOST_TRIES, readBetter, readNext, startNoteReader } from "../src/assist/fill.ts";
@@ -783,6 +783,92 @@ describe("a note that wants something on a list", () => {
     expect((await get<ListPageDTO>(`/api/lists/${list.id}`)).items).toHaveLength(1);
     await send("DELETE", `/api/lists/${list.id}`);
     expect((await day(date)).notes.find(({ id }) => id === both.id)).toMatchObject({ status: "used", usedIn: [{ title: expect.stringContaining("Tea with Dana") }] });
+  });
+
+  describe("and that is moved to another list", () => {
+    const list = (name: string) => send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, { name, ticksOff: true });
+    const open = (id: string | undefined) => get<ListPageDTO>(`/api/lists/${id}`);
+    const move = (use: { id: string; item?: string | undefined } | undefined, to: { id: string }) => send<ListMoveDTO>("POST", `/api/lists/${use?.id}/items/${use?.item}/move`, { to: to.id });
+    const usedIn = async (date: string) => (await day(date)).notes[0]?.usedIn ?? [];
+
+    it("still says where it is, and who suggested it can still be answered", async () => {
+      const date = "2026-04-06";
+      const now = await list("On the nightstand");
+      const newThings = ["Theo Brandt", "Theo Lind"].map((name) => ({ id: randomUUID(), kind: "person", name }));
+      await send("PUT", `/api/entries/${randomUUID()}`, { date: "2019-05-14", title: "Two of a name", newThings, links: newThings.map(({ id }) => ({ role: "mentioned", thingId: id })) }, 201);
+      lined.lists.set("Circe", [{ name: "Circe", list: "To read", workMedium: "book", suggestedBy: "Theo" }]);
+      await write(date, "Add Circe to my reading list, Theo says it's great");
+      const [use] = await usedIn(date);
+      expect(use).toMatchObject({ title: "To read", thing: { name: "Circe" } });
+      const [question] = (await day(date)).asked;
+      expect(labels(question)).toEqual(expect.arrayContaining(["Theo Brandt", "Theo Lind"]));
+      await move(use, now);
+      expect(await usedIn(date)).toMatchObject([{ id: now.id, title: "On the nightstand", item: use?.item }]);
+      await answer(question, valueOf(question, "Theo Lind"));
+      expect((await open(now.id)).items).toMatchObject([{ thing: { name: "Circe" }, suggestedBy: { name: "Theo Lind" } }]);
+      expect((await day(date)).asked).toEqual([]);
+    });
+
+    it("stays there when the note is read again", async () => {
+      const date = "2026-04-07";
+      const [now, shopping, pantry] = [await list("For the cabin"), await list("Shopping"), await list("Pantry")];
+      lined.lists.set("Gilead", [{ name: "Gilead", list: "To read", workMedium: "book" }, { name: "Milk", list: "Shopping", kind: "other", line: 2 }]);
+      lined.notes.set("Tea", [form("Tea with Dana", { people: ["Dana"], how: "in_person" })]);
+      const note = await write(date, "Tea with Dana. Add Gilead to my reading list. Add milk to the shopping list.");
+      const [, gilead, milk] = await usedIn(date);
+      expect([gilead?.title, milk?.title]).toEqual(["To read", "Shopping"]);
+      await move(gilead, now);
+      await move(milk, pantry);
+      await send("POST", `/api/notes/${note.id}/read`);
+      await ctx.settled();
+      expect((await day(date)).notes).toMatchObject([{ reading: "done", usedIn: [{ title: expect.stringContaining("Tea") }, { item: gilead?.item, title: "For the cabin" }, { item: milk?.item, title: "Pantry" }] }]);
+      expect((await open(gilead?.id)).items.map(({ thing }) => thing.name)).not.toContain("Gilead");
+      expect((await open(shopping.id)).items).toEqual([]);
+      // Nor does it go with "just my words": you did something with it.
+      await send("POST", `/api/notes/${note.id}/own-words`);
+      expect((await open(now.id)).items).toMatchObject([{ thing: { name: "Gilead" } }]);
+    });
+
+    it("says so for the one that was there, and goes when that one has a note of its own", async () => {
+      const now = await list("On the shelf");
+      lined.lists.set("Matrix", [{ name: "Matrix", list: "To read", workMedium: "book" }]);
+      await write("2026-04-08", "Add Matrix to my reading list");
+      const [first] = await usedIn("2026-04-08");
+      const there = randomUUID();
+      await send("PUT", `/api/lists/${now.id}/items/${there}`, { thingId: first?.thing?.id });
+      expect((await move(first, now)).to.items).toMatchObject([{ id: there }]);
+      expect(await usedIn("2026-04-08")).toMatchObject([{ title: "On the shelf", item: there }]);
+
+      await write("2026-04-09", "Add Matrix to my reading list");
+      const [second] = await usedIn("2026-04-09");
+      await move(second, now);
+      expect((await day("2026-04-08")).notes).toMatchObject([{ status: "used", usedIn: [{ item: there }] }]);
+      expect((await day("2026-04-09")).notes).toMatchObject([{ status: "dismissed", usedIn: [] }]);
+    });
+
+    it("leaves no note behind when a line that was ticked off there gives way to it", async () => {
+      const [groceries, corner] = [await list("Groceries"), await list("Corner shop")];
+      const put = async (date: string, line: string) => {
+        lined.lists.set(line, [{ name: line, list: "Groceries", kind: "other" }]);
+        await write(date, `Add ${line} to the groceries list`);
+        const [use] = await usedIn(date);
+        await send("PATCH", `/api/lists/${groceries.id}/items/${use?.item}`, { done: { date } });
+      };
+      await put("2026-04-10", "eggs");
+      const byHand = randomUUID();
+      await send("PUT", `/api/lists/${corner.id}/items/${byHand}`, { line: "Eggs" });
+      await move({ id: corner.id, item: byHand }, groceries);
+      // The same thing, so it is what that note asked for.
+      expect((await day("2026-04-10")).notes).toMatchObject([{ status: "used", usedIn: [{ title: "Groceries", item: byHand }] }]);
+
+      await put("2026-04-11", "coffee filters");
+      lined.lists.set("coffee filters", [{ name: "coffee filters", list: "Corner shop", kind: "other" }]);
+      await write("2026-04-12", "Add coffee filters to the corner shop list");
+      const [use] = await usedIn("2026-04-12");
+      await move(use, groceries);
+      expect((await day("2026-04-12")).notes).toMatchObject([{ status: "used", usedIn: [{ title: "Groceries", item: use?.item }] }]);
+      expect((await day("2026-04-11")).notes).toMatchObject([{ status: "dismissed", usedIn: [] }]);
+    });
   });
 });
 

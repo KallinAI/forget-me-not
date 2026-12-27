@@ -8,6 +8,8 @@ import {
   type ListPageDTO,
   type listItemAdd,
   type listItemChange,
+  type listItemMove,
+  listNote,
   type listSave,
   parsePartialDate,
   type RankOfferDTO,
@@ -16,11 +18,11 @@ import {
   type ThingSummary,
   type TickOfferDTO,
 } from "@forget-me-not/schema";
-import { and, asc, desc, eq, inArray, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, ne, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { comparisons, entries, entryLinks, listItems, lists, notes, taggings, tags, things } from "./db/schema.ts";
+import { asked, comparisons, entries, entryLinks, importRecords, listItems, lists, notes, taggings, tags, things } from "./db/schema.ts";
 import { settleNotes } from "./placing.ts";
 import { countsForItsKind, newestFirst, tagsOfThing, thingHits } from "./queries.ts";
 import { type Answer, middleOf, nextAgainst, outdated, type Range, rangeOf } from "./ranking.ts";
@@ -405,7 +407,7 @@ export async function leaveOut(db: Db, ownerId: string, listId: string, thingId:
 /** Deletes a list. What was on it stays in the log. */
 export async function deleteList(db: Db, ownerId: string, listId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
-    const asking = await notesAsking(tx, ownerId, eq(listItems.listId, listId), listId);
+    const asking = await notesAsking(tx, ownerId, eq(listItems.listId, listId), tx.select({ id: lists.noteId }).from(lists).where(eq(lists.id, listId)));
     const gone = await tx.delete(lists).where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId))).returning({ id: lists.id });
     await settleNotes(tx, ownerId, asking, "dismiss");
     return gone.length > 0;
@@ -418,12 +420,12 @@ export async function deleteList(db: Db, ownerId: string, listId: string): Promi
  * goes with it. The notes are taken before the list, in the order that reading
  * a note takes them too.
  */
-async function notesAsking(tx: DbOrTx, ownerId: string, items: SQL, listId?: string): Promise<string[]> {
+async function notesAsking(tx: DbOrTx, ownerId: string, items: SQL, others?: SQLWrapper): Promise<string[]> {
   const forItems = inArray(notes.id, tx.select({ id: listItems.noteId }).from(listItems).where(items));
   const rows = await tx
     .select({ id: notes.id })
     .from(notes)
-    .where(and(eq(notes.ownerId, ownerId), listId ? or(forItems, inArray(notes.id, tx.select({ id: lists.noteId }).from(lists).where(eq(lists.id, listId)))) : forItems))
+    .where(and(eq(notes.ownerId, ownerId), others ? or(forItems, inArray(notes.id, others)) : forItems))
     .orderBy(asc(notes.id))
     .for("update");
   return rows.map(({ id }) => id);
@@ -432,7 +434,7 @@ async function notesAsking(tx: DbOrTx, ownerId: string, items: SQL, listId?: str
 /** Changes to one list go one after the other, so that no two of them work out positions at once. */
 async function lockList(tx: DbOrTx, ownerId: string, listId: string) {
   const [list] = await tx
-    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, tagId: lists.tagId, asks: sql<boolean>`${ranksByAsking}` })
+    .select({ id: lists.id, name: lists.name, ranked: lists.ranked, ticksOff: lists.ticksOff, tagId: lists.tagId, asks: sql<boolean>`${ranksByAsking}` })
     .from(lists)
     .where(and(eq(lists.id, listId), eq(lists.ownerId, ownerId)))
     .for("update");
@@ -440,13 +442,20 @@ async function lockList(tx: DbOrTx, ownerId: string, listId: string) {
   return list;
 }
 
+/** Nothing is put on a list that fills itself, or taken off it. */
+function checkFills({ name, tagId }: { name: string; tagId: string | null }): void {
+  if (tagId !== null) throw new SaveProblem(400, `"${name}" fills itself from a tag. Whatever you tag with it is on the list.`);
+}
+
+const saysTheSame = (line: string) => sql`lower(coalesce(${listItems.line}, ${things.name})) = lower(${line})`;
+
 /** The same words are on a list once, whether by themselves or as the name of something. */
 async function checkLine(tx: DbOrTx, listId: string, itemId: string, line: string): Promise<void> {
   const [there] = await tx
     .select({ words: sql<string>`coalesce(${listItems.line}, ${things.name})` })
     .from(listItems)
     .leftJoin(things, eq(things.id, listItems.thingId))
-    .where(and(eq(listItems.listId, listId), ne(listItems.id, itemId), sql`lower(coalesce(${listItems.line}, ${things.name})) = lower(${line})`))
+    .where(and(eq(listItems.listId, listId), ne(listItems.id, itemId), saysTheSame(line)))
     .limit(1);
   if (there) throw new SaveProblem(409, `"${there.words}" is already on this list.`);
 }
@@ -469,6 +478,13 @@ async function doneFields(tx: DbOrTx, ownerId: string, done: { entryId?: string 
   const date = parsePartialDate(done.date);
   if (!date) throw new SaveProblem(400, "done: Expected YYYY, YYYY-MM or YYYY-MM-DD");
   return { doneOn: date.date, donePrecision: date.precision, doneEntryId: done.entryId ?? null };
+}
+
+/** Where something new goes: on top, or to the end of a ranked list. */
+async function placeForNew(tx: DbOrTx, { id, ranked }: { id: string; ranked: boolean }): Promise<number> {
+  const position = ranked ? sql`coalesce(max(${listItems.position}), 0) + 1` : sql`coalesce(min(${listItems.position}), 0) - 1`;
+  const [at] = await tx.select({ position: sql<number>`(${position})::int` }).from(listItems).where(eq(listItems.listId, id));
+  return at?.position ?? 0;
 }
 
 /** Puts something at a place among the others: before the one that is there now. */
@@ -553,7 +569,7 @@ export async function addItem(
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const list = await lockList(tx, ownerId, listId);
-    if (list.tagId !== null) throw new SaveProblem(400, `"${list.name}" fills itself from a tag. Whatever you tag with it is on the list.`);
+    checkFills(list);
     const byId = await addThings(tx, ownerId, input.newThings, by);
     const { thingId = null, line = null } = input;
     const thing = thingId === null ? null : byId.get(thingId);
@@ -582,8 +598,6 @@ export async function addItem(
       await checkLine(tx, listId, itemId, line);
     }
 
-    const position = list.ranked ? sql`coalesce(max(${listItems.position}), 0) + 1` : sql`coalesce(min(${listItems.position}), 0) - 1`;
-    const [at] = await tx.select({ position: sql<number>`(${position})::int` }).from(listItems).where(eq(listItems.listId, listId));
     const made = await tx
       .insert(listItems)
       .values({
@@ -591,7 +605,7 @@ export async function addItem(
         listId,
         thingId,
         line,
-        position: at?.position ?? 0,
+        position: await placeForNew(tx, list),
         note: input.note || (before.note ?? null),
         suggestedBy: input.suggestedBy ?? before.suggestedBy ?? null,
         noteId: input.noteId ? await useNote(tx, ownerId, input.noteId) : null,
@@ -685,6 +699,133 @@ export async function changeItem(db: DbOrTx, ownerId: string, listId: string, it
     }
     if (change.keep) await markPlaced(tx, itemId, false);
     if (change.later) await tx.update(listItems).set({ placedAt: sql`now()` }).where(here);
+  });
+}
+
+/** What two notes about the same come to: both, one under the other, or the one that says it all. */
+function bothNotes(first: string | null, second: string | null): string | null {
+  if (!first || !second) return first || second;
+  const says = (note: string, other: string) => `\n${note}\n`.includes(`\n${other}\n`);
+  return says(first, second) ? first : says(second, first) ? second : `${first}\n${second}`;
+}
+
+type Item = typeof listItems.$inferSelect;
+
+/** Makes one of two that are the same: the one that is there stays and takes over what it lacks, and the other one is gone. */
+async function joinItems(tx: DbOrTx, ownerId: string, there: Item, item: Item, note: string | null): Promise<void> {
+  const { doneOn, donePrecision, doneEntryId } = there.doneOn === null ? item : there;
+  await tx
+    .update(listItems)
+    .set({
+      note,
+      suggestedBy: there.suggestedBy ?? item.suggestedBy,
+      noteId: there.noteId ?? item.noteId,
+      reaction: there.reaction ?? item.reaction,
+      notBy: [...new Set([...there.notBy, ...item.notBy])],
+      doneOn,
+      donePrecision,
+      doneEntryId,
+    })
+    .where(eq(listItems.id, there.id));
+  // The file that brought in the one that is gone has it here now, and does not put it back.
+  await tx.update(importRecords).set({ targetId: there.id }).where(and(eq(importRecords.ownerId, ownerId), eq(importRecords.type, "item"), eq(importRecords.targetId, item.id)));
+  await tx.delete(listItems).where(eq(listItems.id, item.id));
+}
+
+/** What was done before something was on a list that ticks off is not asked about there. */
+async function passOver(tx: DbOrTx, ownerId: string, item: Item): Promise<void> {
+  const before = await tx
+    .selectDistinct({ id: entries.id })
+    .from(listItems)
+    .innerJoin(lists, eq(lists.id, listItems.listId))
+    .innerJoin(things, eq(things.id, listItems.thingId))
+    .innerJoin(entryLinks, eq(entryLinks.thingId, things.id))
+    .innerJoin(entries, eq(entries.id, entryLinks.entryId))
+    .where(mayHaveDone(ownerId, eq(listItems.id, item.id)));
+  if (before.length > 0) await tx.update(listItems).set({ notBy: [...item.notBy, ...before.map(({ id }) => id)] }).where(eq(listItems.id, item.id));
+}
+
+/** Two lists at once, always in the order of their ids. Otherwise two moves could each wait for the other. */
+async function lockBoth(tx: DbOrTx, ownerId: string, fromId: string, toId: string) {
+  if (toId < fromId) {
+    const to = await lockList(tx, ownerId, toId);
+    return { from: await lockList(tx, ownerId, fromId), to };
+  }
+  const from = await lockList(tx, ownerId, fromId);
+  return { from, to: await lockList(tx, ownerId, toId) };
+}
+
+/**
+ * Moves something to another list, with all that is said about it. It goes
+ * where something new would, on a ranked list to the last place that agrees
+ * with what is known about it. When it is on that list already, the one there
+ * stays in its place and takes over what it lacks. With `before` it is taken
+ * back to where it was, and what was asked about it there still is.
+ *
+ * Safe to repeat: what is on that list by now stays as it is, and one that is
+ * on none may have become one with another the first time.
+ */
+export async function moveItem(db: Db, ownerId: string, fromId: string, itemId: string, { to: toId, before }: z.output<typeof listItemMove>): Promise<void> {
+  await db.transaction(async (tx) => {
+    // "Which Sam suggested it?" is asked about something on a list, and goes along.
+    const asksWho = and(eq(asked.ownerId, ownerId), eq(asked.state, "open"), sql`${asked.about} -> 'item' ->> 'itemId' = ${itemId}`);
+    // A line there may give way to this one, and then its note has to be looked at as well.
+    const itOrSame = sql`(${listItems.id} = ${itemId} or (${listItems.listId} = ${toId} and lower(${listItems.line}) = (select lower(it.line) from ${listItems} as it where it.id = ${itemId})))`;
+    const asking = await notesAsking(tx, ownerId, itOrSame, tx.select({ id: asked.noteId }).from(asked).where(asksWho));
+    const settle = (noteId: string | null) => settleNotes(tx, ownerId, asking.filter((id) => id === noteId), "dismiss");
+    const { from, to } = await lockBoth(tx, ownerId, fromId, toId);
+    checkFills(from);
+    checkFills(to);
+    const [its] = await tx
+      .select({ item: listItems })
+      .from(listItems)
+      .innerJoin(lists, eq(lists.id, listItems.listId))
+      .where(and(eq(listItems.id, itemId), eq(lists.ownerId, ownerId)));
+    if (!its || its.item.listId === to.id) return;
+    const { item } = its;
+    if (item.listId !== from.id) throw new SaveProblem(404, "That is not on this list any more.");
+
+    const { thingId, line } = item;
+    const [same] = await tx
+      .select({ item: listItems, name: sql<string>`coalesce(${listItems.line}, ${things.name})` })
+      .from(listItems)
+      .leftJoin(things, eq(things.id, listItems.thingId))
+      .where(and(eq(listItems.listId, to.id), thingId === null ? saysTheSame(line ?? "") : eq(listItems.thingId, thingId)))
+      .orderBy(sql`${listItems.line} is null`)
+      .limit(1);
+    const there = same?.item;
+    const note = there ? bothNotes(there.note, item.note) : item.note;
+    if (there && !listNote.nullable().safeParse(note).success) {
+      throw new SaveProblem(409, `"${same.name}" is on "${to.name}" already, and both have a note. Together they are too long. Shorten one of them first.`);
+    }
+    // Milk again: one that was ticked off gives way to it, as when it is put there anew.
+    const isWanted = there !== undefined && there.line !== null && there.doneOn !== null && item.doneOn === null;
+    const staysId = there && !isWanted ? there.id : item.id;
+    await tx.update(asked).set({ about: sql`jsonb_set(${asked.about}, '{item}', ${JSON.stringify({ listId: to.id, itemId: staysId })}::jsonb)` }).where(asksWho);
+    if (there && !isWanted) {
+      await joinItems(tx, ownerId, there, item, note);
+      await settle(item.noteId);
+      return;
+    }
+
+    if (there) await tx.delete(listItems).where(eq(listItems.id, there.id));
+    await tx
+      .update(listItems)
+      .set({ listId: to.id, position: await placeForNew(tx, to), provisional: false, placedAt: sql`now()`, note, suggestedBy: item.suggestedBy ?? there?.suggestedBy ?? null, noteId: item.noteId ?? there?.noteId ?? null })
+      .where(eq(listItems.id, item.id));
+    if (there) await settle(there.noteId);
+    // Whatever you said before, it is wanted there now.
+    if (thingId !== null) await tx.update(lists).set({ leaveOut: sql`array_remove(${lists.leaveOut}, ${thingId})` }).where(and(eq(lists.id, to.id), sql`${thingId} = any(${lists.leaveOut})`));
+    if (before !== undefined) {
+      await moveTo(tx, to.id, item.id, (others) => {
+        const at = before === null ? others.length : others.indexOf(before);
+        // What came after it is gone by now.
+        return at < 0 ? (to.ranked ? others.length : 0) : at;
+      });
+      return;
+    }
+    if (to.asks && thingId !== null) await placeByAnswers(tx, ownerId, to.id, { id: item.id, thingId }, (range) => range.to);
+    if (to.ticksOff && !from.ticksOff) await passOver(tx, ownerId, item);
   });
 }
 

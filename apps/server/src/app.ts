@@ -17,6 +17,7 @@ import {
   knownNotesRequest,
   listItemAdd,
   listItemChange,
+  listItemMove,
   listLeaveOut,
   listSave,
   logQuery,
@@ -87,7 +88,7 @@ import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
 import { photoHistory, photoRecords, readForGroups, readPhotoHistory } from "./import/photos.ts";
 import { timelineFound, timelineRecords } from "./import/timeline.ts";
-import { addItem, changeItem, deleteList, getList, leaveOut, listLists, removeItem, saveList } from "./lists.ts";
+import { addItem, changeItem, deleteList, getList, leaveOut, listLists, moveItem, removeItem, saveList } from "./lists.ts";
 import { LookupProblem } from "./lookup/catalogs.ts";
 import type { Lookup } from "./lookup/lookup.ts";
 import { hasCover, identifyWork, lookUp } from "./lookup/works.ts";
@@ -456,6 +457,21 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
         return refused(c, error);
       }
       return c.json(await getList(db, owner, id.data));
+    })
+    // Moves something to another list, and answers with both.
+    .post("/lists/:id/items/:item/move", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      const item = anId.safeParse(c.req.param("item"));
+      const body = listItemMove.safeParse(await c.req.json().catch(() => null));
+      if (!id.success || !item.success || !body.success) return c.json({ error: "Bad id" }, 400);
+      const owner = c.get("user").id;
+      try {
+        await moveItem(db, owner, id.data, item.data, body.data);
+      } catch (error) {
+        return refused(c, error);
+      }
+      const [from, to] = await Promise.all([getList(db, owner, id.data), getList(db, owner, body.data.to)]);
+      return c.json({ from, to });
     })
     .get("/entries/:id", async (c) => {
       const id = z.uuid().toLowerCase().safeParse(c.req.param("id"));
