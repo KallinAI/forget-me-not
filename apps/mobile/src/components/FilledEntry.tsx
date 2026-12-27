@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { formatTime, writtenOn } from "@/lib/format";
+import { hasMoved, useThereForAMoment } from "@/lib/oneTap";
 import { stillToCome, useHeldUp } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
@@ -35,7 +36,8 @@ export function FilledEntry(props: {
   // A note about last Tuesday that was written today has no time on that day. Neither has an entry you wrote by hand.
   const time = first && !first.byHand && writtenOn(first) === entry.date ? formatTime(first.capturedAt, first.timezone) : null;
 
-  const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSuccess: () => refreshLog(client) });
+  const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSuccess: () => refreshLog(client).then(hasMoved) });
+  const isNew = !useThereForAMoment();
   const right = () => act.mutate(() => api.entryIsRight(entry.id));
   const myWords = (note: NoteDTO) => act.mutate(() => api.justMyWords(note.id));
   const apart = () => act.mutate(() => api.takeApart(entry.id));
@@ -87,13 +89,13 @@ export function FilledEntry(props: {
         </View>
       ) : entry.filledIn ? (
         <View style={styles.actions}>
-          <TextLink label="That's right" onPress={right} disabled={act.isPending} accessibilityLabel={`${named} is right`} />
-          {first ? <TextLink label={mine} onPress={() => myWords(first)} disabled={act.isPending} accessibilityLabel={`${mine} for ${named}`} /> : null}
-          {notes.length > 1 ? <TextLink label="Take apart" onPress={apart} disabled={act.isPending} accessibilityLabel={`Take ${named} apart`} /> : null}
+          <TextLink label="That's right" onPress={right} disabled={act.isPending} isNew={isNew} accessibilityLabel={`${named} is right`} />
+          {first ? <TextLink label={mine} onPress={() => myWords(first)} disabled={act.isPending} isNew={isNew} accessibilityLabel={`${mine} for ${named}`} /> : null}
+          {notes.length > 1 ? <TextLink label="Take apart" onPress={apart} disabled={act.isPending} isNew={isNew} accessibilityLabel={`Take ${named} apart`} /> : null}
         </View>
       ) : plain && !state ? (
         <View style={styles.actions}>
-          <TextLink label="Fill it in for me" onPress={() => readAgain(plain)} disabled={act.isPending} accessibilityLabel={`Fill in ${named} for me`} />
+          <TextLink label="Fill it in for me" onPress={() => readAgain(plain)} disabled={act.isPending} isNew={isNew} accessibilityLabel={`Fill in ${named} for me`} />
         </View>
       ) : null}
       {onJoin ? null : <Asked questions={asked} />}

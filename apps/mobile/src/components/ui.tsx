@@ -10,17 +10,20 @@ export function TextLink(props: {
   danger?: boolean;
   /** Beside something you do more often. */
   quiet?: boolean;
+  /** There since a moment ago only (`useThereForAMoment`), so nobody can mean it yet. It does not look any different. */
+  isNew?: boolean;
   accessibilityLabel?: string;
 }) {
   const theme = useTheme();
+  const isOff = Boolean(props.disabled || props.isNew);
   return (
     <Pressable
       onPress={props.onPress}
-      disabled={props.disabled}
+      disabled={isOff}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
-      aria-disabled={Boolean(props.disabled)}
+      aria-disabled={isOff}
     >
       <Text
         style={{
@@ -39,14 +42,16 @@ export function TextLink(props: {
 /** Has a screen reader say whether a button is the one picked. A browser and a phone have different words for that. */
 const isPicked = (is: boolean) => (Platform.OS === "web" ? { "aria-pressed": is } : { "aria-selected": is });
 
-/** A rounded choice. Filled in when it is the one picked. */
-export function Chip(props: { label: string; selected?: boolean; onPress: () => void; accessibilityLabel?: string }) {
+/** A rounded choice. Filled in when it is the one picked. `isNew` as for a TextLink. */
+export function Chip(props: { label: string; selected?: boolean; onPress: () => void; isNew?: boolean; accessibilityLabel?: string }) {
   const theme = useTheme();
   return (
     <Pressable
       onPress={props.onPress}
+      disabled={props.isNew}
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel ?? props.label}
+      aria-disabled={Boolean(props.isNew)}
       {...isPicked(Boolean(props.selected))}
       style={({ pressed }) => ({
         backgroundColor: props.selected ? theme.accent : theme.surface,

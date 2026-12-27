@@ -2,11 +2,12 @@ import type { ListItemChange, ListItemDTO, ListPageDTO, Reaction, ThingSummary }
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Link } from "expo-router";
-import { type ComponentRef, useRef, useState } from "react";
+import { type ComponentRef, Fragment, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { REACTION_CHOICES, whatYouDid } from "@/lib/format";
 import { aboutItem } from "@/lib/lists";
+import { useThereForAMoment } from "@/lib/oneTap";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import type { MakeRoom } from "@/lib/useBringUp";
 import { Chip, TextLink } from "./ui";
@@ -88,6 +89,9 @@ export function Placing(props: {
   });
   const later = useMutation({ mutationFn: () => api.changeListItem(list.id, itemId, { later: true }), onSuccess: keep });
   const busy = answer.isPending || takeAway.isPending;
+  /** Which question this is. Each has buttons of its own, though they stand where those of the one before did. */
+  const which = `${asked.length} ${other?.id}`;
+  const isNew = !useThereForAMoment(which);
   const problem = answer.error ?? takeAway.error ?? page.error;
 
   function keep(now: ListPageDTO) {
@@ -137,6 +141,7 @@ export function Placing(props: {
                 label={label}
                 selected={(item?.reaction ?? props.reaction) === value}
                 onPress={() => (busy ? undefined : answer.mutate({ found: { reaction: value, ...(entryId ? { entryId } : {}) } }))}
+                isNew={isNew}
                 accessibilityLabel={`${label}: ${thing.name}`}
               />
             ))}
@@ -147,10 +152,11 @@ export function Placing(props: {
                 label={instead === "undo" ? "Take it off again" : "Not on this list"}
                 onPress={() => takeAway.mutate()}
                 disabled={busy}
+                isNew={isNew}
                 accessibilityLabel={instead === "undo" ? `Take ${thing.name} off again` : `${thing.name} does not go on ${list.name}`}
               />
             ) : null}
-            <TextLink label={instead === "undo" ? "Leave it at the end" : "Later"} onPress={leave} disabled={busy} />
+            <TextLink label={instead === "undo" ? "Leave it at the end" : "Later"} onPress={leave} disabled={busy} isNew={isNew} />
           </View>
         </>
       ) : null}
@@ -161,9 +167,9 @@ export function Placing(props: {
             {whatYouDid(item.thing)} “{thing.name}”, {rank} on {toList}. Is that still its place?
           </Text>
           <View style={styles.chips}>
-            <Chip label="Keep it there" onPress={() => (busy ? undefined : answer.mutate({ keep: true }))} accessibilityLabel={`Keep ${thing.name} where it is`} />
-            {above ? <Chip label="Move it up" onPress={() => (busy ? undefined : compare("better", above))} accessibilityLabel={`Move ${thing.name} up`} /> : null}
-            {below ? <Chip label="Move it down" onPress={() => (busy ? undefined : compare("worse", below))} accessibilityLabel={`Move ${thing.name} down`} /> : null}
+            <Chip label="Keep it there" onPress={() => (busy ? undefined : answer.mutate({ keep: true }))} isNew={isNew} accessibilityLabel={`Keep ${thing.name} where it is`} />
+            {above ? <Chip label="Move it up" onPress={() => (busy ? undefined : compare("better", above))} isNew={isNew} accessibilityLabel={`Move ${thing.name} up`} /> : null}
+            {below ? <Chip label="Move it down" onPress={() => (busy ? undefined : compare("worse", below))} isNew={isNew} accessibilityLabel={`Move ${thing.name} down`} /> : null}
           </View>
           <View style={styles.links}>
             <TextLink label="Later" onPress={leave} disabled={busy} />
@@ -172,14 +178,14 @@ export function Placing(props: {
       ) : null}
 
       {typeof question === "object" && other && !over && item ? (
-        <>
+        <Fragment key={which}>
           <Text style={styles.body}>Which was better?</Text>
           <View style={styles.two}>
-            <One item={item} onPress={() => compare("better")} busy={busy} styles={styles} />
-            <One item={other} onPress={() => compare("worse")} busy={busy} styles={styles} />
+            <One item={item} onPress={() => compare("better")} busy={busy} isNew={isNew} styles={styles} />
+            <One item={other} onPress={() => compare("worse")} busy={busy} isNew={isNew} styles={styles} />
           </View>
           <View style={styles.links}>
-            <TextLink label="About the same" onPress={() => compare("same")} disabled={busy} />
+            <TextLink label="About the same" onPress={() => compare("same")} disabled={busy} isNew={isNew} />
             <TextLink
               label="Can't say"
               onPress={() => {
@@ -187,14 +193,15 @@ export function Placing(props: {
                 setAsked([...asked.slice(0, -1), { with: null }]);
               }}
               disabled={busy}
+              isNew={isNew}
             />
             {back}
-            <TextLink label={answers === 0 ? "Later" : "Enough"} onPress={leave} disabled={busy} />
+            <TextLink label={answers === 0 ? "Later" : "Enough"} onPress={leave} disabled={busy} isNew={isNew} />
           </View>
           <Text style={styles.muted}>
             “{thing.name}” is {rank} on {toList}.
           </Text>
-        </>
+        </Fragment>
       ) : null}
 
       {over && item ? (
@@ -215,13 +222,13 @@ export function Placing(props: {
 }
 
 /** One of the two, as a button that says it was the better one. */
-const One = ({ item, onPress, busy, styles }: { item: ListItemDTO; onPress: () => void; busy: boolean; styles: ReturnType<typeof makeStyles> }) => (
+const One = ({ item, onPress, busy, isNew, styles }: { item: ListItemDTO; onPress: () => void; busy: boolean; isNew: boolean; styles: ReturnType<typeof makeStyles> }) => (
   <Pressable
     onPress={onPress}
-    disabled={busy}
+    disabled={busy || isNew}
     accessibilityRole="button"
     accessibilityLabel={`${item.thing.name} was better`}
-    aria-disabled={busy}
+    aria-disabled={busy || isNew}
     style={({ pressed }) => (pressed || busy ? styles.onePressed : styles.one)}
   >
     <Text style={styles.name}>{item.thing.name}</Text>

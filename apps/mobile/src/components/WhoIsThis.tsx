@@ -2,6 +2,7 @@ import type { PhotoPersonChange, StopPersonDTO } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
+import { useThereForAMoment } from "@/lib/oneTap";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Chip } from "./ui";
 
@@ -23,6 +24,7 @@ export function WhoIsThis({ person, onNew }: { person: StopPersonDTO; onNew: () 
       return client.invalidateQueries({ queryKey: ["photos"] });
     },
   });
+  const isNew = !useThereForAMoment();
   const act = (then: () => void) => () => {
     if (!answer.isPending) then();
   };
@@ -31,10 +33,10 @@ export function WhoIsThis({ person, onNew }: { person: StopPersonDTO; onNew: () 
       <Text style={styles.text}>Immich recognizes {person.name} here. Who is that in your log?</Text>
       <View style={styles.chips}>
         {person.candidates.map((candidate) => (
-          <Chip key={candidate.id} label={candidate.name} onPress={act(() => answer.mutate({ personId: candidate.id }))} />
+          <Chip key={candidate.id} label={candidate.name} onPress={act(() => answer.mutate({ personId: candidate.id }))} isNew={isNew} />
         ))}
-        <Chip label="Someone new" onPress={act(onNew)} accessibilityLabel={`${person.name} is someone new`} />
-        <Chip label="Leave out" onPress={act(() => answer.mutate({ leaveOut: true }))} accessibilityLabel={`Never suggest ${person.name}`} />
+        <Chip label="Someone new" onPress={act(onNew)} isNew={isNew} accessibilityLabel={`${person.name} is someone new`} />
+        <Chip label="Leave out" onPress={act(() => answer.mutate({ leaveOut: true }))} isNew={isNew} accessibilityLabel={`Never suggest ${person.name}`} />
       </View>
       {answer.error ? <Text style={styles.problem}>{answer.error.message}</Text> : null}
     </View>

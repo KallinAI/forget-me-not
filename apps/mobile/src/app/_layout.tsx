@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { BackHandler, Modal } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation, useDesktop } from "@/components/Navigation";
+import { OneTap } from "@/components/OneTap";
 import { useSyncTriggers } from "@/capture/hooks";
 import { queue } from "@/capture/queue";
 import { isGone } from "@/lib/api";
@@ -33,7 +34,7 @@ const queryClient = new QueryClient({
 
 export default function RootLayout() {
   const pagesOf = useWhosePages();
-  return <QueryClientProvider client={queryClient}><PagesOf.Provider value={pagesOf}><App /></PagesOf.Provider></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><PagesOf.Provider value={pagesOf}><OneTap><App /></OneTap></PagesOf.Provider></QueryClientProvider>;
 }
 
 function App() {

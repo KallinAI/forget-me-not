@@ -1,9 +1,10 @@
 import type { AskedDTO, AskedKind } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { api } from "@/lib/api";
 import { plural } from "@/lib/format";
+import { hasMoved, useThereForAMoment } from "@/lib/oneTap";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Photos } from "./Photos";
@@ -46,6 +47,8 @@ function Question({ question, theme }: { question: AskedDTO; theme: Theme }) {
     onError: () => setPicked(null),
   });
   const busy = reply.isPending;
+  const isNew = !useThereForAMoment();
+  useEffect(() => hasMoved, []);
 
   function answer(value: string) {
     if (busy) return;
@@ -60,7 +63,7 @@ function Question({ question, theme }: { question: AskedDTO; theme: Theme }) {
       {question.choices.length > 0 ? (
         <View style={styles.chips}>
           {question.choices.map(({ value, label }) => (
-            <Chip key={value} label={label} selected={picked === value} onPress={() => answer(value)} accessibilityLabel={`${question.text} ${label}`} />
+            <Chip key={value} label={label} selected={picked === value} onPress={() => answer(value)} isNew={isNew} accessibilityLabel={`${question.text} ${label}`} />
           ))}
         </View>
       ) : null}
@@ -81,7 +84,7 @@ function Question({ question, theme }: { question: AskedDTO; theme: Theme }) {
       {reply.error ? <Text style={styles.problem}>{reply.error.message}</Text> : null}
       <View style={styles.actions}>
         {question.typed ? <TextLink label="Answer" onPress={() => answer(typed.trim())} disabled={busy || typed.trim() === ""} accessibilityLabel={`Answer: ${question.text}`} /> : null}
-        <TextLink label="Skip" onPress={() => reply.mutate(null)} disabled={busy} accessibilityLabel={`Skip: ${question.text}`} />
+        <TextLink label="Skip" onPress={() => reply.mutate(null)} disabled={busy} isNew={isNew} accessibilityLabel={`Skip: ${question.text}`} />
       </View>
     </>
   );

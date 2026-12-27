@@ -9,11 +9,30 @@ export async function isUnder(button, message) {
   const below = its && what ? what.y - (its.y + its.height) : -1;
   return below >= 0 && below < 40 && what.y + what.height <= button.page().viewportSize().height;
 }
+/**
+ * Nobody presses one button and then another that came in its place as fast as a check does, and the app takes that for
+ * two taps meant as one (`oneTap.ts` there). So a check waits a moment first. What clicks with `page.mouse` does not.
+ */
+function atOnesOwnPace(page) {
+  const { prototype } = page.locator("body").constructor;
+  const { click } = prototype;
+  let last = { at: 0, x: -100, y: -100 };
+  prototype.click = async function (options) {
+    await this.scrollIntoViewIfNeeded().catch(() => undefined);
+    const { x, y, width, height } = (await this.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    const [across, down] = [x + width / 2, y + height / 2];
+    const soon = last.at + 550 - Date.now();
+    if (soon > 0 && Math.hypot(across - last.x, down - last.y) < 30) await this.page().waitForTimeout(soon);
+    await click.call(this, options);
+    last = { at: Date.now(), x: across, y: down };
+  };
+}
 export async function open({ base, email, logFile, viewport = { width: 1280, height: 1000 }, timezoneId = "America/Chicago" }) {
   const file = process.env.LOGIN_FILE ?? join(tmpdir(), `log-login-${new URL(base).port}.json`);
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   let context = await browser.newContext({ viewport, timezoneId, ...(existsSync(file) ? { storageState: file } : {}) });
   let page = await context.newPage();
+  atOnesOwnPace(page);
   page.setDefaultTimeout(8000);
   await page.goto(base, { waitUntil: "networkidle" });
   if ((await page.getByText("Log out").count()) === 0) {

@@ -9,6 +9,7 @@ import { queue } from "@/capture/queue";
 import { BigButton, errorMessage, SeveralNotes } from "@/capture/ui";
 import { clockSpan, countPhotos, formatDay } from "@/lib/format";
 import { keepWords, keptWords } from "@/lib/keep";
+import { useThereForAMoment } from "@/lib/oneTap";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type useButtonInSight, WIDE_FROM } from "@/lib/useBringUp";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
@@ -85,6 +86,7 @@ export function PhotoGroup(props: {
   const set = setName(group);
   const hasWords = text.trim() !== "";
   const busy = props.busy || save.isPending;
+  const isNew = !useThereForAMoment();
   const send = () => save.mutate({ words: text, photos: about });
 
   return (
@@ -128,7 +130,7 @@ export function PhotoGroup(props: {
             <SeveralNotes text={text} />
             {save.error ? <Text style={styles.problem}>{errorMessage(save.error)}</Text> : null}
             <View style={styles.actions}>
-              <BigButton label="Save and next" onPress={send} busy={save.isPending} disabled={props.busy || !hasWords} />
+              <BigButton label="Save and next" onPress={send} busy={save.isPending} disabled={props.busy || !hasWords || isNew} />
               {/* A browser has no way to record here yet. With words in the box, a recording would leave them behind. */}
               {Platform.OS !== "web" && !hasWords ? (
                 <TextLink label="Voice note" onPress={() => router.push({ pathname: "/capture", params: { kind: "voice", day: group.date, photos: JSON.stringify(about) } })} disabled={busy} accessibilityLabel="Record a voice note about these photos" />
@@ -136,9 +138,9 @@ export function PhotoGroup(props: {
             </View>
           </View>
           <View style={styles.actions}>
-            <TextLink label="Later" onPress={() => props.onLeave("later")} disabled={busy} accessibilityLabel={group.part ? "Leave all of these for later" : "Leave these photos for later"} />
-            <TextLink label="Skip" onPress={() => props.onLeave("skipped")} disabled={busy} accessibilityLabel="Skip these photos" />
-            {hasWords ? null : <TextLink label="Save without words" onPress={send} disabled={busy} />}
+            <TextLink label="Later" onPress={() => props.onLeave("later")} disabled={busy} isNew={isNew} accessibilityLabel={group.part ? "Leave all of these for later" : "Leave these photos for later"} />
+            <TextLink label="Skip" onPress={() => props.onLeave("skipped")} disabled={busy} isNew={isNew} accessibilityLabel="Skip these photos" />
+            {hasWords ? null : <TextLink label="Save without words" onPress={send} disabled={busy} isNew={isNew} />}
           </View>
           {group.logged.length > 0 ? (
             <View style={styles.some}>

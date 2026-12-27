@@ -20,6 +20,7 @@ import { Unsent } from "@/components/Unsent";
 import { api } from "@/lib/api";
 import { draftFor, keepDraft } from "@/lib/drafts";
 import { eitherOf, formatDay, today } from "@/lib/format";
+import { mayTapAgain } from "@/lib/oneTap";
 import { lookAgainIn, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
@@ -113,6 +114,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
   });
 
   function go(to: string) {
+    mayTapAgain();
     router.replace({ pathname: "/day/[date]", params: { date: to } });
   }
 
