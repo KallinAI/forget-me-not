@@ -12,9 +12,9 @@ import { dateIn, leadOf, takeDate } from "./writtenDates.ts";
  * shown and put right by hand before any of it is imported.
  */
 
-/** What is on a list. */
+/** What is on a list: something the log knows, or just words, like what to pack. */
 export interface PastedSort {
-  kind: ThingKind;
+  kind: ThingKind | "words";
   medium?: WorkMedium;
   category?: PlaceCategory;
   /** What the places or dishes on it have in common: "ramen". */
@@ -55,6 +55,8 @@ export interface PastedItem {
   /** Whoever suggested it. */
   from: string | null;
   reaction: Reaction | null;
+  /** It has a check mark, or is struck out. */
+  ticked: boolean;
   done: boolean;
   /** When it was done, as exactly as the line says. */
   on: string | null;
@@ -423,7 +425,7 @@ function readLine(text: string, remarks: readonly string[], sort: PastedSort | n
   for (const remark of remarks) read.from ??= toldBy(remark, ways.small)?.name ?? null;
 
   const its = [noteOf(left), ...remarks];
-  const found = its.map((one) => ratingIn(one)?.reaction ?? null).find((reaction) => reaction !== null) ?? its.map((one) => judgedInRemark(one, sort && sort.kind !== "person" ? sort.kind : undefined)).find((reaction) => reaction !== null) ?? null;
+  const found = its.map((one) => ratingIn(one)?.reaction ?? null).find((reaction) => reaction !== null) ?? its.map((one) => judgedInRemark(one, sort && sort.kind !== "person" && sort.kind !== "words" ? sort.kind : undefined)).find((reaction) => reaction !== null) ?? null;
   if (found && sort?.kind !== "person" && (list.use !== "todo" || read.done)) read.reaction = found;
   read.name = nameOf(head);
   read.note = [noteOf(left), ...remarks].filter(Boolean).join("\n") || null;
@@ -489,6 +491,7 @@ function readTable(rows: readonly Row[]): { sort: PastedSort | null; did: boolea
       note: note || null,
       from: cell("from") || null,
       reaction,
+      ticked: row.done,
       done: row.done || on !== null,
       on: on?.date ?? null,
       settled: true,
@@ -570,7 +573,11 @@ function sectionsOf(rows: readonly Row[]): Section[] {
 }
 
 const blank = (row: Row, group: string | null): PastedItem => ({
-  line: row.line, text: row.text, remarks: [], group, tags: [], out: false, sort: null, name: "", by: [], year: null, where: null, birthday: null, note: null, from: null, reaction: null, done: row.done, on: null, settled: false,
+  line: row.line, text: row.text, remarks: [], group, tags: [], out: false, sort: null, name: "", by: [], year: null, where: null, birthday: null, note: null, from: null, reaction: null, ticked: row.done, done: row.done, on: null, settled: false,
+});
+/** Just words stay as they are written, and what is written around them is their note. */
+const inWords = ({ text, group, remarks, ticked }: PastedItem): Read & Pick<PastedItem, "tags"> => ({
+  name: tidy(withoutMarks(text)), by: [], year: null, where: null, birthday: null, note: [group, ...remarks].filter(Boolean).join("\n") || null, from: null, reaction: null, done: ticked, on: null, sort: null, tags: [],
 });
 
 function listOf(section: Section): PastedList {
@@ -622,9 +629,10 @@ export function asSort(list: PastedList, sort: PastedSort | null): PastedList {
     guessed: false,
     items: list.items.map((item) => {
       if (item.settled) return item;
+      if (sort?.kind === "words") return { ...item, ...inWords(item) };
       const { group } = item;
       const above = list.use === "did" ? whenAbove(group) : null;
-      const about = { use: list.use, when: above ?? list.when, done: item.done && item.on === null };
+      const about = { use: list.use, when: above ?? list.when, done: item.ticked };
       const itsOwn = SORT_OF_WORD[SAYS_WHAT.exec(item.text)?.[1]?.toLowerCase() ?? ""];
       const read = itsOwn ? { ...readLine(item.text.replace(SAYS_WHAT, ""), item.remarks, itsOwn, about, ways), sort: isSameSort(itsOwn, sort) ? null : itsOwn } : readLine(item.text, item.remarks, sort, about, ways);
       const isThere = group !== null && sort?.kind === "place" && isWhere(group);

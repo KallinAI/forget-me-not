@@ -1,4 +1,4 @@
-import { deedOf, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, type PastedUse, type ReviewedList, sameSuggests, type WorkMedium } from "@forget-me-not/schema";
+import { deedOf, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, type PastedUse, type ReviewedList, sameSuggests, staysOut, type WorkMedium } from "@forget-me-not/schema";
 import { norm } from "./draftThing";
 import { formatBirthday, formatDate, listed, PLACE_WORDS, plural, REACTION_WORDS, WORK_MEDIUM_WORDS } from "./format";
 
@@ -20,7 +20,10 @@ export const SORTS: { label: string; sort: PastedSort }[] = [
   { label: "Podcasts", sort: work("podcast") },
   { label: "Games", sort: work("game") },
   { label: "People", sort: { kind: "person" } },
+  { label: "Just words", sort: { kind: "words" } },
 ];
+/** Only written down, and nothing in the log stands behind it: what to pack, or to give somebody. */
+const isWords = (sort: PastedSort | null) => sort?.kind === "words";
 
 export const sameSort = (a: PastedSort | null, b: PastedSort | null) => a?.kind === b?.kind && a?.medium === b?.medium && a?.category === b?.category;
 
@@ -39,13 +42,20 @@ export function usesOf(sort: PastedSort): { use: PastedUse; label: string }[] {
     { use: "todo", label: "Still to do" },
     { use: "best", label: "Best first" },
     { use: "list", label: "Just a list" },
-    deed ? { use: "did", label: DONE_ALREADY[deed.role] ?? "Done already" } : { use: "log", label: "Not a list" },
+    ...(deed ? [{ use: "did" as const, label: DONE_ALREADY[deed.role] ?? "Done already" }] : isWords(sort) ? [] : [{ use: "log" as const, label: "Not a list" }]),
   ];
+}
+
+/** What a list is for once you said what is on it. Just words are mostly things to pack, buy or do. */
+export function useWith(list: PastedList, sort: PastedSort): PastedUse {
+  if (isWords(sort) && !list.sort && list.use === "list") return "todo";
+  if (usesOf(sort).some(({ use }) => use === list.use)) return list.use;
+  return isWords(sort) ? "list" : list.use === "did" ? "log" : "did";
 }
 
 /** What a list is called when the note gives it no name. */
 export function usualName(sort: PastedSort | null, use: PastedUse): string {
-  if (!sort) return "";
+  if (!sort || isWords(sort)) return "";
   const what = sort.tag ?? sortLabel(sort).toLowerCase();
   if (use === "best") return `Favorite ${what}`;
   if (use !== "todo") return `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
@@ -57,13 +67,14 @@ export function usualName(sort: PastedSort | null, use: PastedUse): string {
   return `${what.charAt(0).toUpperCase()}${what.slice(1)} ${sort.category ? "to try" : "to go to"}`;
 }
 
-const asList = ({ sort, use }: PastedList) => ({ suggests: sort && { kind: sort.kind, medium: sort.medium, category: sort.category }, ticksOff: use === "todo", ranked: use === "best" });
+const asList = ({ sort, use }: PastedList) => ({ suggests: sort && sort.kind !== "words" ? { kind: sort.kind, medium: sort.medium, category: sort.category } : null, ticksOff: use === "todo", ranked: use === "best" });
 const UNDER_WAY = /\b(now|current(ly)?)\b/i;
 
-/** The lists you have that something like this could go on. */
+/** The lists you have that something like this could go on. Just words go on one for anything. */
 export function fittingLists(list: PastedList, mine: readonly ListDTO[]): ListDTO[] {
   const { suggests, ticksOff, ranked } = asList(list);
-  return mine.filter((one) => one.ticksOff === ticksOff && one.ranked === ranked && one.suggests !== null && sameSuggests(one.suggests, suggests));
+  const fits = (one: ListDTO) => (isWords(list.sort) ? one.suggests === null : one.suggests !== null && sameSuggests(one.suggests, suggests));
+  return mine.filter((one) => one.ticksOff === ticksOff && one.ranked === ranked && fits(one));
 }
 
 /** A list the first time you see it. What is still to do goes on the list you have for that, when there is just one. */
@@ -114,6 +125,8 @@ export function whatBecomes(list: PastedList): string {
   const deed = list.sort && deedOf(list.sort);
   if (list.use === "log") return "They go in your log as people, with their birthdays.";
   if (list.use === "best") return "Numbered, in this order.";
+  const ticked = taken.filter((item) => staysOut(list, item)).length;
+  if (ticked > 0) return `${plural(ticked, "is", "are")} ticked off already, so ${ticked === 1 ? "it stays" : "they stay"} out. “Just a list” takes ${ticked === 1 ? "it" : "them"} too.`;
   if (!deed || list.use === "list") return "";
   const deeds = taken.filter((item) => isDeed(list, item));
   const undated = deeds.filter((item) => !(item.on ?? list.when)).length;

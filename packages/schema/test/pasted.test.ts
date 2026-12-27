@@ -23,6 +23,8 @@ function asWritten(list: PastedList, right: RightList | undefined) {
 }
 const asRight = ({ name, sort, use, when, items, out }: RightList) => ({ name, sort, use, when: when ?? null, items: items.map(([its, about]) => [its, { ...empty, done: about?.on !== undefined, ...about }]), out: out ?? [] });
 
+const WORDS: PastedSort = { kind: "words" };
+
 describe("lists in pasted notes", () => {
   it.each([...NOTES, ...MESSY].map((note) => [note.about, note] as const))("reads %s", (_, { text, right }) => {
     const read = readPasted(text);
@@ -42,6 +44,28 @@ describe("lists in pasted notes", () => {
       }
     }
   });
+
+  it("leaves just words as they are written", () => {
+    for (const { about, text } of [...NOTES, ...MESSY]) {
+      for (const list of readPasted(text)) {
+        for (const [at, { name, note, text: written, remarks, group, out }] of asSort(list, WORDS).items.entries()) {
+          if (list.items[at]?.settled) continue;
+          expect([name.replace(/[*_`~]/g, ""), note, out], `${about}: ${written}`).toEqual([written.replace(/[*_`~]/g, "").replace(/\s+/g, " "), [group, ...remarks].filter(Boolean).join("\n") || null, list.items[at]?.out]);
+        }
+      }
+    }
+  });
+
+  it("knows what was ticked off, and when, however often the list is read as something else", () => {
+    const [list] = readPasted("Stuff\n- [x] Circe - 5/12/2023\n- [x] Emma\n- Dune");
+    const said = (read: PastedList | null | undefined) => read?.items.map(({ name, done, on }) => [name, done, on]);
+    const right = [["Circe", true, "2023-05-12"], ["Emma", true, null], ["Dune", false, null]];
+    const films = list && asSort(list, { kind: "work", medium: "movie" });
+    expect(said(films)).toEqual(right);
+    const words = films && asSort(films, WORDS);
+    expect(said(words)).toEqual([["Circe - 5/12/2023", true, null], ["Emma", true, null], ["Dune", false, null]]);
+    expect(said(words && asSort(words, { kind: "work", medium: "book" }))).toEqual(right);
+  });
 });
 
 describe("pasted lists as a file to import", () => {
@@ -51,7 +75,7 @@ describe("pasted lists as a file to import", () => {
   const recordsOf = (text: string) => parseImportText(pastedFile(reviewed(text)));
 
   it("makes a file without a mistake out of every note, however it is read", () => {
-    const sorts: PastedSort[] = [ANY, { kind: "work", medium: "movie" }, { kind: "work", medium: "album" }, { kind: "place", category: "restaurant" }, { kind: "dish" }, { kind: "person" }];
+    const sorts: PastedSort[] = [ANY, { kind: "work", medium: "movie" }, { kind: "work", medium: "album" }, { kind: "place", category: "restaurant" }, { kind: "dish" }, { kind: "person" }, WORDS];
     for (const { about, text } of [...NOTES, ...MESSY]) {
       expect(recordsOf(text).errors, about).toEqual([]);
       for (const sort of sorts) {
@@ -127,5 +151,25 @@ describe("pasted lists as a file to import", () => {
       ["Best dishes", { kind: "dish" }],
       ["Best ramen", { kind: "place", category: "restaurant", tag: "ramen" }],
     ]);
+  });
+
+  it("puts just words on a list without making anything of them", () => {
+    const recordsOfWords = (text: string, use: PastedList["use"]) => parseImportText(pastedFile(readPasted(text).map((list) => asSort({ ...list, use }, WORDS))));
+    const packing = recordsOfWords("packing list austin\ncharger\npassport\nsunscreen\nCharger", "todo");
+    expect([packing.errors, packing.things, packing.entries]).toEqual([[], [], []]);
+    expect(packing.lists.map(({ record }) => record)).toEqual([
+      { type: "list", id: "list:packing list austin", name: "packing list austin", ticksOff: true, items: [{ line: "charger" }, { line: "passport" }, { line: "sunscreen" }] },
+    ]);
+
+    const gifts = "Gift ideas\n- Mom: wool blanket\n    the green one\n- [x] Sam: knife";
+    const itemsOf = (use: PastedList["use"]) => recordsOfWords(gifts, use).lists.map(({ record: { items } }) => items);
+    // Nobody knows when it was ticked off, so on a list with things to do it stays out.
+    expect(itemsOf("todo")).toEqual([[{ line: "Mom: wool blanket", note: "the green one" }]]);
+    expect(itemsOf("list")).toEqual([[{ line: "Mom: wool blanket", note: "the green one" }, { line: "Sam: knife" }]]);
+
+    // A line on a list has room for so much, and its note for the rest.
+    const long = "a word and ".repeat(40).trim();
+    const quotes = recordsOfWords(`Quotes\n- ${long}\n- so it goes`, "list");
+    expect([quotes.errors, quotes.lists[0]?.record.items]).toEqual([[], [{ line: long.slice(0, 300).trim(), note: long }, { line: "so it goes" }]]);
   });
 });

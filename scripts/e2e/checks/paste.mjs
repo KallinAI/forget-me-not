@@ -134,6 +134,22 @@ say("it can be undone", await seen("Taken out:"));
 const after = { things: (await api("GET", "/api/things")).json.length, lists: (await lists()).length };
 say("and then all is as before", after.things === before.things && after.lists === before.lists, JSON.stringify({ before, after }));
 
+// ── Just words ─────────────────────────────────────────────────
+await box("Your note").fill("packing list austin\ncharger\npassport\nsunscreen ✓");
+await button("Read it").click();
+say("it asks what is to be packed", await seen("What are these?", true));
+await button("Just words").click();
+say("plain words are something to tick off", (await button("Still to do").getAttribute("aria-pressed")) === "true" && (await box("Makes a list called").inputValue()) === "packing list austin");
+say("what is ticked off already stays out, and that is said", await has("1 is ticked off already, so it stays out. “Just a list” takes it too.", true));
+say("they come in", await seen("2 on a new list, “packing list austin”", true));
+await shot("words");
+await button("Just a list").click();
+say("all of them do as just a list", await seen("3 on a new list, “packing list austin”", true));
+await button("Import").click();
+await seen("It's in", true);
+say("and are on it as they were written", JSON.stringify((await items("packing list austin"))?.map(({ line }) => line)) === JSON.stringify(["charger", "passport", "sunscreen"]), JSON.stringify((await items("packing list austin"))?.map(({ line }) => line)));
+await button("Import something else").click();
+
 // ── Birthdays of people who are in the log already ─────────────
 const people = { Dana: { id: uuid(), data: {} }, Theo: { id: uuid(), data: { birthday: "10-03" } } };
 await api("PUT", `/api/entries/${uuid()}`, {

@@ -1,3 +1,4 @@
+import type { ListSuggests } from "./lists.ts";
 import type { PastedSort, PastedUse } from "./pasted.ts";
 import type { PlaceCategory, WorkMedium } from "./things.ts";
 import { dateIn } from "./writtenDates.ts";
@@ -85,14 +86,14 @@ export function rowsOf(text: string): Row[] {
 // Headings
 // ---------------------------------------------------------------------------
 
-export const work = (medium: WorkMedium): PastedSort => ({ kind: "work", medium });
-export const place = (category?: PlaceCategory): PastedSort => (category ? { kind: "place", category } : { kind: "place" });
+export const work = (medium: WorkMedium): ListSuggests => ({ kind: "work", medium });
+export const place = (category?: PlaceCategory): ListSuggests => (category ? { kind: "place", category } : { kind: "place" });
 
 /** Food that whole lists are made of. What is on those are mostly the places that have it. */
 export const FOOD = /\b(pizzas?|ramen|tacos?|burgers?|sushi|bbq|barbecue|noodles|dumplings|pho|curry|steaks?|sandwich(?:es)?|wings|fries|bagels?|donuts?|doughnuts?|croissants?|pastries|ice cream|gelato|pasta|hot dogs?|cheesesteaks?|burritos?|oysters|fried chicken|deep dish|dim sum|pancakes|cocktails)\b/i;
 
 /** The first that fits counts, so "coffee shops" are not shops and "movie theaters" are no movies. */
-const NOUNS: [RegExp, PastedSort][] = [
+const NOUNS: [RegExp, ListSuggests][] = [
   [/\bcoffee\b(?! table)|\bcaf[eé]s?\b|\bbaker(?:y|ies)\b|\btea ?(?:houses?|rooms?|shops?)\b/i, place("cafe")],
   [/\b(?:book|record|thrift|vintage)? ?(?:shops|stores|boutiques)\b/i, place("shop")],
   [/\b(?:museums|theaters|theatres|venues|galleries|concert halls)\b/i, place("venue")],
@@ -113,7 +114,7 @@ const NOUNS: [RegExp, PastedSort][] = [
   [/\bplaces\b|\bspots\b|\btravels?\b|\btrips?\b|\bdestinations\b|\bcountries\b|\bvacations?\b|\bislands\b/i, place()],
 ];
 /** What a heading without any of those is about, going by what one does with them. */
-const VERBS: [RegExp, PastedSort][] = [
+const VERBS: [RegExp, ListSuggests][] = [
   [/\bread(?:ing)?\b/i, work("book")],
   [/\bwatch(?:ed|ing|list)?\b|\bbinged?\b/i, work("movie")],
   [/\blisten(?:ed|ing)?\b/i, work("album")],
@@ -124,7 +125,7 @@ const VERBS: [RegExp, PastedSort][] = [
 export const NOT_FOR_THE_LOG = /\b(?:gifts?|presents?|grocer(?:y|ies)|shopping|chores|tasks|to-?dos?|errands|packing|questions|goals|passwords?|bills)\b/i;
 
 /** "Dinner ideas" is about restaurants or dishes, "Ramen" about places that have it. Null when it does not say. */
-export function sortIn(heading: string): PastedSort | null {
+export function sortIn(heading: string): ListSuggests | null {
   if (NOT_FOR_THE_LOG.test(heading)) return null;
   const found = NOUNS.find(([pattern]) => pattern.test(heading))?.[1];
   const food = FOOD.exec(heading)?.[0].toLowerCase();

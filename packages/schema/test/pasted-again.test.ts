@@ -45,6 +45,18 @@ describe("a pasted note that is read again after something in it was changed", (
     expect(seen?.items.at(-1)).toMatchObject({ name: "Ran", reaction: "loved" });
   });
 
+  it("keeps a list of just words, and leaves its new lines as they are written", () => {
+    const before = say(look(NOTE), "Stuff", (list) => ({ ...list, ...asSort({ ...list, use: "todo" }, { kind: "words" }) }));
+    const [, words] = listsAsBefore(look(`${NOTE}\n- a kite, for Theo (loved the last one)`), before);
+    expect(words).toMatchObject({ sort: { kind: "words" }, use: "todo" });
+    expect(named(words)).toEqual(["Heat", "Tampopo", "a kite, for Theo (loved the last one)"]);
+  });
+
+  it("reads a line anew that was ticked off in the note since", () => {
+    const before = correct(look(NOTE), "Dune", { settled: true, by: ["Frank Herbert"] });
+    expect(lineOf(listsAsBefore(look(NOTE.replace("- Dune", "- [x] Dune")), before), "Dune")).toMatchObject({ ticked: true, done: true });
+  });
+
   it("knows a guess that was said to be right from one that nobody looked at", () => {
     const text = "Books to read\n- Dune\n\nFinished 2023\n- Babel";
     const [, guessed] = look(text);

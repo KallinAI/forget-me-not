@@ -43,6 +43,8 @@ export function deedOf(sort: PastedSort): PastedDeed | null {
 
 /** Whether a line becomes something you did, with its date or without. */
 export const isDeed = (list: PastedList, item: PastedItem) => list.use === "did" || (list.use === "todo" && item.done);
+/** Whether just words are ticked off already, on a list of what is still to do. Nobody knows when that was, and nothing in the log could say so. */
+export const staysOut = (list: PastedList, item: PastedItem) => list.sort?.kind === "words" && list.use === "todo" && item.done;
 
 interface Thing {
   type: "thing";
@@ -78,13 +80,24 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
     return id;
   }
 
-  function putItem(list: { id: string; name: string; ranked?: true; ticksOff?: true; suggests?: ListSuggests }, thing: string, item: PastedItem, reaction: PastedItem["reaction"]) {
-    const its = made.get(list.id) ?? { type: "list" as const, ...list, items: new Map<string, object>() };
-    made.set(list.id, its);
+  function putItem(list: PastedList, what: { thing: string } | { line: string }, item: PastedItem) {
+    const id = `list:${lower(list.heading || list.name)}`.slice(0, 200);
+    const { kind, medium, category, tag } = list.sort ?? {};
+    const its = made.get(id) ?? {
+      type: "list" as const,
+      id,
+      name: list.name.trim().slice(0, 100),
+      ...(list.use === "best" ? { ranked: true } : {}),
+      ...(list.use === "todo" ? { ticksOff: true } : {}),
+      ...(kind && kind !== "words" ? { suggests: clean({ kind, medium, category, tag }) } : {}),
+      items: new Map<string, object>(),
+    };
+    made.set(id, its);
     // On it once, however often it is written down.
-    if (its.items.has(thing)) return;
+    const key = "thing" in what ? what.thing : `line ${lower(what.line)}`;
+    if (its.items.has(key)) return;
     const from = item.from && put("person", capital(item.from));
-    its.items.set(thing, clean({ thing, note: item.note?.slice(0, 2000), suggestedBy: from, reaction }));
+    its.items.set(key, clean({ ...what, note: item.note?.slice(0, 2000), suggestedBy: from, reaction: item.reaction }));
   }
 
   for (const list of lists) {
@@ -93,6 +106,12 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
       if (item.out || !item.name) continue;
       const sort = item.sort ?? list.sort;
       const { kind, tag } = sort;
+      if (kind === "words") {
+        const { name } = item;
+        // What has no room on the line is in its note, whole.
+        if (!staysOut(list, item)) putItem(list, { line: name.slice(0, 300) }, name.length > 300 ? { ...item, note: [name, item.note].filter(Boolean).join("\n") } : item);
+        continue;
+      }
       const data: Record<string, unknown> =
         kind === "work" ? { year: item.year } : kind === "place" ? { category: sort.category, city: item.where } : kind === "person" ? { birthday: item.birthday, notes: list.use === "log" ? item.note : null } : { place: item.where && put("place", item.where) };
       const thing = put(kind, item.name, { sort, by: item.by, data, tags: [...(tag ? [tag] : []), ...item.tags], ...(kind === "dish" && item.where ? { at: item.where } : {}) });
@@ -108,21 +127,7 @@ export function pastedFile(lists: readonly PastedList[], notes: readonly NoteEnt
         const progress = sort.medium === "book" ? "finished" : null;
         const body = [item.note, item.from ? `Suggested by ${capital(item.from)}.` : null].filter(Boolean).join("\n\n");
         entries.set(id, clean({ type: "entry", id, date: date ?? UNKNOWN_DATE, title: `${deed.did} ${item.name}`, body, links: [clean({ thing, role: deed.role, detail: clean({ progress, reaction: item.reaction }) })] }));
-      } else {
-        const its = list.sort;
-        putItem(
-          {
-            id: `list:${lower(list.heading || list.name)}`.slice(0, 200),
-            name: list.name.trim().slice(0, 100),
-            ...(list.use === "best" ? { ranked: true } : {}),
-            ...(list.use === "todo" ? { ticksOff: true } : {}),
-            suggests: clean({ kind: its.kind, medium: its.medium, category: its.category, tag: its.tag }),
-          },
-          thing,
-          item,
-          item.reaction,
-        );
-      }
+      } else putItem(list, { thing }, item);
     }
   }
 

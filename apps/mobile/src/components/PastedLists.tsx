@@ -3,7 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { norm } from "@/lib/draftThing";
 import { formatBirthday, formatDate, plural, readBirthday } from "@/lib/format";
-import { aboutLine, fittingLists, isLines, leftOut, putBack, sameSort, sortLabel, SORTS, takenIn, usesOf, usualName, whatBecomes } from "@/lib/pasted";
+import { aboutLine, fittingLists, isLines, leftOut, putBack, sameSort, sortLabel, SORTS, takenIn, usesOf, useWith, usualName, whatBecomes } from "@/lib/pasted";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, Field, TextLink } from "./ui";
 
@@ -54,8 +54,7 @@ function OneList({ list, mine, onChange, theme }: { list: ReviewedList; mine: Li
   }
   function pickSort(picked: PastedSort) {
     setSorting(false);
-    const uses = usesOf(picked);
-    reread({ sort: picked, use: uses.some((one) => one.use === use) ? use : use === "did" ? "log" : "did" });
+    reread({ sort: picked, use: useWith(list, picked) });
   }
   function saveWhen() {
     if (when === null) return;
@@ -182,12 +181,12 @@ function Line({ item, list, onChange, theme }: { item: PastedItem; list: Reviewe
   return (
     <View style={styles.editor}>
       <Text style={styles.note}>{item.text}</Text>
-      {field("Name", "name")}
+      {field(kind === "words" ? "Words" : "Name", "name")}
       {kind === "work" ? field(medium === "movie" || medium === "tv" ? "Made by" : "By", "by", "Several with a comma between them") : null}
       {kind === "place" ? field("City or neighborhood", "where") : null}
       {kind === "dish" ? field("Where it is from", "where") : null}
       {kind === "person" ? field("Birthday", "birthday", "March 14, or March 14, 1950") : null}
-      {isDeed(list, item) ? field("When", "on", "2023, May 2023 or 5/12/2023") : null}
+      {kind !== "words" && isDeed(list, item) ? field("When", "on", "2023, May 2023 or 5/12/2023") : null}
       <Field label="Note" value={draft.note} onChangeText={(note) => set({ note })} grow minHeight={48} />
       {field("Suggested by", "from")}
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}

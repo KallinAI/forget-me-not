@@ -38,7 +38,7 @@ function withSaid(list: ReviewedList, was: ReviewedList): ReviewedList {
 function withLines(list: ReviewedList, lines: readonly Line[]): ReviewedList {
   const left = [...lines];
   const items = list.items.map((item) => {
-    const saysIt = ({ now }: Line) => now.text === item.text && isSame(now.remarks, item.remarks);
+    const saysIt = ({ now }: Line) => now.text === item.text && now.ticked === item.ticked && isSame(now.remarks, item.remarks);
     const line = take(left, (one) => saysIt(one) && one.now.group === item.group) ?? take(left, saysIt);
     if (!line) return item;
     const { first, now } = line;
