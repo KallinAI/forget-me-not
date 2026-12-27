@@ -46,6 +46,7 @@ await page.goto(base, { waitUntil: "networkidle" });
 await link("Open import and export").click();
 await page.waitForURL(/\/import/);
 say("the page has both ways", (await seen("Take it with you", true)) && (await has("A Forget Me Not export, or a file like it", true)));
+say("and says what is not in the file", await seen("The pages you shared are not in it, and neither is what you wrote for them."));
 await shot("320-import-export");
 const waiting = page.waitForEvent("download");
 await button("Download everything").click();

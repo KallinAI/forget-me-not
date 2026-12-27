@@ -62,6 +62,7 @@ function readMe({ records, files, missing }: CollectedLog, today: string): strin
     ...(missing > 0 ? [`${missing} ${missing === 1 ? "file is" : "files are"} not in here, because ${missing === 1 ? "it has" : "they have"} not reached the server yet.`, ""] : []),
     "What is not in here",
     "  Photos that are in Immich. The log says which ones belong to an entry, and they stay in Immich.",
+    "  The pages you shared, and what you wrote for them.",
     "  Your logins, and the keys that connect Forget Me Not to Immich and your calendar.",
     "  Suggestions you never accepted.",
     "",

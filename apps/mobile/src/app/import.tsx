@@ -22,6 +22,7 @@ import { daysName, entriesOf, hasYear, partsAsBefore, toReview } from "@/lib/old
 import { firstLook, pastedName } from "@/lib/pasted";
 import { backToText, changeDays, changePastedNote, type Pasted, pastedNoteIsIn, readDays, usePastedNote } from "@/lib/pastedNote";
 import { canPickFile, download, pickFile, type PickedFile, pickTimeline } from "@/lib/pickFile";
+import { SHARES } from "@/lib/shares";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
@@ -460,12 +461,13 @@ function Done({ report, ofPhotos, onAnother, theme }: { report: ImportReport; of
 function TakeAlong({ theme }: { theme: Theme }) {
   const styles = makeStyles(theme);
   const [asked, setAsked] = useState(false);
+  const canShare = useQuery({ queryKey: SHARES, queryFn: api.shares }).data?.ready ?? false;
   return (
     <View style={styles.card}>
       <Text style={styles.heading}>Take it with you</Text>
       <Text style={styles.text}>
-        Everything in your log as one file to keep: your entries, people, places and lists, what you told about your days, and your quick notes with their photos and recordings. Photos that are in Immich stay there. The file can be read
-        without Forget Me Not, and picked above to bring things back.
+        Everything in your log as one file to keep: your entries, people, places and lists, what you told about your days, and your quick notes with their photos and recordings. Photos that are in Immich stay there.
+        {canShare ? " The pages you shared are not in it, and neither is what you wrote for them." : ""} The file can be read without Forget Me Not, and picked above to bring things back.
       </Text>
       <BigButton
         label="Download everything"

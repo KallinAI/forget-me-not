@@ -322,7 +322,7 @@ describe("an export", () => {
     expect(await textInZip(zip, "log.jsonl")).toBe(text);
     expect(await textInZip(zip, "2026-12-20 19.04.11.jpg")).toBe(new TextDecoder().decode(picture));
     const about = (await textInZip(zip, "READ ME.txt")) ?? "";
-    for (const line of ["  12 entries", "  10 people, places, dishes and titles", "  6 tags", "  5 lists", "  4 days you told something about", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here"]) expect(about).toContain(line);
+    for (const line of ["  12 entries", "  10 people, places, dishes and titles", "  6 tags", "  5 lists", "  4 days you told something about", "  2 quick notes", "  1 photo or recording from your quick notes", "1 file is not in here", "  The pages you shared, and what you wrote for them."]) expect(about).toContain(line);
   });
 
   it("needs a login", async () => {
