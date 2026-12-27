@@ -48,7 +48,7 @@ Being worked on, in this order:
 - [x] Nothing half typed is lost by leaving: Back, the arrow at the top and closing the tab ask first when a form for a list, a tag or a person has something in it that is not saved, and an answer to a question that you only began is there again when you come back
 - [x] Questions whose answer is only in what you wrote: "How late was the ferry?" and "What did we pay for the glaze?" are answered with your own words from that entry and their day. "When did we last wash the boat?" goes by what the entries say about it, and no longer by the last one that has a boat in it. When none of them says, that is what the page says
 - [x] Questions that name a day in short go by that day: "Dec 23", "12/23", "the 23rd", "on Wed", "three days ago", "the last two weeks". Before, the app knew only "December" and "Wednesday" written out, and answered the others from the whole log
-- [ ] The last things the testers found in the Android app, and then a new app file with all of it
+- [x] A new file for the Android app with all of the above in it, and the last things the testers found there: it is there at once when you open it, also without a connection, a full phone says so instead of losing a note, and the widget is still on the home screen after an update
 
 What the first real day asked for, in this order:
 
@@ -114,7 +114,7 @@ The review also asked for clearer words about keys and credit. When a key is wro
 
 Waiting on the owner:
 
-- Putting the app on the phone, and trying it and its widget there. Since the new name it is an app of its own to Android, so one called Clio can be deleted
+- Putting the app on the phone, the file from 2026-12-27, and trying it and its widget there. Since the new name it is an app of its own to Android, so one called Clio can be deleted
 - Connecting the calendar, then a week of real days. Immich is connected since 2026-12-24
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
@@ -355,7 +355,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | A new list | `--new-lists` | 39 of 41 | 28 of 28 |
 | Questions | `--questions` | 63 of 63 | 177 of 178 |
 | Questions with 480 books in the log | `--questions --library` | 108 of 109 | |
-| Questions that only the words of an entry answer | `--in-words` | 42 of 43 | |
+| Questions that only the words of an entry answer | `--in-words` | 43 of 43 | |
 | Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 |
 
 </details>
