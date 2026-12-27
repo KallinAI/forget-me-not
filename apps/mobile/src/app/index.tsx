@@ -28,7 +28,7 @@ import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/rea
 import { refreshLog } from "@/lib/refresh";
 import { caption, display, heading, MAX_WIDTH, space, type Theme, useTheme, walnut } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { useButtonInSight } from "@/lib/useBringUp";
+import { useBringUp, useButtonInSight } from "@/lib/useBringUp";
 import { useToday } from "@/lib/useToday";
 import { refreshEvening } from "@/notify/evening";
 
@@ -47,6 +47,7 @@ export default function HomeScreen() {
   const small = width < 600;
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const writing = useButtonInSight(scroller);
+  const bringUp = useBringUp(scroller);
   const { data: session } = authClient.useSession();
   const client = useQueryClient();
   const now = useToday();
@@ -93,7 +94,7 @@ export default function HomeScreen() {
   const sidebar = (
     <>
       {listSection}
-      <Days />
+      <Days onGrow={bringUp} />
       <ComingUp />
       <RecentTrip />
       <OldPhotos />

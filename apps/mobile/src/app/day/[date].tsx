@@ -25,7 +25,7 @@ import { lookAgainIn, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { useBringUp, WIDE_FROM } from "@/lib/useBringUp";
+import { useBoxInSight, useBringUp, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 import { useToday } from "@/lib/useToday";
 
@@ -79,6 +79,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
   }
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const bringUp = useBringUp(scroller);
+  const typing = useBoxInSight(scroller);
   // A new card can open far from what was pressed for it, so bring it into view once it is there.
   const editorPlace = useRef<ComponentRef<typeof View>>(null);
   const isNew = useRef(false);
@@ -296,6 +297,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
         ref={scroller}
+        {...typing}
         style={styles.screen}
         contentContainerStyle={[styles.content, end, beside && styles.contentWide]}
         keyboardShouldPersistTaps="handled"

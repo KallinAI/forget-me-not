@@ -16,7 +16,7 @@ import { SEND_LABEL, sendLink } from "@/lib/sendLink";
 import { countOn, ofParams, paramsOf, SHARES } from "@/lib/shares";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
+import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** A page to share: choosing what goes on a new one ("new", with what it is made of), or its link once it is up. */
@@ -31,13 +31,14 @@ export default function SharedPageScreen() {
   const userId = authClient.useSession().data?.user.id;
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const bringUp = useBringUp(scroller);
+  const typing = useBoxInSight(scroller);
   const toTop = () => scroller.current?.scrollTo({ y: 0, animated: false });
   const isNew = params.id === "new";
 
   return (
     // On a phone the keyboard would otherwise cover the box being typed in.
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
-      <ScrollView ref={scroller} style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} {...typing} style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: isNew ? "Share" : "Shared page" }} />
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         {!userId ? null : isNew ? (

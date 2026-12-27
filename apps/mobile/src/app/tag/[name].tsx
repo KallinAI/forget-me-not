@@ -18,7 +18,7 @@ import { plural } from "@/lib/format";
 import { whatFor } from "@/lib/tags";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
+import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** A tag: what it is for, what it says more about, and everything that has it. */
@@ -34,6 +34,7 @@ export default function TagScreen() {
   const userId = authClient.useSession().data?.user.id;
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const bringUp = useBringUp(scroller);
+  const typing = useBoxInSight(scroller);
   const page = useQuery({ queryKey: ["log", "tag", norm(name)], queryFn: () => api.tag(name), enabled: name !== "" });
 
   return (
@@ -41,6 +42,7 @@ export default function TagScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
         ref={scroller}
+        {...typing}
         style={styles.screen}
         contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"

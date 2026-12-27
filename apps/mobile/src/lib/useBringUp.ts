@@ -1,5 +1,5 @@
 import { type ComponentRef, type RefObject, useEffect, useEffectEvent, useRef } from "react";
-import { Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, TextInput, useWindowDimensions, type View } from "react-native";
+import { type FocusEvent, Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, TextInput, useWindowDimensions, type View } from "react-native";
 import { space } from "./theme";
 
 /**
@@ -47,9 +47,11 @@ export function useRoomToType(onGrow: MakeRoom | undefined) {
     part,
     makeRoom,
     box: {
-      onFocus: () => {
+      onFocus: (event: FocusEvent) => {
         typing.current = true;
         makeRoom();
+        // The page has no need to look after this one as well (`useBoxInSight`).
+        if (onGrow) event.stopPropagation();
       },
       onBlur: () => {
         typing.current = false;
@@ -113,26 +115,36 @@ const A_BUTTON = 84;
 /**
  * For any other page with boxes to type in. What it gives goes on the page:
  * whichever box is typed in stays in sight above the keyboard, with room for the
- * button under it. A browser sees to that by itself.
+ * button under it, also when the box grows. A browser sees to that by itself.
  */
 export function useBoxInSight(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
   const height = useRef(0);
   const top = useRef(0);
-  function show() {
-    // Nor does a browser know which box that is.
-    if (Platform.OS === "web") return;
-    const box = TextInput.State.currentlyFocusedInput();
+  const box = useRef<ReturnType<typeof TextInput.State.currentlyFocusedInput>>(null);
+  const boxHeight = useRef(0);
+  function show(hasGrown = false) {
     const page = scroller.current?.getInnerViewRef();
-    if (!box || !page) return;
-    box.measureLayout(page, (_x, y, _width, its) => {
-      // Of a box that is higher than what is left of the screen, its beginning.
-      const missing = Math.min(y + its + A_BUTTON - height.current, y - space.md);
+    if (!page || !box.current || box.current !== TextInput.State.currentlyFocusedInput()) return;
+    box.current.measureLayout(page, (_x, y, _width, its) => {
+      const before = boxHeight.current;
+      boxHeight.current = its;
+      // Something else on the page changed, or you are further up in a long text.
+      if (hasGrown && (its <= before || y + before > top.current + height.current)) return;
+      const toButton = y + its + A_BUTTON - height.current;
+      // Of a box that is higher than what is left of the screen, its beginning, until you write on at its end.
+      const missing = hasGrown ? toButton : Math.min(toButton, y - space.md);
       if (missing > top.current) scroller.current?.scrollTo({ y: missing, animated: true });
     });
   }
   return {
     // From one box to the next the keyboard stays, so nothing else would say so.
-    onFocus: show,
+    onFocus: () => {
+      // Nor does a browser know which box that is.
+      if (Platform.OS === "web") return;
+      box.current = TextInput.State.currentlyFocusedInput();
+      show();
+    },
+    onContentSizeChange: () => show(true),
     // The keyboard takes its place by making the page smaller.
     onLayout: ({ nativeEvent }: LayoutChangeEvent) => {
       height.current = nativeEvent.layout.height;

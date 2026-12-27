@@ -25,7 +25,7 @@ import { facetGroups, fitsIn, howMany, pickerFor, ranksByAsking } from "@/lib/li
 import { type Moved, moveItem, putBack } from "@/lib/moving";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
+import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** From this many things on, a list can be searched and narrowed down. Fewer are seen at a glance. */
@@ -42,6 +42,7 @@ export default function ListScreen() {
   const headerHeight = useHeaderHeight();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const bringUp = useBringUp(scroller);
+  const typing = useBoxInSight(scroller);
   const page = useQuery({ queryKey: ["log", "list", id], queryFn: () => api.list(id), enabled: id !== "" });
 
   return (
@@ -49,6 +50,7 @@ export default function ListScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView
         ref={scroller}
+        {...typing}
         style={styles.screen}
         contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"

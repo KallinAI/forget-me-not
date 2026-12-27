@@ -11,7 +11,7 @@ import { authClient } from "@/lib/auth";
 import { draftFor, entryPage, keepDraft } from "@/lib/drafts";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
+import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** One entry by itself, to change it from wherever you came across it. The only way to one that is on no day. */
@@ -27,6 +27,7 @@ export default function EntryScreen() {
   const userId = authClient.useSession().data?.user.id;
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const bringUp = useBringUp(scroller);
+  const typing = useBoxInSight(scroller);
   // Read again every time the page opens, so that nobody starts from an entry that has changed since.
   const entry = useQuery({ queryKey: ["entry", id], queryFn: () => api.entry(id), enabled: id !== "", refetchOnMount: "always" });
   const things = useQuery({ queryKey: ["things"], queryFn: api.things });
@@ -37,7 +38,7 @@ export default function EntryScreen() {
   return (
     // On a phone the keyboard would otherwise cover the box being typed in.
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
-      <ScrollView ref={scroller} style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} {...typing} style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         {problem ? (
           <View style={styles.card}>

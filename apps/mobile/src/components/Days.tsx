@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api, UNREACHABLE } from "@/lib/api";
 import { formatDay, plural, readDay } from "@/lib/format";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { useToday } from "@/lib/useToday";
 import { Field, TextLink } from "./ui";
 
@@ -20,7 +21,7 @@ function describe(day: DaySummaryDTO | undefined): string {
 }
 
 /** Today and the recent days that have something, and a way to any other. */
-export function Days() {
+export function Days({ onGrow }: { onGrow: MakeRoom }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const days = useQuery({ queryKey: ["days"], queryFn: api.days });
@@ -76,15 +77,16 @@ export function Days() {
             </Link>
           );
         })}
-        <AnotherDay styles={styles} />
+        <AnotherDay styles={styles} onGrow={onGrow} />
       </View>
     </View>
   );
 }
 
 /** Opens any day by its date, to look at it or to add to it. */
-function AnotherDay({ styles }: { styles: ReturnType<typeof makeStyles> }) {
+function AnotherDay({ styles, onGrow }: { styles: ReturnType<typeof makeStyles>; onGrow: MakeRoom }) {
   const router = useRouter();
+  const room = useRoomToType(onGrow);
   const [text, setText] = useState<string | null>(null);
   const [missed, setMissed] = useState(false);
   if (text === null) {
@@ -102,8 +104,9 @@ function AnotherDay({ styles }: { styles: ReturnType<typeof makeStyles> }) {
     router.push({ pathname: "/day/[date]", params: { date } });
   }
   return (
-    <View style={styles.another}>
+    <View ref={room.part} style={styles.another}>
       <Field
+        {...room.box}
         label="Which day?"
         value={text}
         onChangeText={(words) => {
