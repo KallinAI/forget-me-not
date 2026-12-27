@@ -13,6 +13,7 @@ import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useBackEnds } from "@/lib/useBackEnds";
 import { useBarBelow } from "@/lib/useBarBelow";
 import { useEscape } from "@/lib/useEscape";
+import { useDesktop } from "./Navigation";
 import { Chip, Field, TextLink } from "./ui";
 
 /** How many of your tags to offer. Typing finds the others. */
@@ -39,7 +40,9 @@ export function PickedBar(props: {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const client = useQueryClient();
-  const below = useBarBelow();
+  // On a narrow screen the app's own bar is below this one, and has left room for the phone's already.
+  const phonesBar = useBarBelow();
+  const below = useDesktop() ? phonesBar : 0;
   const canShare = useQuery({ queryKey: SHARES, queryFn: api.shares }).data?.ready ?? false;
   const [naming, setNaming] = useState(false);
   const [typed, setTyped] = useState("");
