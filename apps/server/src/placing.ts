@@ -356,6 +356,8 @@ export async function dismissNote(tx: DbOrTx, ownerId: string, noteId: string): 
   const ids = (await entriesOfNote(tx, noteId)).filter((entry) => entry.untouched && entry.noteIds.length === 1).map(({ id }) => id);
   const before = await thingsIn(tx, ids);
   await dropEntries(tx, ids);
+  // That something was on a list already is no reason to keep it.
+  await tx.delete(asked).where(and(eq(asked.noteId, noteId), sql`${asked.about} ? 'there'`));
   await settleNotes(tx, ownerId, [noteId], "dismiss");
   await dropUnused(tx, ownerId, before);
 }

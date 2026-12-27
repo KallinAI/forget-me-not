@@ -458,6 +458,23 @@ describe("what is on a list already", () => {
     expect(await on("To watch")).toEqual(["Dune"]);
   });
 
+  it("does not keep a note that you delete", async () => {
+    await write("2026-07-18", "add milk to the groceries");
+    const { id } = await write("2026-07-19", "add milk to the groceries");
+    expect(await came("2026-07-19")).toEqual([["Milk on Groceries already"]]);
+    await send("PATCH", `/api/notes/${id}`, { status: "dismissed" });
+    expect((await day("2026-07-19")).notes).toMatchObject([{ status: "dismissed", usedIn: [] }]);
+    // What it put on a list does, as long as that is there.
+    const [first] = (await day("2026-07-18")).notes;
+    await send("PATCH", `/api/notes/${first?.id}`, { status: "dismissed" });
+    expect(await came("2026-07-18")).toEqual([["Milk on Groceries"]]);
+    // Put back, it is read as if it had just arrived.
+    await send("PATCH", `/api/notes/${id}`, { status: "inbox" });
+    await ctx.settled();
+    expect(await came("2026-07-19")).toEqual([["Milk on Groceries already"]]);
+    expect(await on("Groceries")).toEqual(['"Milk"']);
+  });
+
   it("is said next to what is new there, and next to an entry", async () => {
     await write("2026-07-22", "add milk to the groceries");
     lined.lists.set("milk", words("Groceries", "milk", "eggs"));
