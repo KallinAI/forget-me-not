@@ -1272,6 +1272,7 @@ Dated notes, built 2026-12-22. What was settled while building it:
 - What your log may have already, told in other words, is shown next to it: "Written down already?" You say whether it is the same, or both are kept. At first a part was left out when the log had the same person on that day, and with that a dance with Pat was lost to a breakfast with Pat.
 - The title above the days, "Japan trip 2018", becomes a tag on them, unless you leave it off. "Journal" does not.
 - Without a model, or when it cannot be reached, a part goes in the way it is written.
+- Put right 2026-12-27: "2014 Moved to Duluth" is dated without a dash behind the year too, when most of such lines in a note say what somebody did. A list in one line right under a day, like "Books to read: Dune, Circe", goes to the lists, and the day goes on after it.
 
 Without a date, built 2026-12-22, after the first import of a real Goodreads library. What was settled while building it:
 
