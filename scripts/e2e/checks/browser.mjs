@@ -317,10 +317,14 @@ for (const [kind, words, title] of [["list", "No such list.", "No such page"], [
   const top = () => page.locator("h1").last().textContent();
   say(`with “${title}” at the top and on the tab`, (await tab(`${title} · Forget Me Not`)) && (await top()) === title, `“${await top()}” and “${await page.title()}”`);
 }
-await page.route("**/api/lists/*", (route) => route.abort());
-await page.goto(`${base}/list/${randomUUID()}`);
-say("without a connection there still is something to try again", await seen("Could not reach the server.") && (await button("Try again").count()) === 1);
-await page.unroute("**/api/lists/*");
+for (const [kind, there] of [["list", "lists"], ["thing", "things"]]) {
+  await page.route(`**/api/${there}/*`, (route) => route.abort());
+  await page.goto(`${base}/${kind}/${randomUUID()}`);
+  say(`without a connection /${kind}/… still has something to try again`, await seen("Could not reach the server.") && (await button("Try again").count()) === 1);
+  const top = await page.locator("h1").last().textContent();
+  say("and says at the top and on the tab that it was not loaded", (await tab("Not loaded · Forget Me Not")) && top === "Not loaded", `“${top}” and “${await page.title()}”`);
+  await page.unroute(`**/api/${there}/*`);
+}
 
 say(`no errors in the browser${errors.length ? ": " + errors[0] : ""}`, errors.length === 0);
 await browser.close();

@@ -88,6 +88,9 @@ export class ApiError extends Error {
 /** What was asked for is not in the log, or no longer. Asking again does not bring it back. */
 export const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
+/** What stands at the top of a page as long as the name of what it shows is not known. Nothing while it is on its way. */
+export const unnamed = (error: unknown) => (isGone(error) ? "No such page" : error ? "Not loaded" : "");
+
 export const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
 /** Read once you are logged in again: until then the login page is in front of it. */
 const LOGIN_ENDED = "Your login had ended, so that did not go through. Try again.";

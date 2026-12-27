@@ -10,6 +10,7 @@ import { Icon } from "@/components/Icon";
 import { SmallIndex, useDesktop } from "@/components/Navigation";
 import { Writer } from "@/components/Writer";
 import { queue } from "@/capture/queue";
+import { Coming } from "@/components/Coming";
 import { ComingUp } from "@/components/ComingUp";
 import { Days } from "@/components/Days";
 import { EntryCard } from "@/components/EntryCard";
@@ -164,7 +165,11 @@ export default function HomeScreen() {
                   {recent.data.length ? <Link href="/log" style={styles.link}>Your whole log ›</Link> : null}
                 </View>
                 {!recent.data.length ? <Text style={styles.muted}>Nothing logged yet.</Text> : null}
-                {recent.data.map(entry => <EntryCard key={entry.id} entry={entry} isFollowed />)}
+                {recent.data.map(entry => (
+                  <EntryCard key={entry.id} entry={entry} isFollowed>
+                    <Coming notes={entry.sources.notes} assistant={assistant} />
+                  </EntryCard>
+                ))}
               </View>
             ) : null}
 

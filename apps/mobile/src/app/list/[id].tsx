@@ -16,7 +16,7 @@ import { SameName } from "@/components/SameName";
 import { Tagged } from "@/components/Tagged";
 import { ThingPicker } from "@/components/ThingPicker";
 import { TextLink } from "@/components/ui";
-import { ApiError, api, isGone } from "@/lib/api";
+import { ApiError, api, isGone, unnamed } from "@/lib/api";
 import { type DraftThing, toNewThing } from "@/lib/draftThing";
 import { type Facet, toggled } from "@/lib/facets";
 import { today } from "@/lib/format";
@@ -57,7 +57,7 @@ export default function ListScreen() {
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={page.isRefetching && !page.isPending} onRefresh={() => void page.refetch()} tintColor={theme.muted} />}
       >
-        <Stack.Screen options={{ title: page.data?.name ?? (isGone(page.error) ? "No such page" : "") }} />
+        <Stack.Screen options={{ title: page.data?.name ?? unnamed(page.error) }} />
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         {page.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
         {page.error ? (

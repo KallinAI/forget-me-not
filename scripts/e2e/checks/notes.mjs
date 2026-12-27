@@ -125,6 +125,14 @@ await button("Skip: Who were you with at Joe's Diner?").click();
 say("and so does a skipped one", await seen("No questions. When something in your notes is not clear, you are asked here."));
 say("somebody new of the same name is made", (await api("GET", "/api/things")).json.some(({ name }) => name === "Alex"));
 
+// ── Written on the start page ──────────────────────────────────────────────
+await page.goto(base, { waitUntil: "networkidle" });
+await box("Journal entry").fill("Lunch at Joe's with Priya");
+await button("Save entry").click();
+say("the start page says that an entry is being filled in", await seen("Filling this in…", true, 30) && (await visible("Filling this in…", true).count()) === 1);
+await shot("notes-start-reading");
+say("and no longer once it is", await gone("Filling this in…", true) && said((await day(today)).entries.at(-1)) === "at Joe's Diner, with Priya", said((await day(today)).entries.at(-1)));
+
 // ── More than one note can hold ────────────────────────────────────────────
 await page.goto(`${base}/day/2025-12-05`, { waitUntil: "networkidle" });
 const pages = Array.from({ length: 500 }, (_, at) => `Page ${at + 1} of the old diary, copied out by hand.`).join("\n");

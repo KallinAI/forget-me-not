@@ -14,7 +14,7 @@ import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { WayOut } from "@/components/WayOut";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
-import { api, isGone } from "@/lib/api";
+import { api, isGone, unnamed } from "@/lib/api";
 import { formatBirthday, formatDate, howMentioned, howOften, inDays, lastTime, PLACE_WORDS, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -81,7 +81,7 @@ export default function ThingScreen() {
           <RefreshControl refreshing={page.isRefetching && !page.isPending} onRefresh={() => void page.refetch()} tintColor={theme.muted} />
         }
       >
-        <Stack.Screen options={{ title: page.data?.thing.name ?? (isGone(page.error) ? "No such page" : "") }} />
+        <Stack.Screen options={{ title: page.data?.thing.name ?? unnamed(page.error) }} />
         {/* Opened straight from its address there is no back arrow, so offer a way to the start. */}
         {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         {page.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
