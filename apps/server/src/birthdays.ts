@@ -17,9 +17,19 @@ export const says = (has: string | null | undefined, born: string) => has === bo
 /** Whether a birthday says nothing new but the year. */
 export const isMore = (has: string, born: string) => has.length === 5 && born.endsWith(has);
 
-/** Once somebody's birthday is on their page, there is nothing left to ask about it. */
-export const settleBirthday = (tx: DbOrTx, ownerId: string, personId: string) =>
-  tx.delete(asked).where(and(eq(asked.ownerId, ownerId), eq(asked.kind, "birthday"), eq(asked.state, "open"), sql`${asked.about} -> 'birthday' ->> 'personId' = ${personId}`));
+/** Once somebody's birthday is on their page, there is nothing left to ask about it. With `ask` it is only that question which is settled. */
+export const settleBirthday = (tx: DbOrTx, ownerId: string, personId: string, ask?: NonNullable<AskedBirthday["ask"]>) =>
+  tx
+    .delete(asked)
+    .where(
+      and(
+        eq(asked.ownerId, ownerId),
+        eq(asked.kind, "birthday"),
+        eq(asked.state, "open"),
+        sql`${asked.about} -> 'birthday' ->> 'personId' = ${personId}`,
+        ask ? sql`${asked.about} -> 'birthday' ->> 'ask' = ${ask}` : undefined,
+      ),
+    );
 
 /** Puts a birthday on somebody's page. Answers with the way back, or with nothing when they are not in the log any more. */
 export async function putBirthday(tx: DbOrTx, ownerId: string, personId: string, born: string): Promise<AskedBirthday["put"]> {

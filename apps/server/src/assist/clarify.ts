@@ -504,7 +504,8 @@ export async function openQuestions(db: DbOrTx, ownerId: string, day?: string, n
     id: question.id,
     kind: question.kind,
     text: question.text,
-    choices: question.choices.filter(({ value }) => !isGone(question, value)),
+    // Two who could be meant may be one by now.
+    choices: question.choices.filter(({ value }, at) => !isGone(question, value) && question.choices.findIndex((choice) => choice.value === value) === at),
     typed: isTyped(question),
     date,
     entryId: question.entryId,

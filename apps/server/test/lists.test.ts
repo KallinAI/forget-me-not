@@ -688,6 +688,21 @@ describe("correcting something in the log", () => {
     expect((await ok<ThingPageDTO>(correct(thing.id, { name: "Lula Cafe" }))).tags).toEqual([]);
   });
 
+  it("changes only what you changed since you opened it", async () => {
+    const list = await newList({ name: "Neighbors" });
+    const { thing } = await add(list, fresh("person", "Wendeline"));
+    const opened = { name: "Wendeline", aliases: ["Wendy"], data: { relationship: "neighbor", public: false }, tags: ["street", "choir"] };
+    await ok(correct(thing.id, { ...opened, data: { relationship: "neighbor" } }));
+    // Open in two windows, and saved in both.
+    await ok(correct(thing.id, { ...opened, aliases: ["Wendy", "Wen"], data: { ...opened.data, birthday: "11-20" }, tags: ["street"], opened }));
+    const page = await ok<ThingPageDTO>(correct(thing.id, { ...opened, name: "Wendeline Moll", data: { public: false, notes: "Has our spare key" }, tags: ["street", "choir", "keys"], opened }));
+    expect(page.thing).toMatchObject({ name: "Wendeline Moll", aliases: ["Wendy", "Wen"], data: { birthday: "11-20", notes: "Has our spare key" } });
+    expect(page.thing.data).not.toHaveProperty("relationship");
+    expect([...page.tags].sort()).toEqual(["keys", "street"]);
+    // Nothing changed is nothing saved over.
+    expect((await ok<ThingPageDTO>(correct(thing.id, { ...opened, opened }))).thing).toEqual(page.thing);
+  });
+
   it("asks before it takes a name that someone else goes by", async () => {
     const list = await newList({ name: "People" });
     const kim = await add(list, fresh("person", "Kim Park"));

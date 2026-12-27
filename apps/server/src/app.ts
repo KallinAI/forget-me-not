@@ -36,6 +36,7 @@ import {
   photoPersonChange,
   photosOffChange,
   type QuestionQueueDTO,
+  samePerson,
   shareOf,
   shareSave,
   suggestStart,
@@ -250,7 +251,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       const body = thingChange.safeParse(sent);
       if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
       try {
-        await changeThing(db, c.get("user").id, id.data, body.data);
+        await db.transaction((tx) => changeThing(tx, c.get("user").id, id.data, body.data));
       } catch (error) {
         return refused(c, error);
       }
@@ -259,14 +260,22 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     // Two people who are one: whatever is about the first is about the second from then on.
     .post("/things/:id/same-as", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
-      const body = z.object({ id: anId }).safeParse(await c.req.json().catch(() => null));
-      if (!id.success || !body.success) return c.json({ error: "Bad id" }, 400);
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      const sent: unknown = await c.req.json().catch(() => null);
+      if (hasNul(sent)) return c.json({ error: "That text has a character that cannot be saved." }, 400);
+      const body = samePerson.safeParse(sent);
+      if (!body.success) return c.json({ error: describeProblem(body.error) }, 400);
+      const { id: stays, change } = body.data;
       try {
-        await db.transaction((tx) => areSame(tx, c.get("user").id, id.data, body.data.id));
+        await db.transaction(async (tx) => {
+          await areSame(tx, c.get("user").id, id.data, stays);
+          // The name that was typed is only how the question came up, and who has it was answered with this.
+          if (change) await changeThing(tx, c.get("user").id, stays, { ...change, name: change.opened.name, allowSameName: true });
+        });
       } catch (error) {
         return refused(c, error);
       }
-      return c.json(await getThingPage(db, c.get("user").id, body.data.id));
+      return c.json(await getThingPage(db, c.get("user").id, stays));
     })
     .delete("/things/:id", async (c) => {
       const id = anId.safeParse(c.req.param("id"));

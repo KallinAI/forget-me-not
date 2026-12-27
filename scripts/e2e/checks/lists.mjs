@@ -231,7 +231,7 @@ await button(`Change what is known about ${sam.name}`).click();
 const grandma = (await api("GET", "/api/things")).json.find((t) => t.kind === "person" && t.id !== sam.id);
 await box("Name").fill(grandma.name);
 await button("Save").click();
-say("another's name is asked about", (await seen("You already have", false)) && (await button("Save it anyway").count()) === 1);
+say("another's name is asked about", (await seen("You already have", false)) && (await button(`Yes, ${grandma.name}`).count()) === 1 && (await button("No, a different person").count()) === 1);
 await shot("166-same-name");
 await button("Cancel").click();
 await button("Throw it away").click();

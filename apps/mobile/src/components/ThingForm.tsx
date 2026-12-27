@@ -5,18 +5,25 @@ import {
   type PlaceData,
   type ThingChange,
   type ThingDTO,
+  type ThingKind,
   type ThingPageDTO,
+  type ThingSays,
   WORK_MEDIA,
   type WorkMedium,
 } from "@forget-me-not/schema";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, isGone } from "@/lib/api";
+import { type DraftThing, norm } from "@/lib/draftThing";
 import { formatBirthday, PLACE_WORDS, readBirthday, WORK_MEDIUM_WORDS } from "@/lib/format";
+import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import type { MakeRoom } from "@/lib/useBringUp";
 import { useIsChanged } from "@/lib/useIsChanged";
+import { SameName } from "./SameName";
+import { ThingPicker } from "./ThingPicker";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
 
@@ -47,73 +54,191 @@ const filledIn = (data: Facts): Facts =>
       .filter(([, value]) => value !== undefined && value !== "" && value !== false && !(Array.isArray(value) && value.length === 0)),
   );
 
+interface Typed {
+  name: string;
+  aliases: string;
+  tagged: string;
+  facts: Facts;
+}
+
+/** What is typed, the way it is kept. */
+function asKept(kind: ThingKind, { name, aliases, tagged, facts }: Typed): ThingSays {
+  const year = String(facts.year).trim();
+  return {
+    name: name.trim(),
+    aliases: several(aliases),
+    tags: several(tagged).map((tag) => tag.replace(/^#/, "")).filter(Boolean),
+    data: {
+      ...filledIn({ ...facts, birthday: readBirthday(String(facts.birthday)) ?? undefined, year: year ? Number(year) : undefined, creators: several(String(facts.creators)) }),
+      // Said outright, since what is left out stays as it was.
+      ...(kind === "person" ? { public: facts.public === true } : {}),
+    },
+  };
+}
+
+/** What is wrong with what was typed, found before anything is sent. */
+function whatIsWrong({ birthday, year }: Facts): string | null {
+  if (String(birthday).trim() && !readBirthday(String(birthday))) return "Write the birthday like March 14, or March 14, 1950.";
+  if (!/^\d{0,4}$/.test(String(year).trim())) return "Write the year as a number, like 1994.";
+  return null;
+}
+
+/** Who may be the same person: some part of the name begins like one of theirs, as in Wendy and Wendeline. */
+function isLike(name: string, { name: other, aliases }: ThingDTO): boolean {
+  const beginnings = (one: string) => norm(one).split(/\s+/).map((part) => part.slice(0, 3));
+  return [other, ...aliases].flatMap(beginnings).some((theirs) => beginnings(name).some((mine) => theirs.startsWith(mine) || mine.startsWith(theirs)));
+}
+
 /** What is known about a person, place, dish or work, to put right by hand. */
-export function ThingForm({ page: { thing, tags }, onSaved, onCancel }: { page: ThingPageDTO; onSaved: () => void; onCancel: () => void }) {
+export function ThingForm(props: {
+  page: ThingPageDTO;
+  onSaved: () => void;
+  onCancel: () => void;
+  onDeleted: () => void;
+  /** They are somebody else in the log, whose page has everything about both now. */
+  onSame: (id: string) => void;
+  onGrow: MakeRoom;
+}) {
+  const { thing, tags } = props.page;
+  const isPerson = thing.kind === "person";
   const theme = useTheme();
   const styles = makeStyles(theme);
   const client = useQueryClient();
-  const [name, setName] = useState(thing.name);
-  const [aliases, setAliases] = useState(thing.aliases.join(", "));
-  const [tagged, setTagged] = useState(tags.join(", "));
-  const [facts, setFacts] = useState(() => asTyped(thing.data));
-  const isChanged = useIsChanged([name, aliases, tagged, facts]);
-  const [leaving, setLeaving] = useState(false);
-  /** What is wrong with what was typed, found before anything is sent. */
+  const [typed, setTyped] = useState<Typed>(() => ({ name: thing.name, aliases: thing.aliases.join(", "), tagged: tags.join(", "), facts: asTyped(thing.data) }));
+  // What came to be known by the time this is saved stays, and that goes by what it said here.
+  const [opened] = useState(() => asKept(thing.kind, typed));
+  const isChanged = useIsChanged(typed);
+  /** What stands in place of the buttons: a question, or whom to pick. */
+  const [asking, setAsking] = useState<"cancel" | "delete" | "who" | { same: DraftThing } | null>(null);
   const [wrong, setWrong] = useState<string | null>(null);
-  const put = (more: Facts) => {
+  const things = useQuery({ queryKey: ["things"], queryFn: api.things, enabled: isPerson });
+  const change = (more: Partial<Typed>) => {
     setWrong(null);
-    setFacts({ ...facts, ...more });
+    setTyped({ ...typed, ...more });
   };
 
   const save = useMutation({
-    mutationFn: (change: ThingChange) => api.changeThing(thing.id, change),
-    onSuccess: (page) => {
-      client.setQueryData(["thing", thing.id], page);
-      for (const key of ["log", "things", "thing", "day"]) void client.invalidateQueries({ queryKey: [key] });
-      onSaved();
+    mutationFn: async ({ change: yours, same }: { change: ThingChange; same?: string }) => {
+      if (!same) return api.changeThing(thing.id, yours);
+      try {
+        return await api.isSamePerson(thing.id, { id: same, ...(isChanged ? { change: { ...yours, opened } } : {}) });
+      } catch (error) {
+        // An earlier try got through, and only its answer was lost.
+        if (isGone(error)) return api.thing(same);
+        throw error;
+      }
     },
+    onSuccess: (page) => {
+      client.setQueryData(["thing", page.thing.id], page);
+      if (page.thing.id === thing.id) props.onSaved();
+      else props.onSame(page.thing.id);
+      forget(page.thing.id);
+    },
+    onError: () => setAsking(null),
   });
+  const remove = useMutation({
+    mutationFn: async () => {
+      try {
+        await api.deleteThing(thing.id);
+      } catch (error) {
+        if (!isGone(error)) throw error;
+      }
+    },
+    onSuccess: () => {
+      props.onDeleted();
+      forget(null);
+    },
+    onError: () => setAsking(null),
+  });
+  /** Nothing is to ask for somebody who is not there any more. */
+  function forget(now: string | null) {
+    if (now !== thing.id) client.removeQueries({ queryKey: ["thing", thing.id] });
+    void refreshLog(client);
+  }
+  const busy = save.isPending || remove.isPending;
 
-  function send(allowSameName = false) {
-    const [birthday, year] = [String(facts.birthday).trim(), String(facts.year).trim()];
-    const born = readBirthday(birthday);
-    if (birthday && !born) return setWrong("Write the birthday like March 14, or March 14, 1950.");
-    if (year && !/^\d{1,4}$/.test(year)) return setWrong("Write the year as a number, like 1994.");
-    save.mutate({
-      name,
-      aliases: several(aliases),
-      tags: several(tagged).map((tag) => tag.replace(/^#/, "")).filter(Boolean),
-      data: {
-        ...filledIn({ ...facts, birthday: born ?? undefined, year: year ? Number(year) : undefined, creators: several(String(facts.creators)) }),
-        // Said outright, since what is left out stays as it was.
-        ...(thing.kind === "person" ? { public: facts.public === true } : {}),
-      },
-      ...(allowSameName ? { allowSameName: true } : {}),
-    });
+  function send(more: { allowSameName?: true; same?: string } = {}) {
+    const problem = whatIsWrong(typed.facts);
+    setWrong(problem);
+    if (problem) return setAsking(null);
+    const { same, ...said } = more;
+    remove.reset();
+    save.mutate({ change: { ...asKept(thing.kind, typed), opened, ...said }, same });
   }
 
-  const taken = save.error instanceof ApiError && save.error.sameName !== undefined;
+  const taken = save.error instanceof ApiError ? save.error.sameName : undefined;
+  const problem = wrong ?? (taken && isPerson ? null : save.error?.message) ?? remove.error?.message;
+  const them = isPerson ? "them" : "it";
   return (
     <View style={styles.card}>
-      <Field label="Name" value={name} onChangeText={setName} maxLength={200} wraps />
-      <Field label="Also called, with commas between" value={aliases} onChangeText={setAliases} maxLength={1000} />
-      <KindFacts kind={thing.kind} facts={facts} put={put} styles={styles} />
-      <Field label="Tags, with commas between" value={tagged} onChangeText={setTagged} autoCapitalize="none" maxLength={1000} />
-      {(wrong ?? save.error) ? <Text style={styles.problem}>{wrong ?? save.error?.message}</Text> : null}
-      {leaving ? (
-        <NotSaved what="What you changed" onThrowAway={onCancel} onKeep={() => setLeaving(false)} />
-      ) : (
-        <View style={styles.actions}>
-          <View style={styles.grow}>
-            <BigButton label="Save" onPress={() => send()} busy={save.isPending} disabled={save.isPending || name.trim() === ""} />
+      <Field label="Name" value={typed.name} onChangeText={(name) => change({ name })} maxLength={200} wraps />
+      <Field label="Also called, with commas between" value={typed.aliases} onChangeText={(aliases) => change({ aliases })} maxLength={1000} />
+      <KindFacts kind={thing.kind} facts={typed.facts} put={(more) => change({ facts: { ...typed.facts, ...more } })} styles={styles} />
+      <Field label="Tags, with commas between" value={typed.tagged} onChangeText={(tagged) => change({ tagged })} autoCapitalize="none" maxLength={1000} />
+      {problem ? <Text style={styles.problem}>{problem}</Text> : null}
+      {asking === "cancel" ? (
+        <NotSaved what="What you changed" onThrowAway={props.onCancel} onKeep={() => setAsking(null)} />
+      ) : asking === "delete" ? (
+        <View style={styles.question}>
+          <Text style={styles.body}>
+            Delete {thing.name}? What is known about {them} here goes too.
+          </Text>
+          <View style={styles.actions}>
+            <TextLink label={`Yes, delete ${them}`} danger onPress={() => remove.mutate()} disabled={busy} />
+            <WayOut label={`Keep ${them}`} onPress={() => setAsking(null)} disabled={busy} />
           </View>
-          {taken ? <TextLink label="Save it anyway" onPress={() => send(true)} disabled={save.isPending} /> : null}
-          <WayOut label="Cancel" onPress={onCancel} disabled={save.isPending} loses={isChanged} onAsk={() => setLeaving(true)} />
         </View>
+      ) : asking === "who" ? (
+        <ThingPicker
+          prompt={`Who else is ${thing.name}?`}
+          kinds={["person"]}
+          things={things.data ?? []}
+          fits={(other) => isLike(thing.name, other)}
+          taken={new Set([thing.id])}
+          takenNote="This page is about them"
+          onlyThere
+          onPick={(same) => setAsking({ same })}
+          onCancel={() => setAsking(null)}
+          onGrow={props.onGrow}
+        />
+      ) : asking ? (
+        <View style={styles.question}>
+          <Text style={styles.body}>
+            Are {thing.name} and {asking.same.name} the same person? {ONE_PAGE}
+          </Text>
+          <View style={styles.actions}>
+            <TextLink label="Yes, the same person" onPress={() => send({ same: asking.same.id })} disabled={busy} />
+            <WayOut label="No" onPress={() => setAsking(null)} disabled={busy} />
+          </View>
+        </View>
+      ) : (
+        <>
+          {taken && isPerson ? (
+            <View style={styles.group}>
+              {taken.map((item) => (
+                <SameName key={item.id} item={item} onExisting={({ id }) => send({ same: id })} onNew={() => send({ allowSameName: true })} />
+              ))}
+              <Text style={styles.note}>{ONE_PAGE}</Text>
+            </View>
+          ) : null}
+          <View style={styles.actions}>
+            <View style={styles.grow}>
+              <BigButton label="Save" onPress={() => send()} busy={save.isPending} disabled={busy || typed.name.trim() === ""} />
+            </View>
+            {taken && !isPerson ? <TextLink label="Save it anyway" onPress={() => send({ allowSameName: true })} disabled={busy} /> : null}
+            <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setAsking("cancel")} />
+          </View>
+          <View style={styles.actions}>
+            {things.data ? <TextLink label="The same person as…" onPress={() => setAsking("who")} disabled={busy} accessibilityLabel={`Say who else in your log is the same person as ${thing.name}`} /> : null}
+            <TextLink label="Delete" danger onPress={() => setAsking("delete")} disabled={busy} accessibilityLabel={`Delete ${thing.name}`} />
+          </View>
+        </>
       )}
     </View>
   );
 }
+
+const ONE_PAGE = "If they are, everything about both goes on one page, and cannot be taken apart again.";
 
 /** The facts that are kept for each kind. */
 function KindFacts({ kind, facts, put, styles }: { kind: ThingDTO["kind"]; facts: Facts; put: (more: Facts) => void; styles: ReturnType<typeof makeStyles> }) {
@@ -185,7 +310,10 @@ function makeStyles(theme: Theme) {
     group: { gap: space.xs },
     label: { color: theme.muted, fontSize: 13, fontWeight: "600" },
     chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+    note: { color: theme.muted, fontSize: 13, lineHeight: 18 },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
+    question: { backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 12, padding: space.md, gap: space.sm },
+    body: { color: theme.text, fontSize: 15, lineHeight: 21 },
     actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.lg },
     grow: { flex: 1, minWidth: 120 },
   });

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { type EntryDTO, type ImportBatchDTO, type ImportReport, type ImportUndoneDTO, type ListDTO, type ListPageDTO, pastedFile, readPasted, type ThingDTO } from "@forget-me-not/schema";
+import { type EntryDTO, type ImportBatchDTO, type ImportReport, type ImportUndoneDTO, type ListDTO, type ListPageDTO, pastedFile, readPasted, type ThingDTO, type ThingPageDTO } from "@forget-me-not/schema";
 import { count, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { entries, entryLinks, importBatches, things } from "../src/db/schema.ts";
@@ -515,6 +515,37 @@ describe("birthdays of people who are in the log already", () => {
     expect(await me.everybody()).toEqual({ "Dana Smith": "1988-05-06" });
     expect(await me.undo(batch)).toMatchObject({ removed: { birthdays: 1 } });
     expect(await me.everybody()).toEqual({ "Dana Smith": null });
+  });
+});
+
+describe("somebody an import made, and who turned out to be somebody you had", () => {
+  const FILE = [
+    { type: "header", format: 1, source: "old-log" },
+    { type: "thing", id: "p:odile", kind: "person", name: "Odile" },
+    { type: "thing", id: "p:ivo", kind: "person", name: "Ivo" },
+    { type: "entry", id: "e:1", date: "2017-04-02", title: "Raked the yard", links: [{ thing: "p:odile", role: "with", detail: { medium: "in_person" } }] },
+  ];
+  const text = (...more: object[]) => [...FILE, ...more].map((record) => JSON.stringify(record)).join("\n");
+
+  it("is known by the same file, and stays when it is undone", async () => {
+    const me = await person(t, "one-of-two@example.com");
+    const people = async () => (await me.get<ThingDTO[]>("/api/things")).map(({ name }) => name).sort();
+    const mine = randomUUID();
+    await me.send("PUT", `/api/entries/${randomUUID()}`, { date: "2017-05-01", title: "Tea", body: null, newThings: [{ id: mine, kind: "person", name: "Odile Moll" }], links: [{ thingId: mine, role: "with", detail: { medium: "in_person" } }], tags: [], noteIds: [], mediaIds: [] });
+    const batchId = randomUUID();
+    await importText(t.db, me.id, text(), { batchId });
+    const made = (await me.get<ThingDTO[]>("/api/things")).find(({ name }) => name === "Odile")?.id ?? "";
+    await t.db.transaction((tx) => mergePeople(tx, me.id, made, mine));
+    expect(await people()).toEqual(["Ivo", "Odile Moll"]);
+
+    // A longer version of the file brings what is new, about whom it is by now.
+    const again = await importText(t.db, me.id, text({ type: "entry", id: "e:2", date: "2017-04-09", title: "Burned the leaves", links: [{ thing: "p:odile", role: "with", detail: { medium: "in_person" } }] }));
+    expect(again).toMatchObject({ ok: true, inserted: { things: 0, entries: 1 } });
+    expect(await people()).toEqual(["Ivo", "Odile Moll"]);
+    expect((await me.get<ThingPageDTO>(`/api/things/${mine}`)).entries.map(({ title }) => title).sort()).toEqual(["Burned the leaves", "Raked the yard", "Tea"]);
+
+    await me.send("DELETE", `/api/imports/${batchId}`);
+    expect(await people()).toEqual(["Odile Moll"]);
   });
 });
 

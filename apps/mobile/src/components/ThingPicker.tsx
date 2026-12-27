@@ -41,11 +41,13 @@ export function ThingPicker(props: {
   onType?: (text: string) => void;
   /** Takes the words as they are, for what the log has no use for. Left out where only something in the log will do. */
   onWords?: (words: string) => void;
+  /** Where it has to be there already, no new one is offered. */
+  onlyThere?: boolean;
   onCancel: () => void;
   cancelLabel?: string;
   onGrow?: MakeRoom | undefined;
 }) {
-  const { kinds, taken, place = null, likely = [], fits = () => true, onWords } = props;
+  const { kinds, taken, place = null, likely = [], fits = () => true, onWords, onlyThere = false } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
   const room = useRoomToType(props.onGrow);
@@ -158,7 +160,7 @@ export function ThingPicker(props: {
         </View>
       ))}
       {q !== "" && matches.length === 0 && there.length === 0 && !(onWords && !main) ? <Text style={styles.resultNote}>Nothing in your log by that name yet.</Text> : null}
-      {q === "" && candidates.length === 0 ? <Text style={styles.resultNote}>Type a name to add the first one.</Text> : null}
+      {q === "" && candidates.length === 0 ? <Text style={styles.resultNote}>{onlyThere ? "There is nobody else in your log." : "Type a name to add the first one."}</Text> : null}
 
       {q !== "" && onWords && !main && !askingMedium ? (
         <Pressable style={styles.result} onPress={() => onWords(query.trim())} accessibilityRole="button">
@@ -166,7 +168,7 @@ export function ThingPicker(props: {
           <Text style={styles.resultNote}>Just the words, for what your log has no use for.</Text>
         </Pressable>
       ) : null}
-      {q === "" ? null : main === "work" || askingMedium ? (
+      {q === "" || onlyThere ? null : main === "work" || askingMedium ? (
         <View style={styles.options}>
           {lookUpAs.map((medium) =>
             looking === medium ? (

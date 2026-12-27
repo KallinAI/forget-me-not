@@ -17,7 +17,7 @@ import { api, isGone } from "@/lib/api";
 import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { useBoxInSight } from "@/lib/useBringUp";
+import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 import { useToday } from "@/lib/useToday";
 
@@ -71,6 +71,7 @@ export default function ThingScreen() {
   const hasBack = useHasBack();
   const headerHeight = useHeaderHeight();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const bringUp = useBringUp(scroller);
   const typing = useBoxInSight(scroller);
   const page = useQuery({ queryKey: ["thing", id], queryFn: () => api.thing(id), enabled: id !== "" });
 
@@ -98,13 +99,22 @@ export default function ThingScreen() {
           </View>
         ) : null}
         {/* Another one starts afresh, with nothing typed or open from the one before. */}
-        {page.data ? <Thing key={page.data.thing.id} page={page.data} theme={theme} /> : null}
+        {page.data ? (
+          <Thing
+            key={page.data.thing.id}
+            page={page.data}
+            theme={theme}
+            onGrow={bringUp}
+            onDeleted={() => (hasBack ? router.back() : router.replace("/log"))}
+            onSame={(other) => router.replace({ pathname: "/thing/[id]", params: { id: other } })}
+          />
+        ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
-function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
+function Thing({ page, theme, ...form }: { page: ThingPageDTO; theme: Theme; onGrow: MakeRoom; onDeleted: () => void; onSame: (id: string) => void }) {
   const styles = makeStyles(theme);
   const { thing, last, tags, mentioned } = page;
   const work = thing.kind === "work" ? (thing.data as WorkData) : null;
@@ -114,7 +124,7 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
   const [changing, setChanging] = useState(false);
   const now = useToday();
 
-  if (changing) return <ThingForm page={page} onSaved={() => setChanging(false)} onCancel={() => setChanging(false)} />;
+  if (changing) return <ThingForm page={page} onSaved={() => setChanging(false)} onCancel={() => setChanging(false)} {...form} />;
   return (
     <>
       <View style={styles.head}>

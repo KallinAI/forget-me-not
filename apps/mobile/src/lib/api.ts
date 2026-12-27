@@ -46,6 +46,7 @@ import type {
   QuestionQueueDTO,
   ReadNote,
   SameNameProblem,
+  SamePerson,
   ShareDTO,
   ShareLookDTO,
   ShareOf,
@@ -172,8 +173,12 @@ export const api = {
   things: () => request<ThingDTO[]>("GET", "/api/things"),
   /** One person, place, dish or work, with its history. */
   thing: (id: string) => request<ThingPageDTO>("GET", `/api/things/${id}`),
-  /** Corrects its name, what else it goes by, its facts and its tags. All of it is replaced. */
+  /** Corrects its name, what else it goes by, its facts and its tags: whatever is different from `opened`. */
   changeThing: (id: string, change: ThingChange) => request<ThingPageDTO>("PUT", `/api/things/${id}`, change),
+  /** Says that somebody is the same person as somebody else, whose page has everything about both from then on. */
+  isSamePerson: (id: string, same: SamePerson) => request<ThingPageDTO>("POST", `/api/things/${id}/same-as`, same),
+  /** Deletes somebody or something that nothing in the log is about any more. */
+  deleteThing: (id: string) => request<{ ok: true }>("DELETE", `/api/things/${id}`),
   /** Your tags, each with what it says more about. */
   tags: () => request<TagDTO[]>("GET", "/api/tags"),
   /** One tag with everything that has it. */

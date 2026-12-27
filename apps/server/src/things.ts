@@ -1,4 +1,4 @@
-import { CATALOGS, type newThing, type SameNameProblem, TAG_STARTERS, type thingChange, thingDataProblems, type ThingKind } from "@forget-me-not/schema";
+import { CATALOGS, type newThing, type SameNameProblem, TAG_STARTERS, type thingChange, thingDataProblems, type ThingKind, thingOnTopOf } from "@forget-me-not/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { settleBirthday } from "./birthdays.ts";
@@ -199,51 +199,55 @@ export async function tagTargets(tx: DbOrTx, ownerId: string, targetType: "entry
 
 /**
  * What is known about something, corrected by hand: its name, what else it goes
- * by, its facts and its tags. All of it is replaced.
+ * by, its facts and its tags. What came to be known since you opened it stays.
  */
-export async function changeThing(db: Db, ownerId: string, thingId: string, input: z.output<typeof thingChange>): Promise<void> {
-  await db.transaction(async (tx) => {
-    const mine = await tx
-      .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
-      .from(things)
-      .where(eq(things.ownerId, ownerId))
-      .for("update");
-    const thing = mine.find(({ id }) => id === thingId);
-    if (!thing) throw new SaveProblem(404, "Nothing here.");
-    const [problem] = thingDataProblems(thing.kind, input.data);
-    if (problem) throw new SaveProblem(400, problem);
+export async function changeThing(tx: DbOrTx, ownerId: string, thingId: string, change: z.output<typeof thingChange>): Promise<void> {
+  const mine = await tx
+    .select({ id: things.id, kind: things.kind, name: things.name, aliases: things.aliases, placeId: things.placeId, data: things.data })
+    .from(things)
+    .where(eq(things.ownerId, ownerId))
+    .for("update");
+  const thing = mine.find(({ id }) => id === thingId);
+  if (!thing) throw new SaveProblem(404, "Nothing here.");
+  const tagged = await tx
+    .select({ name: tags.name })
+    .from(taggings)
+    .innerJoin(tags, eq(tags.id, taggings.tagId))
+    .where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)));
+  const input = thingOnTopOf({ ...thing, tags: tagged.map(({ name }) => name) }, change);
+  const [problem] = thingDataProblems(thing.kind, input.data);
+  if (problem) throw new SaveProblem(400, problem);
 
-    const aliases = [...new Map(input.aliases.filter((alias) => norm(alias) !== norm(input.name)).map((alias) => [norm(alias), alias])).values()];
-    // Only a name it did not go by before raises the question. Two people called Sam were settled when the second one came in.
-    const before = new Set([thing.name, ...thing.aliases].map(norm));
-    const [first, ...others] = [input.name, ...aliases].filter((name) => !before.has(norm(name)));
-    if (first !== undefined && !input.allowSameName) {
-      const twins = sameNameThings(
-        mine.filter((other) => other !== thing),
-        { kind: thing.kind, name: first, aliases: others, placeId: thing.placeId },
-      );
-      if (twins.length > 0) {
-        const names = twins.map((twin) => `"${twin.name}"`).join(" and ");
-        throw new SaveProblem(409, `You already have ${names} in your log. Save it anyway if this is a different ${KIND_WORDS[thing.kind]}.`, [
-          { id: thing.id, kind: thing.kind, name: input.name, existing: twins.map(({ id, kind, name }) => ({ id, kind, name })) },
-        ]);
-      }
+  const aliases = [...new Map(input.aliases.filter((alias) => norm(alias) !== norm(input.name)).map((alias) => [norm(alias), alias])).values()];
+  // Only a name it did not go by before raises the question. Two people called Sam were settled when the second one came in.
+  const before = new Set([thing.name, ...thing.aliases].map(norm));
+  const [first, ...others] = [input.name, ...aliases].filter((name) => !before.has(norm(name)));
+  if (first !== undefined && !change.allowSameName) {
+    const twins = sameNameThings(
+      mine.filter((other) => other !== thing),
+      { kind: thing.kind, name: first, aliases: others, placeId: thing.placeId },
+    );
+    if (twins.length > 0) {
+      const names = twins.map((twin) => `"${twin.name}"`).join(" and ");
+      throw new SaveProblem(409, `You already have ${names} in your log. Save it anyway if this is a different ${KIND_WORDS[thing.kind]}.`, [
+        { id: thing.id, kind: thing.kind, name: input.name, existing: twins.map(({ id, kind, name }) => ({ id, kind, name })) },
+      ]);
     }
+  }
 
-    const data = { ...input.data };
-    // An app from before does not know who is known to everybody, and leaves it out.
-    if (thing.kind === "person" && (data.public ?? thing.data.public) === true) data.public = true;
-    else delete data.public;
-    if (thing.kind === "work" && data.medium !== thing.data.medium) {
-      // What was a book and is a film now is not the one that was looked up.
-      delete data.cover;
-      await tx.delete(thingIds).where(and(eq(thingIds.thingId, thingId), inArray(thingIds.source, [...CATALOGS])));
-    }
-    await tx.update(things).set({ name: input.name, aliases, data }).where(eq(things.id, thingId));
-    if (data.birthday && data.birthday !== thing.data.birthday) await settleBirthday(tx, ownerId, thingId);
-    await tx.delete(taggings).where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)));
-    await tagTarget(tx, ownerId, "thing", thingId, input.tags);
-  });
+  const data = { ...input.data };
+  // An app from before does not know who is known to everybody, and leaves it out.
+  if (thing.kind === "person" && (data.public ?? thing.data.public) === true) data.public = true;
+  else delete data.public;
+  if (thing.kind === "work" && data.medium !== thing.data.medium) {
+    // What was a book and is a film now is not the one that was looked up.
+    delete data.cover;
+    await tx.delete(thingIds).where(and(eq(thingIds.thingId, thingId), inArray(thingIds.source, [...CATALOGS])));
+  }
+  await tx.update(things).set({ name: input.name, aliases, data }).where(eq(things.id, thingId));
+  if (data.birthday && data.birthday !== thing.data.birthday) await settleBirthday(tx, ownerId, thingId);
+  await tx.delete(taggings).where(and(eq(taggings.targetType, "thing"), eq(taggings.targetId, thingId)));
+  await tagTarget(tx, ownerId, "thing", thingId, input.tags);
 }
 
 /** Deletes somebody or something that nothing in the log is about any more. */

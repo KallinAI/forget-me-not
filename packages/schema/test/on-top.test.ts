@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type EntryAsOpened, entryAsOpened, type EntrySave, entrySave } from "../src/days.ts";
-import { onTopOf } from "../src/onTop.ts";
+import { type ThingChange, thingChange, type ThingSays } from "../src/lists.ts";
+import { onTopOf, thingOnTopOf } from "../src/onTop.ts";
 
 /** What you change about an entry goes on top of what became of it while you had it open. */
 
@@ -84,5 +85,31 @@ describe("the words of an entry you change", () => {
     expect(words({ body: "Soup and a long walk." }, { body: "Soup and a short walk." })).toEqual({ title: "Lunch", body: "Soup and a long walk.\n\nSoup and a short walk." });
     // The words of a recording that came in.
     expect(words({ body: "Soup." }, { body: "We had soup." }, { title: null, body: null })).toEqual({ title: null, body: "Soup.\n\nWe had soup." });
+  });
+});
+
+describe("what is known about somebody, when you change it", () => {
+  const THEA: ThingSays = { name: "Thea", aliases: ["Dot"], data: { relationship: "neighbor", notes: "Has a kiln", public: false }, tags: ["street"] };
+  const changed = (yours: Partial<ThingChange>, now: Partial<ThingSays> = {}) => thingOnTopOf({ ...THEA, ...now }, thingChange.parse({ ...THEA, ...yours, opened: THEA }));
+
+  it("is what you say when nothing else came to be known", () => {
+    const yours = { name: "Theodora", aliases: ["Thea"], data: { notes: "Has two kilns", birthday: "05-02", public: false }, tags: ["pottery"] };
+    expect(changed(yours)).toEqual(yours);
+    expect(changed({})).toEqual(THEA);
+  });
+
+  it("keeps what came to be known meanwhile", () => {
+    const now = { name: "Thea Abbott", aliases: ["Dot", "Teddy"], data: { relationship: "landlord", notes: "Has a kiln", birthday: "05-02" }, tags: ["street", "pottery"] };
+    expect(changed({ data: { ...THEA.data, notes: "Has two kilns" } }, now)).toEqual({ ...now, data: { ...now.data, notes: "Has two kilns" } });
+    expect(changed({ name: "Theodora", aliases: [], tags: ["street", "choir"] }, now)).toEqual({ ...now, name: "Theodora", aliases: ["Teddy"], tags: ["street", "choir", "pottery"] });
+  });
+
+  it("takes out only what still stands there", () => {
+    expect(changed({ data: { public: false } }, { data: { relationship: "landlord", notes: "Has a kiln" } }).data).toEqual({ relationship: "landlord" });
+  });
+
+  it("is replaced by an app that does not say what it was", () => {
+    const { opened: _, ...yours } = thingChange.parse({ name: "Thea", data: {} });
+    expect(thingOnTopOf(THEA, yours)).toEqual({ name: "Thea", aliases: [], data: {}, tags: [] });
   });
 });

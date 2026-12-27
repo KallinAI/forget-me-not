@@ -174,7 +174,11 @@ export type ListItemMove = z.input<typeof listItemMove>;
 /** Something you do not want on a list, so that it is not offered again. */
 export const listLeaveOut = z.strictObject({ thingId: id });
 
-/** What is known about a person, place, dish or work, changed by hand. All of it is replaced. */
+/** What is known about a person, place, dish or work, as far as you can change it by hand. However much that is: it was there already. */
+const thingSays = z.strictObject({ name: z.string(), aliases: z.array(z.string()), data: z.record(z.string(), z.unknown()), tags: z.array(z.string()) });
+export type ThingSays = z.output<typeof thingSays>;
+
+/** What is known about a person, place, dish or work, changed by hand. */
 export const thingChange = z.strictObject({
   name: z.string().trim().min(1).max(200),
   aliases: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
@@ -182,8 +186,14 @@ export const thingChange = z.strictObject({
   tags: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
   /** Set when you have said that two things of this name are right. */
   allowSameName: z.boolean().optional(),
+  /** What it said when it was opened to be changed. Then only what is different from that is changed (`thingOnTopOf`). Left out by an app that does not know of this, and then all of it is replaced. */
+  opened: thingSays.optional(),
 });
 export type ThingChange = z.input<typeof thingChange>;
+
+/** Two people who are one: `id` is who stays. What was typed about the other one until then goes on their page, but for the name. */
+export const samePerson = z.strictObject({ id: z.uuid().toLowerCase(), change: thingChange.extend({ opened: thingSays }).optional() });
+export type SamePerson = z.input<typeof samePerson>;
 
 /** The problems with a thing's facts, for a kind only known once it is looked up. Empty means they fit. */
 export function thingDataProblems(kind: ThingKind, data: Record<string, unknown>): string[] {

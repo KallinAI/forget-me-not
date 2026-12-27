@@ -1,11 +1,13 @@
 import type { z } from "zod";
 import type { EntryAsOpened, entrySave } from "./days.ts";
+import type { thingChange, ThingSays } from "./lists.ts";
 
 /**
  * An entry can change while you have it open to change it yourself: on another
  * screen, or because the assistant got to it just then. Saving it must not undo
  * that. So the app sends along what the entry said when you opened it, and only
- * what you changed about that is changed, on top of what it says by now.
+ * what you changed about that is changed, on top of what it says by now. The
+ * same goes for what is known about somebody or something.
  */
 
 type Save = Omit<z.output<typeof entrySave>, "opened">;
@@ -73,5 +75,18 @@ export function onTopOf(now: EntryAsOpened, { opened, ...yours }: z.output<typeo
     mediaIds: both(opened.mediaIds, yours.mediaIds, now.mediaIds, String),
     ...(yours.photos ? { photos: both(opened.photos ?? [], yours.photos, now.photos ?? [], ids) } : {}),
     ...(yours.events ? { events: both(opened.events ?? [], yours.events, now.events ?? [], ids) } : {}),
+  };
+}
+
+/** What you changed about a person, place, dish or work, on top of what is known by now. What you took out goes only where it still says that. */
+export function thingOnTopOf(now: ThingSays, { opened, name, aliases, tags, data }: z.output<typeof thingChange>): ThingSays {
+  if (!opened) return { name, aliases, tags, data };
+  const lower = (one: string) => one.toLowerCase();
+  const before = Object.fromEntries(Object.entries(opened.data).filter(([key, value]) => data[key] !== undefined || JSON.stringify(now.data[key]) === JSON.stringify(value)));
+  return {
+    name: name === opened.name ? now.name : name,
+    aliases: both(opened.aliases, aliases, now.aliases, lower),
+    tags: both(opened.tags, tags, now.tags, lower),
+    data: fields(before, data, now.data),
   };
 }

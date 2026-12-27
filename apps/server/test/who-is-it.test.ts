@@ -406,6 +406,62 @@ describe("a person, put right by hand", () => {
     await send("POST", `/api/things/${from}/same-as`, { id: to }, 404);
   });
 
+  it("takes along what was typed about them just then", async () => {
+    await withSome("2025-10-12", "Coffee with Casi", "Casi");
+    await withSome("2025-10-13", "Lunch with Casimir Brandt", "Casimir Brandt");
+    const [from, to] = [(await person("Casi"))?.id, (await person("Casimir Brandt"))?.id];
+    await send("PUT", `/api/things/${to}`, { name: "Casimir Brandt", aliases: [], data: { relationship: "from the choir" }, tags: ["choir"] });
+    const opened = { name: "Casi", aliases: [], data: {}, tags: [] };
+    const typed = { ...opened, name: "casimir brandt", data: { birthday: "in May" }, tags: ["tenor"], opened };
+    // What does not fit is said before anything is done.
+    await send("POST", `/api/things/${from}/same-as`, { id: to, change: typed }, 400);
+    await send("POST", `/api/things/${from}/same-as`, { id: to, change: { ...typed, opened: undefined } }, 400);
+    expect((await person("Casi"))?.id).toBe(from);
+    const page = await send<ThingPageDTO>("POST", `/api/things/${from}/same-as`, { id: to, change: { ...typed, data: { birthday: "02-28" } } });
+    expect(page).toMatchObject({ thing: { id: to, name: "Casimir Brandt", aliases: ["Casi"], data: { relationship: "from the choir", birthday: "02-28" } }, times: 2 });
+    expect([...page.tags].sort()).toEqual(["choir", "tenor"]);
+  });
+
+  it("loses nothing that was known about either of the two", async () => {
+    const two = async (stays: object, gone: object) => {
+      const known = async (name: string, data: object) => {
+        const id = randomUUID();
+        await send("PUT", `/api/entries/${randomUUID()}`, { date: "2018", title: `Met ${name}`, newThings: [{ id, kind: "person", name, data }], links: [{ thingId: id, role: "with", detail: { medium: "in_person" } }] }, 201);
+        return id;
+      };
+      const [to, from] = [await known("Wendeline Moll", stays), await known("Wendy", gone)];
+      const { thing } = await send<ThingPageDTO>("POST", `/api/things/${from}/same-as`, { id: to });
+      expect(thing).toMatchObject({ id: to, name: "Wendeline Moll" });
+      await send("PUT", `/api/things/${to}`, { name: `Wendeline ${to}` });
+      return thing.data;
+    };
+    expect(await two({}, { relationship: "landlord", birthday: "1961-04-09", notes: "Repairs clocks" })).toEqual({ relationship: "landlord", birthday: "1961-04-09", notes: "Repairs clocks" });
+    expect(await two({ relationship: "our landlord", birthday: "04-09", notes: "Repairs clocks and radios" }, { relationship: "landlord", birthday: "1961-04-09", notes: "Repairs clocks" })).toEqual({
+      relationship: "our landlord",
+      birthday: "1961-04-09",
+      notes: "Repairs clocks and radios",
+    });
+    expect(await two({ relationship: "landlord", birthday: "04-09", notes: "Repairs clocks" }, { relationship: "tenor in the choir", birthday: "1961-05-10", notes: "Allergic to bees" })).toEqual({
+      relationship: "landlord",
+      birthday: "04-09",
+      notes: "Repairs clocks\ntenor in the choir\nBirthday May 10, 1961\nAllergic to bees",
+    });
+    // Whom you know is not somebody famous because the other one was taken for that.
+    expect(await two({ notes: "Repairs clocks" }, { public: true })).toEqual({ notes: "Repairs clocks" });
+  });
+
+  it("is one answer when both could be meant", async () => {
+    await withSome("2025-10-15", "Lunch with Barnaby Fenwick", "Barnaby Fenwick");
+    await withSome("2025-10-16", "Lunch with Barnaby Abbott", "Barnaby Abbott");
+    await withSome("2025-10-17", "Tea with Barnaby", "Barnaby");
+    const choices = async () => (await askedOn("2025-10-17")).flatMap(({ choices }) => choices.map(({ value }) => value));
+    const [from, to] = [(await person("Barnaby Fenwick"))?.id ?? "", (await person("Barnaby Abbott"))?.id ?? ""];
+    expect((await choices()).filter((value) => value === from || value === to).sort()).toEqual([from, to].sort());
+    await send("POST", `/api/things/${from}/same-as`, { id: to });
+    expect((await choices()).filter((value) => value === from || value === to)).toEqual([to]);
+    expect(said(await entryOf("2025-10-17", "Tea with Barnaby"))).toEqual(["with Barnaby Abbott in_person"]);
+  });
+
   it("can be deleted once nothing is about them", async () => {
     const [id, entryId] = [randomUUID(), randomUUID()];
     const entry = { date: "2025-10-05", title: "Swam in the lake", newThings: [{ id, kind: "person", name: "Odalys" }], links: [{ thingId: id, role: "with", detail: { medium: "in_person" } }] };
