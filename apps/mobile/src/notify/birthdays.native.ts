@@ -1,8 +1,8 @@
 import { addDays, type BirthdayDTO, comingReminders, type HolidayDTO } from "@forget-me-not/schema";
 import * as Notifications from "expo-notifications";
-import Storage from "expo-sqlite/kv-store";
 import { api } from "@/lib/api";
 import { today } from "@/lib/format";
+import Storage from "@/lib/storage.native";
 import { askToNotify, at, cancelAll, isAndroid, mayNotify } from "./phone.native";
 
 /**

@@ -1,6 +1,6 @@
 import * as Notifications from "expo-notifications";
-import Storage from "expo-sqlite/kv-store";
 import { CAPTURE_KINDS, captureLabel } from "@/lib/capture";
+import Storage from "@/lib/storage.native";
 import { askToNotify, isAndroid, mayNotify } from "./phone.native";
 
 /**

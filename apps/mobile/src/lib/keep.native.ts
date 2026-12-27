@@ -1,4 +1,4 @@
-import Storage from "expo-sqlite/kv-store";
+import Storage from "./storage.native";
 
 /** The phone version of keep.ts: the system may close the app at any time while another one is in front. */
 const PREFIX = "unsent ";

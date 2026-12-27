@@ -1,8 +1,8 @@
 import * as Notifications from "expo-notifications";
-import Storage from "expo-sqlite/kv-store";
 import { api } from "@/lib/api";
 import { today } from "@/lib/format";
 import { countQuestions } from "@/lib/questions";
+import Storage from "@/lib/storage.native";
 import { DEFAULT_EVENING_HOUR, EVENING_HOURS, type EveningSetting, eveningBody, eveningNights } from "./eveningText";
 import { anyScheduled, askToNotify, at, cancelAll, isAndroid, mayNotify } from "./phone.native";
 

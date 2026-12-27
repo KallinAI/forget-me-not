@@ -1,5 +1,5 @@
-import Storage from "expo-sqlite/kv-store";
 import { formatPendingLogin, PENDING_LOGIN_KEY as KEY, parsePendingLogin } from "./pendingLoginFormat";
+import Storage from "./storage.native";
 
 /**
  * Phone version of pendingLogin: kept in the app's own storage, so the code
