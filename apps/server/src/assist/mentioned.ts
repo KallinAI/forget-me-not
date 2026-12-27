@@ -32,12 +32,22 @@ const WHO = `Someone wrote a note about their day. After it come names from it, 
   - an animal: a dog, a cat or another pet.
   - no person: a shop, a restaurant, a company, a band, a place, a title or a group.`;
 
+/** Asked about a name that a title has too. In `WHO` "Ted Lasso" is as famous as whoever plays him. */
+const TITLE_OR_WHO = `Someone wrote a note about their day. After it come names from it, numbered. Each is either a real person, or what a book, a film, a show, an album or a game is called. Say for each one which of the two it is.
+
+- words: the words of the note that tell of it, copied.
+- is:
+  - famous: a real person: who wrote it, sings it, plays it or stands on the stage. "Read some Virginia Woolf" and "listened to Nina Simone" name a person.
+  - no person: a title, also when it is the name of somebody in the story. "Watched Forrest Gump" and "started Anna Karenina" name a film and a book.`;
+
 export const everybodyRequest = (told: string): AssistantRequest => ({ shape: "names", instructions: EVERYBODY, text: `<note>\n${told}\n</note>` });
-export const whoRequest = (told: string, names: readonly string[]): AssistantRequest => ({
+const asksWho = (instructions: string) => (told: string, names: readonly string[]): AssistantRequest => ({
   shape: "who",
-  instructions: WHO,
+  instructions,
   text: `<note>\n${told}\n</note>\n<names>\n${names.map((name, at) => `${at + 1}. ${name}`).join("\n")}\n</names>`,
 });
+export const whoRequest = asksWho(WHO);
+export const titleOrWhoRequest = asksWho(TITLE_OR_WHO);
 
 const PRONOUNS = new Set("i me my mine myself we us our you your he him his she her hers they them their it its who whom someone somebody anyone anybody everyone everybody nobody one ones".split(" "));
 /** "Got falafel after n talked": a letter for somebody named already, or for "and". */
@@ -134,17 +144,18 @@ const isSettled = (name: string, people: readonly Named[]) => isFamily(name) || 
 
 /** What people call a book or a film: all of its title, or without what comes after a colon, and without its "The". */
 const asCalled = (title: string) => [title, title.split(/\s*(?::|\(|\s[-–—]\s)/)[0] ?? ""].flatMap((one) => [one, one.replace(/^(?:the|an?)\s+/i, "")]).map(words);
+/** Whether a book or a film has all of a name for its title, like "Jane Eyre". `onEntry` are the titles on the entries. Nobody you know goes by it. */
+const isATitle = (name: string, { people, titles = [] }: KnownNames, onEntry: readonly string[]) =>
+  words(name).length > 1 && !isInLog(name, people) && [...onEntry, ...titles].flatMap(asCalled).some((title) => title.join(" ") === words(name).join(" "));
 /**
- * Whether a name is only what a book or a film is called. "Bel Canto" reads like
- * somebody, and the "Harold" of "Harold and the Purple Crayon" was no guest of
- * yours. `onEntry` is what the entries have already: those are titles, also where
- * you know a Harold.
+ * Whether a first name is only half of a title: the "Harold" of "Harold and the
+ * Purple Crayon" was no guest of yours. What is on the entries is a title, also
+ * where you know a Harold.
  */
 function isOnlyTitle(name: string, text: string, { people, titles = [] }: KnownNames, onEntry: readonly string[]): boolean {
-  const [its, isMine] = [words(name), isInLog(name, people)];
-  const [only = ""] = its;
-  if (its.length > 1) return !isMine && [...onEntry, ...titles].flatMap(asCalled).some((title) => title.join(" ") === its.join(" "));
-  const longer = (isMine ? onEntry : [...onEntry, ...titles]).flatMap(asCalled).filter((title) => title.length > 1 && title.includes(only));
+  const [only = "", ...more] = words(name);
+  if (more.length > 0) return false;
+  const longer = (isInLog(name, people) ? onEntry : [...onEntry, ...titles]).flatMap(asCalled).filter((title) => title.length > 1 && title.includes(only));
   const told = wordsOf(text);
   const inTitle = new Set(longer.flatMap((title) => told.flatMap((_, at) => (title.every((word, more) => told[at + more] === word) ? title.map((_, more) => at + more) : []))));
   const stands = told.flatMap((word, at) => (word === only || word === `${only}s` ? [at] : []));
@@ -157,9 +168,14 @@ export async function whoIsNamed(assistant: Assistant, text: string, log: KnownN
   const { people } = log;
   const listed = (await answerTo(assistant, everybodyRequest(text), listedNames, transcript))?.names ?? [];
   const names = everybodyOn(listed, text, people).filter((name) => !isOnlyTitle(name, text, log, onEntry));
-  const asked = names.filter((name) => !isSettled(name, people));
-  const said = new Map<string, WhoItIs>((await eachOf(asked, async () => (await asker(assistant, transcript).ask(whoRequest(text, asked), saidWho)).reply.people)).map(([name, { is }]) => [name, is]));
+  const whoAre = async (request: typeof whoRequest, names: readonly string[]) =>
+    new Map<string, WhoItIs>((await eachOf(names, async () => (await asker(assistant, transcript).ask(request(text, names), saidWho)).reply.people)).map(([name, { is }]) => [name, is]));
+  const said = await whoAre(whoRequest, names.filter((name) => !isSettled(name, people)));
+  // "Started Jane Eyre" names a book, and "read some Mary Oliver" whoever wrote it.
+  const asTitles = names.filter((name) => isATitle(name, log, onEntry));
+  const inPerson = await whoAre(titleOrWhoRequest, asTitles.filter((name) => said.get(name) === "famous"));
   return names.flatMap((name) => {
+    if (asTitles.includes(name) && inPerson.get(name) !== "famous") return [];
     const relationship = relationSaid(name, text);
     const is = said.get(name) ?? (isSettled(name, people) || relationship !== null ? "someone they know" : null);
     return is === "famous" || is === "someone they know" ? [{ name, isPublic: is === "famous" && relationship === null, relationship }] : [];

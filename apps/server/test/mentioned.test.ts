@@ -1,6 +1,6 @@
 import type { ReadLink } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
-import { everybodyOn, mentionParts } from "../src/assist/mentioned.ts";
+import { everybodyOn, mentionParts, titleOrWhoRequest } from "../src/assist/mentioned.ts";
 import { TRIAL_NAMED, wrongInNamed } from "../src/assist/namedTrial.ts";
 import type { Assistant, AssistantRequest } from "../src/assist/provider.ts";
 import { barely, relationSaid, whoSaid, withoutRelation } from "../src/assist/relations.ts";
@@ -216,6 +216,28 @@ describe("everybody a note names", () => {
     // Whoever the log knows by it stays who they are, and so does somebody a book is called after.
     expect(await all("Thought of Jane Eyre from the choir.", ["Jane Eyre"], { titles: ["Jane Eyre"], people: ["Jane Eyre"] })).toEqual(["Jane Eyre"]);
     expect(await all("Emma came by with the ladder.", ["Emma"], { titles: ["Emma"] })).toEqual(["Emma"]);
+  });
+
+  it("keeps whoever wrote or sings it, where the note has their name for that", async () => {
+    // Everybody has heard of Ted Lasso too, so a model says "famous" of all of them until it is asked what is a title.
+    const TITLES = ["Ted Lasso", "David Copperfield"];
+    const all = async (text: string, name: string, role: "read" | "watched" | "listened", titles: string[] = []) => {
+      const answers = perfect({ [name]: "famous" });
+      const assistant: Assistant = {
+        ...answers,
+        async extract(request, ...rest) {
+          const isTold = request.instructions === titleOrWhoRequest("", []).instructions && TITLES.includes(name);
+          return isTold ? { value: { people: [{ number: 1, words: name, is: "no person" }] }, model: null, usage: null } : answers.extract(request, ...rest);
+        },
+      };
+      const part = { words: text, links: [{ role, kind: "work", name, medium: null, detail: {} } satisfies ReadLink] as ReadLink[] };
+      await mentionParts(assistant, text, [part], { people: [], titles });
+      return part.links.flatMap(({ role, name, isPublic }) => (role === "mentioned" ? [{ name, isPublic }] : []));
+    };
+    expect(await all("Read some Mary Oliver by the window.", "Mary Oliver", "read")).toEqual([{ name: "Mary Oliver", isPublic: true }]);
+    expect(await all("Listened to Phoebe Bridgers all morning.", "Phoebe Bridgers", "listened", ["Phoebe Bridgers"])).toEqual([{ name: "Phoebe Bridgers", isPublic: true }]);
+    expect(await all("Two episodes of Ted Lasso, then bed.", "Ted Lasso", "watched")).toEqual([]);
+    expect(await all("Started David Copperfield on the train.", "David Copperfield", "read")).toEqual([]);
   });
 
   it("does not take a town you were in for somebody", async () => {

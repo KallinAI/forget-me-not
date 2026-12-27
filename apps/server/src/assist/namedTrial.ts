@@ -65,6 +65,9 @@ export const TRIAL_NAMED: TrialNamed[] = [
   named("The conference in a nutshell: bad coffee, good talks. Dr. Amara Osei's one on soil was the best thing I've heard in years, and she signed my copy of her book. Sat with Lindiwe at lunch and we complained about Gareth, who is our boss and was two tables over. Flight home at nine, asleep by the pretzels.", "?Dr. Amara Osei *", "?Dr. Amara Osei", "with Lindiwe", "Gareth"),
   named("Movie marathon with the roommates because of the storm. We did all three Lord of the Rings and cried at Sam carrying Frodo, every one of us. Kwame had never seen them, can you believe it. Ian McKellen forever. Then the power went out at the end of the third and Delphine told ghost stories about her uncle Anatole until two.", "with Kwame", "with Delphine", "Ian McKellen *", "Anatole"),
   named("Quiet Sunday. Called my sister Magda and she was at the pool with the twins, so we talked for four minutes. Made the lentil soup from Priscilla's recipe and put way too much cumin in it. Started knitting the hat for Baby Otis, who isn't due until March but already has more clothes than I do. The radio said that Dolly Parton gave away another million books.", "with Magda", "Priscilla", "Otis", "Dolly Parton *"),
+  // Everybody has heard of these two as well, and they are a show and a book.
+  named("Two episodes of Ted Lasso with Renske, then we argued about the dishes.", "with Renske"),
+  named("Started David Copperfield on the train. Orla gave it to me in 2019 and I finally caved.", "Orla"),
 ];
 
 /** By somebody else, who had not tried any of them. Measured once, when the rules were done. */
