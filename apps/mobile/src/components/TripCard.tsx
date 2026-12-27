@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { formatDay, plural } from "@/lib/format";
 import { typedTags } from "@/lib/tags";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type AnsweredTrip, belongingTo, type TripChoice } from "@/lib/trips";
 import type { useButtonInSight } from "@/lib/useBringUp";
 import { Photos } from "./Photos";
@@ -38,7 +38,7 @@ export function TripCard(props: {
     <View style={styles.card}>
       {trip.photos.length > 0 ? <Photos photos={trip.photos} /> : null}
       <View>
-        <Text style={styles.heading} accessibilityRole="header">
+        <Text {...asHeading} style={styles.heading}>
           {trip.name}
         </Text>
         <Text style={styles.muted}>{[days, ...(trip.towns.length > 1 ? [trip.towns.join(", ")] : [])].join(" · ")}</Text>

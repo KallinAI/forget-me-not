@@ -2,8 +2,9 @@ import type { SharedPage, SharePhoto } from "@forget-me-not/schema";
 import { Image } from "expo-image";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { oneOf } from "@/lib/format";
 import { sharedPhotoSource } from "@/lib/shares";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { PhotoViewer } from "./Photos";
 
@@ -11,15 +12,16 @@ import { PhotoViewer } from "./Photos";
 export function SharedPreview({ page }: { page: SharedPage }) {
   const styles = makeStyles(useTheme());
   const [viewing, setViewing] = useState<SharePhoto | null>(null);
+  const all = page.days.flatMap(({ parts }) => parts.flatMap(({ photos }) => photos));
   return (
     <View style={styles.page}>
       <View style={styles.rule} />
-      <Text style={styles.title}>{page.title}</Text>
+      <Text {...asHeading} style={styles.title}>{page.title}</Text>
       {page.when ? <Text style={styles.when}>{page.when}</Text> : null}
       {page.intro ? <Text style={styles.intro}>{page.intro}</Text> : null}
       {page.days.map(({ heading, parts }, at) => (
         <View key={at} style={styles.day}>
-          {heading ? <Text style={styles.heading}>{heading}</Text> : null}
+          {heading ? <Text {...asHeading} style={styles.heading}>{heading}</Text> : null}
           {parts.map(({ about, text, photos }, index) => (
             <View key={index} style={styles.part}>
               {about ? <Text style={styles.about}>{about}</Text> : null}
@@ -27,7 +29,7 @@ export function SharedPreview({ page }: { page: SharedPage }) {
               {photos.length > 0 ? (
                 <View style={styles.photos}>
                   {photos.map((photo) => (
-                    <Picture key={photo.id} photo={photo} onOpen={() => setViewing(photo)} />
+                    <Picture key={photo.id} photo={photo} called={oneOf("Photo", all.indexOf(photo), all.length)} onOpen={() => setViewing(photo)} />
                   ))}
                 </View>
               ) : null}
@@ -43,12 +45,12 @@ export function SharedPreview({ page }: { page: SharedPage }) {
 const HEIGHT = 120;
 
 /** As wide as it is in its own shape, once that is known. */
-function Picture({ photo, onOpen }: { photo: SharePhoto; onOpen: () => void }) {
+function Picture({ photo, called, onOpen }: { photo: SharePhoto; called: string; onOpen: () => void }) {
   const styles = makeStyles(useTheme());
   const headers = useSessionHeaders();
   const [shape, setShape] = useState(1);
   return (
-    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Photo. Tap to see it larger.">
+    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${called}. Tap to see it larger.`}>
       {headers ? (
         <Image
           source={sharedPhotoSource(photo, "small", headers)}

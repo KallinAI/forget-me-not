@@ -23,7 +23,7 @@ import { eitherOf, formatDay, today } from "@/lib/format";
 import { mayTapAgain } from "@/lib/oneTap";
 import { lookAgainIn, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight, useBringUp, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
@@ -207,7 +207,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const loose = (data?.asked ?? []).filter(({ entryId }) => !entries.some(({ id }) => id === entryId));
   const told = data ? (
     <View style={styles.column}>
-      {entries.length > 0 || draft ? <Text style={styles.heading}>What happened</Text> : null}
+      {entries.length > 0 || draft ? <Text {...asHeading} style={styles.heading}>What happened</Text> : null}
       {cards}
       {!draft ? (
         <View style={styles.byHand}>
@@ -281,7 +281,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const isConnected = [photos.data, events.data].some((source) => source !== undefined && source.state !== "off");
   const signals = isConnected ? (
     <View style={styles.column}>
-      <Text style={styles.heading}>From your {eitherOf([...(photos.data?.state !== "off" ? ["photos"] : []), ...(events.data?.state !== "off" ? ["calendar"] : [])]).replace(" or ", " and ")}</Text>
+      <Text {...asHeading} style={styles.heading}>From your {eitherOf([...(photos.data?.state !== "off" ? ["photos"] : []), ...(events.data?.state !== "off" ? ["calendar"] : [])]).replace(" or ", " and ")}</Text>
       {timeline.length === 0 && nothingOf.length > 0 && !photos.isPending && !events.isPending ? <Text style={styles.muted}>No {eitherOf(nothingOf)} from this day.</Text> : null}
       {timeline.map((item) => item.card)}
       {removedBefore.length > 0 ? <RemovedPhotos date={date} photos={removedBefore} /> : null}

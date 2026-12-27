@@ -1,4 +1,4 @@
-import type { EntryDTO, MediaDTO } from "@forget-me-not/schema";
+import { type EntryDTO, inALine, type MediaDTO } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -46,7 +46,7 @@ export function EntryCard({
   const styles = makeStyles(theme);
   const media = [...entry.sources.notes.flatMap((note) => note.media), ...entry.sources.media];
   const joined = entry.sources.notes.length;
-  const called = `Edit ${entry.title ?? "entry"}`;
+  const called = `Edit ${entry.title ?? shortly(inALine(entry))}`;
   const edit = onEdit ? (
     <TextLink label="Edit" onPress={onEdit} accessibilityLabel={called} />
   ) : onDay ? null : (
@@ -140,6 +140,9 @@ export function EntryCard({
     </View>
   );
 }
+
+/** How a long note starts, for a name that is read aloud. */
+const shortly = (words: string) => (words.length > 60 ? `${words.slice(0, 60).replace(/\s+\S*$/, "")}…` : words);
 
 /** Keep a short note together. For a longer one, end at a paragraph or a word. */
 function opening(text: string) {

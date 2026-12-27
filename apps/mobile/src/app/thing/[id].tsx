@@ -16,7 +16,7 @@ import { WayOut } from "@/components/WayOut";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api, isGone } from "@/lib/api";
 import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
-import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
@@ -190,7 +190,7 @@ function Thing({ page, theme, ...form }: { page: ThingPageDTO; theme: Theme; onG
 
       {page.dishes.length > 0 ? (
         <View style={styles.section}>
-          <Text style={styles.heading}>Dishes here</Text>
+          <Text {...asHeading} style={styles.heading}>Dishes here</Text>
           <ThingRows things={page.dishes} showPlace={false} />
         </View>
       ) : null}
@@ -219,7 +219,7 @@ function InLog({ page: { thing, entries: last, more }, theme }: { page: ThingPag
 
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>In your log</Text>
+      <Text {...asHeading} style={styles.heading}>In your log</Text>
       {entries.length === 0 ? <Text style={styles.muted}>Nothing yet.</Text> : null}
       {entries.map((entry) => (
         <EntryCard key={entry.id} entry={entry} />

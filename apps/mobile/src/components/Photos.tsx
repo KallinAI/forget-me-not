@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
-import { plural } from "@/lib/format";
+import { oneOf, plural } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { fromServer, useSessionHeaders } from "@/lib/useSessionHeaders";
 import { PictureViewer } from "./PictureViewer";
@@ -42,10 +42,10 @@ export function Photos({
   return (
     <>
       <View style={styles.strip}>
-        {shown.map((photo) => (
+        {shown.map((photo, at) => (
           <View key={photo.id}>
             {headers ? (
-              <Thumb photo={photo} source={photoSource(photo.id, "small", headers)} isOpen={photo.id === open} onOpen={() => (onOpen ?? setViewing)(photo.id)} theme={theme} />
+              <Thumb photo={photo} at={at} count={photos.length} source={photoSource(photo.id, "small", headers)} isOpen={photo.id === open} onOpen={() => (onOpen ?? setViewing)(photo.id)} theme={theme} />
             ) : (
               <View style={styles.thumb} />
             )}
@@ -94,7 +94,7 @@ const WORDS: Record<PhotoKind, { is: string; opens: string }> = {
   screenshot: { is: "Screenshot", opens: "Tap to see it larger." },
 };
 
-function Thumb(props: { photo: PhotoRef; source: { uri: string; headers?: Record<string, string> }; isOpen: boolean; onOpen: () => void; theme: Theme }) {
+function Thumb(props: { photo: PhotoRef; at: number; count: number; source: { uri: string; headers?: Record<string, string> }; isOpen: boolean; onOpen: () => void; theme: Theme }) {
   const styles = makeStyles(props.theme);
   // Deleted in Immich since, or Immich is not answering. The entry still knows when and where it was.
   const [missing, setMissing] = useState(false);
@@ -111,7 +111,7 @@ function Thumb(props: { photo: PhotoRef; source: { uri: string; headers?: Record
     <Pressable
       onPress={props.onOpen}
       accessibilityRole="button"
-      accessibilityLabel={`${is}. ${opens}`}
+      accessibilityLabel={`${oneOf(is, props.at, props.count)}. ${opens}`}
     >
       <Image
         source={props.source}

@@ -43,7 +43,7 @@ import {
 } from "@/lib/format";
 import { refreshLog } from "@/lib/refresh";
 import { typedTags } from "@/lib/tags";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
 import type { MakeRoom } from "@/lib/useBringUp";
 import { Cover } from "./Cover";
 import { Photos } from "./Photos";
@@ -434,7 +434,7 @@ export function EntryEditor(props: {
 
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>{draft.existing ? "Edit entry" : "New entry"}</Text>
+      <Text {...asHeading} style={styles.cardTitle}>{draft.existing ? "Edit entry" : "New entry"}</Text>
 
       {notes.length > 0 ? (
         <View style={styles.sources}>

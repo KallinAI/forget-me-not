@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
 import { SHARES, stateOf } from "@/lib/shares";
-import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -46,7 +46,7 @@ export default function SharedScreen() {
       ) : null}
       {parts.map(({ title, its }) => (
         <View key={title} style={styles.section}>
-          <Text style={styles.heading}>{title}</Text>
+          <Text {...asHeading} style={styles.heading}>{title}</Text>
           <View style={styles.card}>
             {its.map((share, index) => (
               <Link key={share.id} href={{ pathname: "/shared/[id]", params: { id: share.id } }} asChild>

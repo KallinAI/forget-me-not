@@ -2,7 +2,7 @@ import type { NamedOnListDTO } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatDate } from "@/lib/format";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 
 /** What your lists say about someone in plain words, like "Blanket for Mom". Each opens its list. */
 export function NamedOnLists({ named }: { named: NamedOnListDTO[] }) {
@@ -10,7 +10,7 @@ export function NamedOnLists({ named }: { named: NamedOnListDTO[] }) {
   if (named.length === 0) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>On your lists</Text>
+      <Text {...asHeading} style={styles.heading}>On your lists</Text>
       <View style={styles.card}>
         {named.map(({ list, line, done }, index) => {
           const about = line === null ? "The whole list" : [list.name, done ? `ticked off ${formatDate(done)}` : null].filter(Boolean).join(" · ");

@@ -88,7 +88,7 @@ const picture = await page.screenshot({ type: "jpeg" });
 const file = randomUUID();
 await api("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2018-11-04T20:00:00.000-06:00", timezone: "America/Chicago", text: "Campfire", attachments: [{ clientId: file, kind: "photo", mimeType: "image/jpeg", byteSize: picture.length, sha256: createHash("sha256").update(picture).digest("hex") }] });
 await page.evaluate(async ({ file, bytes }) => { await fetch(`/api/media/${file}`, { method: "PUT", credentials: "include", headers: { "content-type": "application/octet-stream" }, body: Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)) }); }, { file, bytes: picture.toString("base64") });
-const photo = page.getByLabel(/^Photo\./).filter({ visible: true });
+const photo = page.getByLabel("Photo. Tap to see it larger.").filter({ visible: true });
 const large = button("Close photo");
 /** It hears the keys from the moment it has the focus. */
 const openPhoto = async () => { await photo.click(); await large.and(page.locator(":focus")).waitFor(); };

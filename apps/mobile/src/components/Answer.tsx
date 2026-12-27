@@ -10,7 +10,7 @@ import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { type Headline, headline, headlineFromLists, headlineFromTag, lookedFor, lookedInTag, lookedOnLists } from "@/lib/answerText";
 import { api } from "@/lib/api";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useToday } from "@/lib/useToday";
 
 const FIRST_THINGS = 8;
@@ -58,7 +58,7 @@ function InShort({ told, looked, children }: { told: Headline; looked: string | 
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
       {told.over ? <Text style={styles.over}>{told.over}</Text> : null}
-      <Text style={styles.said} accessibilityRole="header">
+      <Text {...asHeading} style={styles.said}>
         {told.answer}
       </Text>
       {told.under ? <Text style={styles.under}>{told.under}</Text> : null}
@@ -123,7 +123,7 @@ function Told({ answer, day, theme }: { answer: AnswerDTO; day: string; theme: T
 
       {shownEntries.length > 0 ? (
         <View style={styles.section}>
-          <Text style={styles.heading}>{answer.total === 1 ? "The entry" : "The entries"}</Text>
+          <Text {...asHeading} style={styles.heading}>{answer.total === 1 ? "The entry" : "The entries"}</Text>
           {shownEntries.map((entry) => (
             <EntryCard key={entry.id} entry={entry} />
           ))}

@@ -25,7 +25,7 @@ import { formatDay, plural } from "@/lib/format";
 import { countQuestions } from "@/lib/questions";
 import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
-import { caption, display, heading, MAX_WIDTH, space, type Theme, useTheme, walnut } from "@/lib/theme";
+import { asHeading, caption, display, heading, MAX_WIDTH, space, type Theme, useTheme, walnut } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { DRAG_ENDS_TYPING, useBringUp, useButtonInSight } from "@/lib/useBringUp";
 import { useToday } from "@/lib/useToday";
@@ -78,7 +78,7 @@ export default function HomeScreen() {
   const listSection = lists.data ? (
     <View style={styles.section}>
       <View style={styles.sectionTop}>
-        <Text style={styles.heading}>Lists</Text>
+        <Text {...asHeading} style={styles.heading}>Lists</Text>
         <Link href="/lists" style={styles.link}>{lists.data.length > FIRST_LISTS ? `All ${lists.data.length} lists ›` : lists.data.length ? "Manage ›" : "Start a list ›"}</Link>
       </View>
       {lists.data.length ? <ListRows lists={lists.data.slice(0, FIRST_LISTS)} /> : (
@@ -126,7 +126,7 @@ export default function HomeScreen() {
           <Link href={{ pathname: "/day/[date]", params: { date: now } }} asChild>
             <Pressable accessibilityRole="link" accessibilityLabel="Open today's journal" style={styles.dateLink}>
               <Text style={[styles.weekday, small && styles.smallWeekday]}>{weekday}  ·  {year}</Text>
-              <Text style={[styles.title, small && { fontSize: Math.min(32, width * 0.071), letterSpacing: -0.8 }]}>{date}</Text>
+              <Text accessibilityRole="header" style={[styles.title, small && { fontSize: Math.min(32, width * 0.071), letterSpacing: -0.8 }]}>{date}</Text>
             </Pressable>
           </Link>
           <Link href={{ pathname: "/log", params: { focus: "1" } }} asChild>
@@ -161,7 +161,7 @@ export default function HomeScreen() {
             {recent.data ? (
               <View style={styles.section}>
                 <View style={styles.sectionTop}>
-                  <Text style={styles.heading}>Recent</Text>
+                  <Text {...asHeading} style={styles.heading}>Recent</Text>
                   {recent.data.length ? <Link href="/log" style={styles.link}>Your whole log ›</Link> : null}
                 </View>
                 {!recent.data.length ? <Text style={styles.muted}>Nothing logged yet.</Text> : null}
@@ -171,7 +171,7 @@ export default function HomeScreen() {
 
             {thisDay.data?.length ? (
               <View style={styles.section}>
-                <Text style={styles.heading}>On this day</Text>
+                <Text {...asHeading} style={styles.heading}>On this day</Text>
                 {thisDay.data.map(entry => <Earlier key={entry.id} entry={entry} now={now} theme={theme} />)}
               </View>
             ) : null}

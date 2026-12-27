@@ -57,7 +57,7 @@ await shot("631-first");
 let again = 0;
 const count = (request) => { if (/\/api\/photos\/.+size=small/.test(request.url())) again++; };
 page.on("request", count);
-const small = page.locator('[aria-label^="Photo. Tap to see it larger"]').filter({ visible: true });
+const small = page.getByRole("button", { name: /^Photo( \d+ of \d+)?\. Tap to see it larger\.$/ }).filter({ visible: true });
 for (const n of [1, 2, 1, 2, 0]) { await small.nth(n).click(); await page.waitForTimeout(60); }
 await page.waitForTimeout(800);
 page.off("request", count);

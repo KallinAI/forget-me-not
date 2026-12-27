@@ -7,7 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { keepPageDraft } from "@/lib/drafts";
 import { formatDate, formatDay, listed, plural } from "@/lib/format";
 import { countOn, HOW_LONG, type PageDraft, photosBesides, sharedPhotoSource } from "@/lib/shares";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { PhotoToggles } from "./PhotoToggles";
 import { SharedPreview } from "./SharedPreview";
@@ -164,7 +164,7 @@ export function ShareBuilder(props: {
       ) : null}
 
       <View style={styles.section}>
-        <Text style={styles.heading}>On the page</Text>
+        <Text {...asHeading} style={styles.heading}>On the page</Text>
         {look.more ? <Text style={styles.muted}>More than fit on one page have this. These are the last {look.entries.length}.</Text> : null}
         {wordless.length > 0 ? (
           <View style={styles.links}>
@@ -192,10 +192,12 @@ export function ShareBuilder(props: {
               {its.map((entry) => {
                 const chosen = choices.entries.find(({ id }) => id === entry.id);
                 const { where, who } = aboutOf(entry, choices);
+                const called = calledAmong(entry, look.entries);
                 return chosen ? (
                   <Part
                     key={entry.id}
                     entry={entry}
+                    called={called}
                     chosen={chosen}
                     about={[where, who].filter((part) => part !== null).join(" · ")}
                     names={look.names}
@@ -209,7 +211,7 @@ export function ShareBuilder(props: {
                     <Text style={[styles.muted, styles.grow]} numberOfLines={1}>
                       {firstWords(entry)}
                     </Text>
-                    <TextLink label="Put it on" onPress={() => putOn(entry)} accessibilityLabel={`Put “${firstWords(entry)}” on the page`} />
+                    <TextLink label="Put it on" onPress={() => putOn(entry)} accessibilityLabel={`Put ${called} on the page`} />
                   </View>
                 );
               })}
@@ -248,9 +250,15 @@ const isStale = (error: Error | null) => error instanceof ApiError && error.stat
 /** What an entry goes by here: how it starts in your log. */
 const firstWords = ({ title, body, where }: ShareableEntry) => title ?? body ?? where ?? "An entry without words";
 
+/** What it is called aloud. Where several start the same way it says which one, and of what day. */
+function calledAmong(entry: ShareableEntry, all: readonly ShareableEntry[]): string {
+  const same = all.filter((other) => firstWords(other) === firstWords(entry));
+  return `“${firstWords(entry)}”${same.length > 1 ? `, ${same.indexOf(entry) + 1} of ${same.length}, ${formatDate(entry.date)}` : ""}`;
+}
+
 /** One entry that is on the page. */
-function Part(props: { entry: ShareableEntry; chosen: Chosen; about: string; names: readonly string[]; theme: Theme; onChange: (part: Partial<Chosen>) => void; onLeaveOut: () => void; onGrow: MakeRoom }) {
-  const { entry, chosen, about, theme, onChange } = props;
+function Part(props: { entry: ShareableEntry; called: string; chosen: Chosen; about: string; names: readonly string[]; theme: Theme; onChange: (part: Partial<Chosen>) => void; onLeaveOut: () => void; onGrow: MakeRoom }) {
+  const { entry, called, chosen, about, theme, onChange } = props;
   const styles = makeStyles(theme);
   const typing = useRoomToType(props.onGrow);
   const words = wordsOf(entry);
@@ -263,13 +271,13 @@ function Part(props: { entry: ShareableEntry; chosen: Chosen; about: string; nam
         <Text style={[styles.note, styles.grow]} numberOfLines={2}>
           In your log: {firstWords(entry)}
         </Text>
-        <TextLink label="Leave out" onPress={props.onLeaveOut} accessibilityLabel={`Leave out “${firstWords(entry)}”`} />
+        <TextLink label="Leave out" onPress={props.onLeaveOut} accessibilityLabel={`Leave out ${called}`} />
       </View>
       {about ? <Text style={styles.about}>{about}</Text> : null}
-      <Field label="What it says there" value={chosen.text} onChangeText={(text) => onChange({ text })} placeholder="Nothing yet" maxLength={20_000} accessibilityLabel={`What it says about “${firstWords(entry)}”`} grow minHeight={46} {...typing.box} />
-      {words !== "" && chosen.text.trim() === "" ? <TextLink label="Use my words" onPress={() => onChange({ text: words })} accessibilityLabel={`Use my words for “${firstWords(entry)}”`} /> : null}
+      <Field label="What it says there" value={chosen.text} onChangeText={(text) => onChange({ text })} placeholder="Nothing yet" maxLength={20_000} accessibilityLabel={`What it says about ${called}`} grow minHeight={46} {...typing.box} />
+      {words !== "" && chosen.text.trim() === "" ? <TextLink label="Use my words" onPress={() => onChange({ text: words })} accessibilityLabel={`Use my words for ${called}`} /> : null}
       {named.length > 0 ? <Text style={styles.note}>That names {listed(named)}.</Text> : null}
-      {entry.photos.length > 0 ? <Photos photos={entry.photos} on={chosen.photos} of={`“${firstWords(entry)}”`} theme={theme} onChange={(photos) => onChange({ photos })} /> : null}
+      {entry.photos.length > 0 ? <Photos photos={entry.photos} on={chosen.photos} of={called} theme={theme} onChange={(photos) => onChange({ photos })} /> : null}
       {isNothing ? <Text style={styles.note}>There is nothing of this one on the page yet.</Text> : null}
     </View>
   );

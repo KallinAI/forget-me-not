@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { listed, plural } from "@/lib/format";
 import { changesBy, type ListChange, namesOf } from "@/lib/lists";
 import { refreshLog } from "@/lib/refresh";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Asked } from "./Asked";
 import { OnList } from "./OnList";
 import { TextLink } from "./ui";
@@ -30,7 +30,7 @@ export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: Asked
   const isPut = asked.length > 0 || did.some(({ changes }) => changes.some(({ already }) => already === null));
   return (
     <View style={styles.block}>
-      <Text style={styles.heading}>{isPut ? "Put on your lists" : "On your lists"}</Text>
+      <Text {...asHeading} style={styles.heading}>{isPut ? "Put on your lists" : "On your lists"}</Text>
       {/* A note that was only about lists becomes an entry again. One that says more keeps its entry, and a list you do not want is deleted on its own page. What was on a list already stays there. */}
       {did.flatMap(({ note, changes, alone }) =>
         alone
@@ -78,7 +78,7 @@ export function BirthdaysDown({ notes, asked }: { notes: DayNoteDTO[]; asked: As
   if (down.length === 0 && asked.length === 0) return null;
   return (
     <View style={styles.block}>
-      <Text style={styles.heading}>{down.length > 0 ? "Birthdays from your notes" : "Birthdays"}</Text>
+      <Text {...asHeading} style={styles.heading}>{down.length > 0 ? "Birthdays from your notes" : "Birthdays"}</Text>
       {down.map(({ id, person, birthday }) => (
         <View key={id} style={styles.row}>
           <Text style={styles.text}>

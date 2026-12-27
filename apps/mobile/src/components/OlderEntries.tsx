@@ -9,7 +9,7 @@ import { norm } from "@/lib/draftThing";
 import { dateOf, formatDate, plural } from "@/lib/format";
 import { useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
 import { PickLine } from "./PickEntries";
 import { TextLink } from "./ui";
 
@@ -90,7 +90,7 @@ export function OlderEntries({ tag, asked = false }: { tag: string; asked?: bool
       {found.length > 0 ? (
         <View style={styles.card}>
           <View style={styles.top}>
-            <Text style={styles.heading} accessibilityRole="header">
+            <Text {...asHeading} style={styles.heading}>
               Does #{tag} fit {found.length === 1 ? "this older entry" : "these older entries"}?
             </Text>
             {asked ? (

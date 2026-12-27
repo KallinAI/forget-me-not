@@ -8,7 +8,7 @@ import { ApiError, api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
 import { SUGGEST_CHOICES } from "@/lib/lists";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
 import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
@@ -79,7 +79,7 @@ export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: 
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>{list ? "Change this list" : "New list"}</Text>
+      <Text {...asHeading} style={styles.title}>{list ? "Change this list" : "New list"}</Text>
       <Field label="Name" value={name} onChangeText={setName} placeholder="Films to see, best tacos, gift ideas…" maxLength={100} autoFocus={!list} />
       <Field label="What it is for (optional)" value={description} onChangeText={setDescription} maxLength={1000} />
       {from === null || mayChoose ? (

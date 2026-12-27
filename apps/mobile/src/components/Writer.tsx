@@ -8,7 +8,7 @@ import { queue } from "@/capture/queue";
 import { errorMessage, Problem, SeveralNotes } from "@/capture/ui";
 import { captureLabel } from "@/lib/capture";
 import { plural } from "@/lib/format";
-import { heading, prose, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, prose, space, type Theme, useTheme } from "@/lib/theme";
 import { useBackEnds } from "@/lib/useBackEnds";
 import { useFocusInFront } from "@/lib/useFocusInFront";
 import { useNoteBox } from "@/lib/useKeptWords";
@@ -75,7 +75,7 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
     <View style={expanded ? styles.wide : [styles.sheet, focused && { borderColor: theme.accent }]}>
       <View style={styles.top}>
         <Icon name="note" color={theme.warm} size={21} />
-        <Text style={styles.title}>New entry</Text>
+        <Text {...asHeading} style={styles.title}>New entry</Text>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={expanded ? "Return to journal" : "Expand writing area"}

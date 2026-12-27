@@ -9,7 +9,7 @@ import { norm } from "@/lib/draftThing";
 import { KIND_CHIPS, plural } from "@/lib/format";
 import { refreshLog } from "@/lib/refresh";
 import { starterCalled, typedTags } from "@/lib/tags";
-import { space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
 import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
@@ -88,7 +88,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>{tag ? "Change this tag" : "New tag"}</Text>
+      <Text {...asHeading} style={styles.title}>{tag ? "Change this tag" : "New tag"}</Text>
       <Field label="Name" value={name} onChangeText={setName} placeholder="dream, neighbors, sourdough…" autoCapitalize="none" maxLength={60} autoFocus={!tag} />
       {typed.length > 1 ? <Text style={styles.problem}>One tag at a time, without a comma.</Text> : null}
       {other ? (

@@ -1,4 +1,4 @@
-import { daysInWords, isDay, type LogQuery, type Span, type TextHit, type ThingKind } from "@forget-me-not/schema";
+import { daysInWords, isDay, type LogDTO, type LogQuery, type Span, type TextHit, type ThingKind } from "@forget-me-not/schema";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -19,9 +19,9 @@ import { Chip, TextLink } from "@/components/ui";
 import { looksLikeQuestion } from "@/lib/answerText";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
-import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER } from "@/lib/format";
+import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER, listed, plural } from "@/lib/format";
 import { byMonth } from "@/lib/picking";
-import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useBackEnds } from "@/lib/useBackEnds";
 import { useEscape } from "@/lib/useEscape";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -38,6 +38,17 @@ const FIRST_TEXTS = 3;
 const noRing = Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null;
 
 const one = (value: string | string[] | undefined) => (typeof value === "string" && value !== "" ? value : undefined);
+
+/** How much a search found, in a sentence for whoever has the page read to them. */
+function howMuch({ things, lists, texts, entries, more }: LogDTO): string {
+  const its = [
+    things.length > 0 ? plural(things.length, "name", "names") : null,
+    lists.length > 0 ? plural(lists.length, "list", "lists") : null,
+    texts.length > 0 ? plural(texts.length, "note", "notes") : null,
+    entries.length > 0 ? (more ? `more than ${entries.length} entries` : plural(entries.length, "entry", "entries")) : null,
+  ];
+  return `Found: ${listed(its.filter((part) => part !== null))}.`;
+}
 
 /** The days in the address. It can be opened from anywhere, so they may be none. */
 function daysOf({ from = "", to = "" }: { from?: string; to?: string }): Span | null {
@@ -181,6 +192,10 @@ export default function LogScreen() {
           />
           {typed ? <TextLink label="Clear" onPress={() => type("")} accessibilityLabel="Clear the search" /> : null}
         </View>
+        {/* It has to be there before what it says is, or nobody hears it. */}
+        <Text style={styles.onlyHeard} accessibilityLiveRegion="polite" numberOfLines={1}>
+          {first && (q || filtered) && asked === null && !log.isPlaceholderData ? (nothing ? "Nothing found." : howMuch(first)) : ""}
+        </Text>
 
         {canAsk && asked === null ? (
           <Pressable onPress={ask} accessibilityRole="button" accessibilityLabel={`Ask your log: ${words}`} style={({ pressed }) => [styles.ask, pressed ? styles.pressed : null]}>
@@ -239,7 +254,7 @@ export default function LogScreen() {
 
               {lists.length > 0 && !picking ? (
                 <View style={styles.section}>
-                  <Text style={styles.heading}>Lists</Text>
+                  <Text {...asHeading} style={styles.heading}>Lists</Text>
                   <ListRows lists={lists} />
                 </View>
               ) : null}
@@ -255,7 +270,7 @@ export default function LogScreen() {
               ) : (
                 byMonth(entries).map((group) => (
                   <View key={group.month} style={styles.section}>
-                    <Text style={styles.heading}>{formatMonth(group.month)}</Text>
+                    <Text {...asHeading} style={styles.heading}>{formatMonth(group.month)}</Text>
                     {group.entries.map((entry) => (
                       <EntryCard key={entry.id} entry={entry} onTag={narrowToTag} />
                     ))}
@@ -282,7 +297,7 @@ function FirstFew(props: { heading: string; count: number; atFirst: number; them
   const [all, setAll] = useState(false);
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>{props.heading}</Text>
+      <Text {...asHeading} style={styles.heading}>{props.heading}</Text>
       {props.children(all ? props.count : props.atFirst)}
       {!all && props.count > props.atFirst ? <TextLink label={`Show all ${props.count}`} onPress={() => setAll(true)} /> : null}
     </View>
@@ -356,6 +371,7 @@ function makeStyles(theme: Theme) {
     small: { color: theme.accent, fontSize: 13, fontWeight: "600" },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     found: { fontWeight: "700" },
+    onlyHeard: { position: "absolute", width: 1, height: 1 },
     muted: { color: theme.muted, fontSize: 15, lineHeight: 21 },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
     more: { alignItems: "center", paddingVertical: space.md },

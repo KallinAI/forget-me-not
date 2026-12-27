@@ -9,7 +9,7 @@ import { Field, TextLink } from "@/components/ui";
 import { WayOut } from "@/components/WayOut";
 import { api } from "@/lib/api";
 import { listed, thisTimezone } from "@/lib/format";
-import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight } from "@/lib/useBringUp";
 
@@ -83,7 +83,7 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
   if (!immich.available) {
     return (
       <View style={styles.card}>
-        <Text style={styles.heading}>Photos from Immich</Text>
+        <Text {...asHeading} style={styles.heading}>Photos from Immich</Text>
         <Text style={styles.muted}>This server has not been told where your Immich is. Set IMMICH_URL in its settings to turn this on.</Text>
       </View>
     );
@@ -91,7 +91,7 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
 
   return (
     <View style={styles.card}>
-      <Text style={styles.heading}>Photos from Immich</Text>
+      <Text {...asHeading} style={styles.heading}>Photos from Immich</Text>
       <Text style={styles.text}>
         Shows a day's photos next to your notes, grouped by where and when you took them. Each night, the ones of something you wrote about go on that entry,
         with who is in them and where it was. A screenshot goes on the entry that says the same as what is written in it. All of them stay in Immich.
@@ -207,7 +207,7 @@ function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"
 
   return (
     <View style={styles.card}>
-      <Text style={styles.heading}>Calendar</Text>
+      <Text {...asHeading} style={styles.heading}>Calendar</Text>
       <Text style={styles.text}>
         Shows what was in your calendar next to what you wrote about a day. Planned is not the same as happened, so an event by itself never goes into your
         log. When you wrote about it, your entry gets who was there and where from it.

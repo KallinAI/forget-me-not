@@ -75,6 +75,9 @@ export const prose = "SourceSerif4_400Regular";
 // Android cuts off what reaches out of a line, and with larger letters set on the phone a line grows
 // less than what is in it. So whatever is in this face says "visible", or g and y lose their tails.
 export const heading = { fontFamily: display, fontSize: 23, lineHeight: 30, letterSpacing: -0.65, overflow: "visible" } as const;
+
+/** Goes on every heading of a part of a page, so that whoever has pages read to them can go from one to the next. The title at the top is the first level. */
+export const asHeading = { accessibilityRole: "header", "aria-level": 2 } as const;
 export const caption = { fontSize: 11, lineHeight: 16, fontWeight: "700", letterSpacing: 1.45, textTransform: "uppercase" } as const;
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const MAX_WIDTH = 744;

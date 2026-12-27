@@ -2,6 +2,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { oneOf } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type FileSource, PictureViewer } from "./PictureViewer";
 import { VideoPlayer } from "./VideoPlayer";
@@ -32,13 +33,13 @@ export function NoteFiles({ files }: { files: NoteFile[] }) {
     <>
       {photos.length > 0 ? (
         <View style={styles.photos}>
-          {photos.map((photo) =>
+          {photos.map((photo, at) =>
             photo.source ? (
               <Pressable
                 key={photo.key}
                 onPress={() => setViewing(photo.source)}
                 accessibilityRole="button"
-                accessibilityLabel="Photo. Tap to see it larger."
+                accessibilityLabel={`${oneOf("Photo", at, photos.length)}. Tap to see it larger.`}
               >
                 <Image
                   source={photo.source}

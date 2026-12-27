@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api, UNREACHABLE } from "@/lib/api";
 import { formatDay, plural, readDay } from "@/lib/format";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { useToday } from "@/lib/useToday";
 import { Field, TextLink } from "./ui";
@@ -36,7 +36,7 @@ export function Days({ onGrow }: { onGrow: MakeRoom }) {
 
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>Days</Text>
+      <Text {...asHeading} style={styles.heading}>Days</Text>
       {days.error ? <Text style={styles.muted}>{days.error.message}</Text> : null}
       <View style={styles.card}>
         <View style={styles.week}>

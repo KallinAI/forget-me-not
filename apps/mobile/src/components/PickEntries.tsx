@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatMonth } from "@/lib/format";
 import { byMonth, lineOf, wholeMonths } from "@/lib/picking";
 import { SPACE_TICKS } from "@/lib/spaceTicks";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { TextLink } from "./ui";
 
 type OnPick = (ids: readonly string[], on: boolean) => void;
@@ -24,7 +24,7 @@ export function PickEntries({ entries, all, picks, onPick }: { entries: EntryDTO
       {byMonth(entries).map(({ month, entries: its }) => (
         <View key={month} style={styles.section}>
           <View style={styles.top}>
-            <Text style={styles.heading}>{formatMonth(month)}</Text>
+            <Text {...asHeading} style={styles.heading}>{formatMonth(month)}</Text>
             <AllOf ids={whole?.get(month) ?? []} label="All" none="None" of={formatMonth(month)} picks={picks} onPick={onPick} />
           </View>
           <View style={styles.card}>

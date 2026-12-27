@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { usePhoneSetting } from "@/lib/usePhoneSetting";
 import { birthdaySetting, birthdaysAvailable, setBirthdays } from "@/notify/birthdays";
 import { EVENING_HOURS, eveningAvailable, eveningSetting, hourLabel, setEvening } from "@/notify/evening";
@@ -88,7 +88,7 @@ function Setting(props: { title: string; what: string; called: string; on: boole
   const turn = props.on ? "Turn off" : "Turn on";
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>{props.title}</Text>
+      <Text {...asHeading} style={styles.heading}>{props.title}</Text>
       <View style={styles.card}>
         <View style={styles.row}>
           <Text style={styles.what}>{props.what}</Text>

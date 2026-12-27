@@ -1,7 +1,7 @@
 import type { RankOfferDTO } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Placing } from "./Placing";
 
 const keyOf = ({ why, list, thing }: RankOfferDTO) => `${why} ${list.id} ${thing.id}`;
@@ -27,7 +27,7 @@ export function RankOffers({ offers }: { offers: RankOfferDTO[] }) {
   if (shown.length === 0) return null;
   return (
     <View style={styles.block}>
-      <Text style={styles.heading}>How does it compare?</Text>
+      <Text {...asHeading} style={styles.heading}>How does it compare?</Text>
       {shown.map((offer) => (
         <Placing
           key={keyOf(offer)}

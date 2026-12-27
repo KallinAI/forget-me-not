@@ -8,7 +8,7 @@ import { queue } from "@/capture/queue";
 import { BigButton, errorMessage, SeveralNotes } from "@/capture/ui";
 import { clockSpan, countPhotos, formatDay } from "@/lib/format";
 import { useThereForAMoment } from "@/lib/oneTap";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type useButtonInSight, WIDE_FROM } from "@/lib/useBringUp";
 import { useNoteBox } from "@/lib/useKeptWords";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
@@ -89,7 +89,7 @@ export function PhotoGroup(props: {
     <View style={styles.card}>
       <View>
         {set ? <Text style={styles.small}>{set}</Text> : null}
-        <Text style={styles.heading} accessibilityRole="header">
+        <Text {...asHeading} style={styles.heading}>
           {formatDay(group.date)}
         </Text>
         <Text style={styles.small}>

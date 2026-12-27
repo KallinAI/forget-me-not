@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { formatDay } from "@/lib/format";
 import { PHOTO_GROUPS, placedIn, useWrittenHere } from "@/lib/photoGroups";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { photoSource } from "./Photos";
 
@@ -23,7 +23,7 @@ export function OldPhotos() {
   const where = next ? placedIn(next) : null;
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>Old photos</Text>
+      <Text {...asHeading} style={styles.heading}>Old photos</Text>
       <Link href="/photos" asChild>
         <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel={next ? `Write about your photos of ${formatDay(next.date)}` : "Look through your old photos"}>
           {next && headers ? <Image source={photoSource(next.lead, "small", headers)} style={styles.photo} contentFit="cover" cachePolicy="disk" recyclingKey={next.lead} /> : null}

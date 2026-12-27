@@ -4,7 +4,7 @@ import { Link } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { TextLink } from "./ui";
 
 /**
@@ -33,7 +33,7 @@ export function TickOffers({ date, offers }: { date: string; offers: TickOfferDT
   if (open.length === 0 && ticked.length === 0) return null;
   return (
     <View style={styles.block}>
-      <Text style={styles.heading}>On your lists</Text>
+      <Text {...asHeading} style={styles.heading}>On your lists</Text>
       {open.map((offer) => (
         <View key={offer.itemId} style={styles.card}>
           <Text style={styles.body}>

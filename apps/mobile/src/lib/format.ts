@@ -144,6 +144,9 @@ export function plural(count: number, one: string, many: string): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 }
 
+/** "Photo", or "Photo 2 of 3" where there are several. `at` counts from 0. */
+export const oneOf = (what: string, at: number, count: number): string => (count > 1 ? `${what} ${at + 1} of ${count}` : what);
+
 /** "34 photos, 2 videos". */
 export function countPhotos({ photos, videos, screenshots = 0 }: { photos: number; videos: number; screenshots?: number }): string {
   return [

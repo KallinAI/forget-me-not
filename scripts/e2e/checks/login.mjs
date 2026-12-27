@@ -200,6 +200,10 @@ await button("Send another email").click();
 await until(() => codes().length === mails + 1);
 say("after three wrong ones the code is no good, and the next email has another", isDead && codes().length === mails + 1 && codes().at(-1) !== first);
 await codeBox.fill(codes().at(-1) ?? "");
+await button("Use a different email").click();
+say("another email can be typed instead, and that is a button too", await until(async () => (await emailBox.count()) === 1) && (await emailBox.inputValue()) === somebodyElse);
+await askForCode(somebodyElse);
+await codeBox.fill(codes().at(-1) ?? "");
 for (const [name, address] of [["Send another email", "**/api/auth/email-otp/**"], ["Log in", "**/api/auth/sign-in/**"]]) {
   await page.route(address, (route) => route.abort(), { times: 1 });
   await button(name).click();

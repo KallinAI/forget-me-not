@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { formatDay, inDays } from "@/lib/format";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useToday } from "@/lib/useToday";
 import { birthdaysAvailable, refreshBirthdays } from "@/notify/birthdays";
 import { useBirthdayReminder } from "./PhoneSettings";
@@ -64,7 +64,7 @@ export function ComingUp() {
   if (coming.length === 0) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>Coming up</Text>
+      <Text {...asHeading} style={styles.heading}>Coming up</Text>
       <View style={styles.card}>
         {coming.map(({ key, called, about, last, away, to }, index) => (
           <Link key={key} href={to} asChild>

@@ -10,7 +10,7 @@ import { isAnythingUnsaved } from "@/lib/drafts";
 import { KIND_HEADINGS, KIND_ORDER, plural } from "@/lib/format";
 import { canPickFile } from "@/lib/pickFile";
 import { SHARES } from "@/lib/shares";
-import { caption, space, useTheme, walnut } from "@/lib/theme";
+import { asHeading, caption, space, useTheme, walnut } from "@/lib/theme";
 import { useKeyboardVisible } from "@/lib/useBarBelow";
 import { useEscape } from "@/lib/useEscape";
 import { logOut } from "@/lib/whosePages";
@@ -84,7 +84,7 @@ function IndexLinks({ paper = false }: { paper?: boolean }) {
   if (!kinds.length && !shared) return null;
   return (
     <View style={styles.group}>
-      <Text style={[styles.caption, paper && { color: theme.muted }]}>In your log</Text>
+      <Text {...asHeading} style={[styles.caption, paper && { color: theme.muted }]}>In your log</Text>
       {filters && kinds.map(kind => (
         <NavLink key={kind} href={{ pathname: "/log", params: { kind } }} icon={kind} label={KIND_HEADINGS[kind]}
           count={filters.kinds[kind]} spoken={`${KIND_HEADINGS[kind]}, ${filters.kinds[kind]}`}
@@ -188,7 +188,7 @@ export function SmallIndex() {
 function Sidebar() {
   const { top, bottom } = useSafeAreaInsets();
   return (
-    <ScrollView style={styles.sidebar} contentContainerStyle={[styles.rail, { paddingTop: top + 26, paddingBottom: bottom + 20 }]}>
+    <ScrollView role="navigation" style={styles.sidebar} contentContainerStyle={[styles.rail, { paddingTop: top + 26, paddingBottom: bottom + 20 }]}>
       <View style={styles.logo}><Brand size={25} narrow /></View>
       <View style={styles.group}><PrimaryLinks /></View>
       <IndexLinks />
@@ -204,7 +204,7 @@ function Tabs() {
   const { bottom } = useSafeAreaInsets();
   if (useKeyboardVisible()) return null;
   return (
-    <View style={[styles.tabs, { paddingBottom: bottom + 5 }]}>
+    <View role="navigation" style={[styles.tabs, { paddingBottom: bottom + 5 }]}>
       <PrimaryLinks compact />
     </View>
   );

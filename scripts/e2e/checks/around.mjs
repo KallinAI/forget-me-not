@@ -75,7 +75,7 @@ await page.goto(`${base}/day/${open1}`, { waitUntil: "networkidle" });
 const who = `Is "Riley" in your photos Riley Novak?`;
 say("the photo of a dinner is on its entry", (await entry(open1, "Dinner was so good")).sources.photos.length === 1 && await seen("Used in: Dinner was so good", true));
 say("somebody in it who may be in the log is asked about", await seen(who, true));
-const pictures = () => page.getByRole("imagebutton").filter({ visible: true }).count().then(async (count) => count || page.getByLabel("Photo. Tap to see it larger.").filter({ visible: true }).count());
+const pictures = () => page.getByRole("button", { name: /^Photo( \d+ of \d+)?\. Tap to see it larger\.$/ }).filter({ visible: true }).count();
 say("with the photo next to the question", await until(async () => (await pictures()) >= 3), String(await pictures()));
 await shot("around-face");
 await button(`${who} Yes, Riley Novak`).click();

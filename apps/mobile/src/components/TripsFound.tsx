@@ -5,7 +5,7 @@ import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { today } from "@/lib/format";
-import { heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { TRIPS } from "@/lib/trips";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { useToday } from "@/lib/useToday";
@@ -24,7 +24,7 @@ export function RecentTrip() {
   const [photo] = trip.photos;
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>Back from a trip?</Text>
+      <Text {...asHeading} style={styles.heading}>Back from a trip?</Text>
       <Link href="/trips" asChild>
         <Pressable style={styles.card} accessibilityRole="link" accessibilityLabel={`Keep your trip together: ${trip.name}, ${daysInWords(trip)}`}>
           {photo && headers ? <Image source={photoSource(photo.id, "small", headers)} style={styles.photo} contentFit="cover" cachePolicy="disk" recyclingKey={photo.id} /> : null}

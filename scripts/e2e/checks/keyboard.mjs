@@ -126,7 +126,7 @@ await line("Photo 2 of 3").waitFor();
 moved = await space(line("Photo 2 of 3"));
 say("and a photo among several", (await isTicked(line("Photo 2 of 3"))) && moved === 0, `moved by ${moved}`);
 await button("Cancel").click();
-moved = await space(page.getByLabel(/^Photo\./).filter({ visible: true }).first());
+moved = await space(button("Photo 1 of 3. Tap to see it larger."));
 say("on a photo it opens the large one, like Enter", await until(async () => (await button("Close photo").count()) === 1, 20), `moved by ${moved}`);
 await escape();
 await page.setViewportSize({ width: 1280, height: 900 });

@@ -89,7 +89,7 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
           ) : null}
           <View style={styles.card}>
             {wide ? <View style={styles.brand}><Brand size={36} /></View> : null}
-            <Text style={styles.title}>{step === "email" ? "Sign in to your journal" : "Check your email"}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{step === "email" ? "Sign in to your journal" : "Check your email"}</Text>
 
             {step === "email" ? (
               <>
@@ -148,6 +148,7 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
                     setStep("email");
                     setProblem(null);
                   }}
+                  accessibilityRole="button"
                   hitSlop={8}
                 >
                   <Text style={styles.link}>Use a different email</Text>
