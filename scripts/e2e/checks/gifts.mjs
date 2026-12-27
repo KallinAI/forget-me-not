@@ -80,6 +80,7 @@ await button("Narrow it down").click();
 await button("Only Christmas, 1").click();
 say("it can be narrowed down by a detail", await gone("Garlic press", true) && await has("Wool blanket", true));
 await button("Not only Christmas").click();
+say("a year and how many there are of it do not read as one number", (await button("Only 2024, 1").innerText()) === "2024 · 1", await button("Only 2024, 1").innerText());
 await button("Only 2024, 1").click();
 say("and by the year", await gone("Wool blanket", true) && await has("Garlic press", true));
 await button("Not only 2024").click();

@@ -170,6 +170,18 @@ await button("Make the list").click();
 await page.waitForURL(/\/list\//);
 say("and on a list that fills itself from it", (await until(async () => (await called("button")) === "The plaza | The plaza, Nell Brandt")) && !(await has("An entry without words")), await called("button"));
 
+// ── And in the log ──
+const santaFe = (await api("GET", "/api/log/filters")).json.tags.map(({ name }) => name).find((name) => name.startsWith("Santa Fe"));
+await page.goto(`${base}/log?tag=${encodeURIComponent(santaFe)}`, { waitUntil: "networkidle" });
+await button("Dates and tags").click();
+const chip = await button(`Only the tag ${santaFe}, 2 entries`).innerText();
+say("the log says how many there are apart from the name, which can end in a year", chip === `#${santaFe} · 2`, chip);
+await button("Pick several entries").click();
+const picks = async () => (await line(/^The plaza/).allInnerTexts()).map((text) => text.split(/\n+/).slice(0, 2).join(" / ")).sort().join(" | ");
+const written = (back) => new Date(`${day(back)}T12:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+say("and says once where it was, next to each to pick", (await until(async () => (await picks()) !== "")) && (await picks()) === `The plaza / ${written(305)} · #${santaFe} | The plaza, Nell Brandt / ${written(306)} · #${santaFe}`, await picks());
+await shot("trips-no-words-picking");
+
 // ── On a phone, light and dark ──
 const more = randomUUID();
 await save("Got to Savannah", day(400), { newThings: [{ id: more, kind: "place", name: "The inn", data: { latitude: 32.08, longitude: -81.09 } }], links: [{ thingId: more, role: "at" }] });

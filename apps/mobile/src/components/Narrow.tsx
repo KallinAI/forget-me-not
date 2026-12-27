@@ -50,7 +50,7 @@ export function Narrow(props: {
                 {(allOf === group ? facets : facets.slice(0, FIRST_FACETS)).map((facet) => (
                   <Chip
                     key={facet.value}
-                    label={`${facet.label} ${facet.count}`}
+                    label={`${facet.label} · ${facet.count}`}
                     selected={isPicked(facet)}
                     onPress={() => onPick(facet)}
                     accessibilityLabel={`Only ${facet.label}, ${facet.count}`}

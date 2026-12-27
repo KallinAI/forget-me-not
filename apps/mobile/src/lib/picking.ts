@@ -19,11 +19,13 @@ export function wholeMonths({ entries, more }: LogAllDTO): Map<string, string[]>
   return new Map((more ? months.slice(0, -1) : months).map(({ month, entries: its }) => [month, its.map(({ id }) => id)]));
 }
 
-/** An entry in a line or two: how it starts, then when it was, who and where, its photos and its tags. */
+/** An entry in a line or two: how it starts, then when it was, who and where unless it goes by just that, its photos and its tags. */
 export function lineOf({ title, body, date, links, tags, sources }: EntryDTO): { name: string; rest: string[] } {
   const files = [...sources.photos, ...sources.media, ...sources.notes.flatMap(({ media }) => media)];
+  const name = inALine({ title, body, links });
+  const named = linkedNames(links);
   return {
-    name: inALine({ title, body, links }),
-    rest: [formatDate(date), linkedNames(links), countOf(files), tags.map((tag) => `#${tag}`).join(" ")].filter(Boolean),
+    name,
+    rest: [formatDate(date), named === name ? "" : named, countOf(files), tags.map((tag) => `#${tag}`).join(" ")].filter(Boolean),
   };
 }

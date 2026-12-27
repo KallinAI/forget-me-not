@@ -62,7 +62,7 @@ export function DatesAndTags(props: {
         {filters.tags.map(({ name, count }) => (
           <Chip
             key={name}
-            label={`#${name} ${count}`}
+            label={`#${name} · ${count}`}
             selected={norm(tag ?? "") === norm(name)}
             onPress={() => props.onTag(name)}
             accessibilityLabel={`Only the tag ${name}, ${plural(count, "entry", "entries")}`}
