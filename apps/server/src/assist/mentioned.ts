@@ -147,6 +147,9 @@ const asCalled = (title: string) => [title, title.split(/\s*(?::|\(|\s[-–—]\
 /** Whether a book or a film has all of a name for its title, like "Jane Eyre". `onEntry` are the titles on the entries. Nobody you know goes by it. */
 const isATitle = (name: string, { people, titles = [] }: KnownNames, onEntry: readonly string[]) =>
   words(name).length > 1 && !isInLog(name, people) && [...onEntry, ...titles].flatMap(asCalled).some((title) => title.join(" ") === words(name).join(" "));
+/** Whether a name that an older version put on an entry is nobody by the rules there are now. `titles` are those in the log. */
+export const isNobody = (name: string, text: string, titles: readonly string[]): boolean =>
+  isCrowd(name) || isMachine(name, text) || isSchool(name, text) || isATitle(name, { people: [], titles }, []);
 /**
  * Whether a first name is only half of a title: the "Harold" of "Harold and the
  * Purple Crayon" was no guest of yours. What is on the entries is a title, also

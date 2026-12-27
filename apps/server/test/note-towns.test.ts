@@ -230,4 +230,13 @@ describe("in the log", () => {
     const waiting = await ctx.db.select({ id: notes.id }).from(notes).where(eq(notes.readState, "waiting"));
     expect(waiting.map(({ id }) => id)).toEqual([flight.id]);
   });
+
+  it("are read again for one thing only where they speak of it", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const [favorite] = [await write(today, "Carcassonne after dinner, one of my favourite games"), await write(today, "Boggle after dinner, and nobody kept score")];
+    await ctx.db.update(notes).set({ readState: "done", readVersion: 12, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.day, today));
+    expect(await readBetter(ctx.db)).toBe(1);
+    const waiting = await ctx.db.select({ id: notes.id }).from(notes).where(eq(notes.readState, "waiting"));
+    expect(waiting.map(({ id }) => id)).toEqual([favorite?.id]);
+  });
 });

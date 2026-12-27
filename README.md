@@ -43,7 +43,7 @@ Being worked on, in this order:
 - [x] The pages work without a mouse and read aloud: Escape closes, Space ticks, and after "Show more" or coming back to a page you go on where you were. They work at twice the size too, the menu is at the bottom of every page in a narrow window, and the browser's tab says which page it is. Logging out asks first when something is not saved, and each difference in a file that you import again leads to its page
 - [x] Small mistakes with lists: nothing is asked any more about something you took off a list, a note that asked for milk goes on saying so when milk is wanted again, and when two people turn out to be one, a list that has both keeps what it said about either
 - [x] Backups to rely on: one that breaks off halfway no longer counts as one and is tried again ten minutes later, and a clock that is wrong right after the server starts no longer dates one wrongly or has old ones removed
-- [x] Mistakes of older versions leave the log by themselves: when notes are read better, those of the last two weeks are read again, now also the ones that were put together into one entry, and nothing the older version got wrong is taken for something the log knows. What you changed or confirmed stays as it is
+- [x] Mistakes of older versions leave the log by themselves: recent notes that an older one read, or where it took a whole group or a title for somebody, are read again, now also when they were put together into one entry, and nothing the older version got wrong is taken for something the log knows. The rest stays as it is, and so does whatever you changed or confirmed
 - [ ] The last things the testers found in the Android app, and then a new app file with all of it
 
 What the first real day asked for, in this order:

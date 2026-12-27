@@ -481,9 +481,9 @@ describe("a better reading", () => {
     const [joined] = (await day(date)).entries;
     return joined;
   }
-  /** All of that day was read by the version before. */
-  const allBefore = async (date: string) => {
-    await ctx.db.update(notes).set({ readVersion: READING_VERSION - 1, updatedAt: sql`${notes.updatedAt}` }).where(and(eq(notes.day, date), eq(notes.readVersion, READING_VERSION)));
+  /** All of that day was read by an older version. */
+  const allBefore = async (date: string, version = 11) => {
+    await ctx.db.update(notes).set({ readVersion: version, updatedAt: sql`${notes.updatedAt}` }).where(and(eq(notes.day, date), eq(notes.readVersion, READING_VERSION)));
     read.length = 0;
   };
 
@@ -513,7 +513,7 @@ describe("a better reading", () => {
     expect(read).toEqual([]);
   });
 
-  it("does not go by what the older version made of the same notes", async () => {
+  it("leaves what the last versions read as it is, but for who is nobody, and does not go by that", async () => {
     const [before, date] = [recent(9), recent(8)];
     lined.notes.set("Finished Bel Canto", [form("", { works: [work("Bel Canto", "book", { progress: "finished" })] })]);
     await write(before, "Finished Bel Canto");
@@ -528,9 +528,10 @@ describe("a better reading", () => {
       await ctx.db.insert(entryLinks).values({ entryId: entry?.id ?? "", thingId: wrong?.id ?? "", role, detail: role === "with" ? { medium: "in_person" } : {} });
     }
     expect(said((await day(date)).entries[0])).toEqual(["with Hollis gang in_person", "mentioned Bel Canto"]);
-    await allBefore(date);
+    await allBefore(before, READING_VERSION - 1);
+    await allBefore(date, READING_VERSION - 1);
     await again();
-    expect(read).toHaveLength(1);
+    expect(read).toEqual(["Potluck with the Hollis gang. By now everybody has heard of Bel Canto"]);
     expect((await day(date)).entries.map((one) => [one.id, said(one)])).toEqual([[entry?.id, []]]);
     expect((await get<ThingDTO[]>("/api/things?kind=person")).map(({ name }) => name).filter((name) => name === "Hollis gang" || name === "Bel Canto")).toEqual([]);
     expect(said((await day(before)).entries[0])).toEqual(["read Bel Canto finished"]);

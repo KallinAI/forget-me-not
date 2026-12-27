@@ -1,11 +1,25 @@
 import type { ReadLink } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
-import { everybodyOn, mentionParts, titleOrWhoRequest } from "../src/assist/mentioned.ts";
+import { everybodyOn, isNobody, mentionParts, titleOrWhoRequest } from "../src/assist/mentioned.ts";
 import { TRIAL_NAMED, wrongInNamed } from "../src/assist/namedTrial.ts";
 import type { Assistant, AssistantRequest } from "../src/assist/provider.ts";
 import { barely, relationSaid, whoSaid, withoutRelation } from "../src/assist/relations.ts";
 
 const person = (name: string, ...aliases: string[]) => ({ name, aliases });
+
+describe("somebody whom an older version put on an entry", () => {
+  const titles = ["Bel Canto", "Harold and the Purple Crayon", "Jane Eyre: An Autobiography"];
+
+  it("is nobody when that is a whole group, a program or a title", () => {
+    for (const [name, text] of [["Hollis gang", "Potluck with the Hollis gang"], ["Bel Canto", "Finally started Bel Canto"], ["Jane Eyre", "Jane Eyre is long"], ["ChatGPT", "ChatGPT wrote me a packing list"], ["Wexcombe", "Kites in Wexcombe's parking lot"]] as const)
+      expect(isNobody(name, text, titles), name).toBe(true);
+  });
+
+  it("is somebody otherwise", () => {
+    for (const [name, text] of [["Hollis", "Potluck with Hollis"], ["Harold", "Harold came by"], ["Dana Whitfield", "Kites with Dana Whitfield"], ["Virginia Woolf", "Read some Virginia Woolf"]] as const)
+      expect(isNobody(name, text, titles), name).toBe(false);
+  });
+});
 
 describe("the names on a list of everybody in a note", () => {
   const all = (text: string, listed: string[], people = [person("Dana Whitfield")]) => everybodyOn(listed, text, people);

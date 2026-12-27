@@ -17,6 +17,7 @@ import { asSaid, isLeftOut, learnWho, namesBefore, withGuesses } from "./guess.t
 import { dropSettled } from "./join.ts";
 import { filledOf, knownThings, listsOf, namesInLog, stillBegin, tagsInUse } from "./known.ts";
 import { type BuiltLink, buildLinks, freshId, type KnownThing, nearlyCalled, norm, placeIn, resolveName } from "./match.ts";
+import { isNobody } from "./mentioned.ts";
 import { nameNext, NAMING_VERSION } from "./nameEarlier.ts";
 import { seeToLists } from "./onLists.ts";
 import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, type Trouble } from "./provider.ts";
@@ -44,6 +45,8 @@ type NoteRow = typeof notes.$inferSelect;
  * are then read again, as long as nobody has changed what came of them.
  */
 export const READING_VERSION = 14;
+/** The last one that was better at every sort of note. The one after it knows better what is called a favorite, and the next who is nobody. */
+const BETTER_AT_ALL = 12;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -244,15 +247,35 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
 /** Whether several notes became this entry (`e`). */
 const isJoined = sql`(select count(*) from entry_sources as of_it where of_it.entry_id = e.id and of_it.note_id is not null) > 1`;
 
+/** Whether a note (`n`) is to be read again: it was read before `BETTER_AT_ALL`, or by that one and speaks of a favorite, or is one of `others`. */
+const isOutdated = (others: readonly string[]) => sql`(
+  n.read_version < ${BETTER_AT_ALL} or n.id = any(${sql.param([...others])}::uuid[])
+  or (n.read_version = ${BETTER_AT_ALL} and exists (
+    select 1 from (select n.text as words union all select m.transcript from media as m where m.note_id = n.id) as said where said.words ~* ${"\\mfavou?rites?\\M"}
+  )))`;
+
+/** Recent notes with somebody on their entry who is nobody by the rules there are now, like "the Hollis gang", and of whom you said nothing. */
+async function withNobody(tx: DbOrTx): Promise<string[]> {
+  const found = await tx.execute<{ note: string; name: string; told: string; owner_id: string }>(sql`
+    select n.id as note, t.name, t.owner_id, concat_ws(' ', n.text, (select string_agg(m.transcript, ' ') from media as m where m.note_id = n.id)) as told
+    from notes as n join entry_sources as s on s.note_id = n.id join entry_links as l on l.entry_id = s.entry_id join things as t on t.id = l.thing_id
+    where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
+      and t.kind = 'person' and t.source = 'note' and t.updated_at = t.created_at`);
+  if (found.rows.length === 0) return [];
+  const owners = [...new Set(found.rows.map((row) => row.owner_id))];
+  const works = await tx.execute<{ name: string; owner_id: string }>(sql`select name, owner_id from things where kind = 'work' and owner_id = any(${sql.param(owners)}::text[])`);
+  return found.rows.filter(({ name, told, owner_id }) => isNobody(name, told, works.rows.flatMap((work) => (work.owner_id === owner_id ? [work.name] : [])))).map(({ note }) => note);
+}
+
 /**
- * Entries that were put together from recent notes of which an older version
- * read one. None that you changed, or said yourself is one thing, and none with
- * a note that something of yours came of too, or something that you deleted.
+ * Entries that were put together from recent notes of which one is to be read
+ * again. None that you changed, or said yourself is one thing, and none with a
+ * note that something of yours came of too, or something that you deleted.
  */
-const joinedBefore = sql`
+const joinedBefore = (others: readonly string[]) => sql`
   select e.id, e.owner_id from entries as e
   where e.clio_at = e.updated_at and ${isJoined}
-    and exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = e.id and n.read_version < ${READING_VERSION})
+    and exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = e.id and ${isOutdated(others)})
     and not exists (
       select 1 from entry_sources as s join notes as n on n.id = s.note_id
       where s.entry_id = e.id and (
@@ -275,7 +298,8 @@ const joinedBefore = sql`
  */
 export async function readBetter(db: DbOrTx): Promise<number> {
   return db.transaction(async (tx) => {
-    const joined = await tx.execute<{ id: string; owner_id: string }>(joinedBefore);
+    const others = await withNobody(tx);
+    const joined = await tx.execute<{ id: string; owner_id: string }>(joinedBefore(others));
     let count = 0;
     for (const { id, owner_id } of joined.rows) {
       const its = await tx.execute(sql`select 1 from entry_sources where entry_id = ${id} and note_id is not null`);
@@ -283,7 +307,7 @@ export async function readBetter(db: DbOrTx): Promise<number> {
     }
     const again = await tx.execute(sql`
       update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
-      where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
+      where n.read_state = 'done' and ${isOutdated(others)} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
         and (n.given is null or ${isBehind(sql`n.given`)})
         and exists (select 1 from entry_sources as s where s.note_id = n.id)
         and not exists (select 1 from entry_sources as s join entries as e on e.id = s.entry_id where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or ${isJoined}))`);
