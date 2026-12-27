@@ -3,7 +3,7 @@ import { Image } from "expo-image";
 import { Stack, useIsFocused, useNavigation } from "expo-router";
 import { clearSharedPayloads, getResolvedSharedPayloadsAsync, getSharedPayloads, type ResolvedSharePayload, type SharePayload } from "expo-sharing";
 import { type ComponentRef, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { fileSize } from "@/capture/fileSize";
 import { phoneIsFull } from "@/capture/phoneIsFull";
@@ -29,6 +29,9 @@ interface Shared {
 }
 
 const NOTHING: Shared = { text: "", files: [], skipped: 0, unreadable: 0, tooLarge: 0 };
+
+/** What another app on the phone handed over. In a browser there is no such thing, and asking for it fails. */
+const handedOver = (): SharePayload[] => (Platform.OS === "web" ? [] : getSharedPayloads());
 
 function kindOf(payload: ResolvedSharePayload): CapturedFile["kind"] | null {
   const mime = (payload.contentMimeType ?? payload.mimeType ?? "").toLowerCase();
@@ -128,7 +131,7 @@ export default function ShareScreen() {
   useLayoutEffect(() => {
     if (!showing || reading || busy) return;
     const look = () => {
-      const payloads = getSharedPayloads();
+      const payloads = handedOver();
       const these = JSON.stringify(payloads);
       if (payloads.length === 0 || these === taken.current) return;
       taken.current = these;
@@ -148,7 +151,7 @@ export default function ShareScreen() {
 
   /** The phone keeps what was shared until this, also when Android closes the app. Something shared after what this page took stays. */
   function letGo() {
-    if (JSON.stringify(getSharedPayloads()) === taken.current) clearSharedPayloads();
+    if (JSON.stringify(handedOver()) === taken.current) clearSharedPayloads();
     taken.current = "";
   }
 

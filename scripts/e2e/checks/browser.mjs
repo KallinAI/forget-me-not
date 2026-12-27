@@ -228,6 +228,10 @@ const start = () => until(async () => (await box("Journal entry").count()) === 1
 say("with the way to the start page", await at("/") && await start(), page.url());
 await page.goto(`${base}/_sitemap`, { waitUntil: "networkidle" });
 say("the address where the router lists the app's files is none either", await seen(nowhere, true) && !(await visible("index.tsx").count()), page.url());
+await page.goto(`${base}/share`, { waitUntil: "networkidle" });
+const nothingShared = await seen("Nothing was shared.");
+if (nothingShared) await button("Close").click();
+say("the page that other apps on a phone share to says that there is nothing, and leads on", nothingShared && (await start()), nothingShared ? page.url() : "an empty page");
 let asked = [];
 page.on("request", (request) => asked.push(new URL(request.url()).pathname));
 for (const [kind, words] of [["list", "No such list."], ["thing", "Nothing here."], ["entry", "No such entry."], ["tag", "Nothing has this tag."]]) {
