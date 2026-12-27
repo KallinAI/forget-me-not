@@ -41,7 +41,7 @@ function links(opened: readonly Link[], yours: readonly Link[], now: readonly Li
 /** What the details of a tag say. Those of one tag belong together, so they are yours as soon as you changed any. */
 function values(opened: Values, yours: Values, now: Values): Values {
   const of = (all: Values, tag: string) => all.filter((value) => value.tag.toLowerCase() === tag);
-  const said = (all: Values) => JSON.stringify(all.map(({ detail, thingId, words, set = 0 }) => `${set} ${detail} ${thingId ?? words}`.toLowerCase()).sort());
+  const said = (all: Values) => JSON.stringify(all.map((value) => `${value.set ?? 0} ${value.detail} ${value.thingId ?? value.words}`.toLowerCase()).sort());
   const tags = [...new Set([...yours, ...now].map(({ tag }) => tag.toLowerCase()))];
   return tags.flatMap((tag) => (said(of(opened, tag)) === said(of(yours, tag)) ? of(now, tag) : of(yours, tag)));
 }
