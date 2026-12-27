@@ -23,6 +23,7 @@ import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useBackEnds } from "@/lib/useBackEnds";
 import { useEscape } from "@/lib/useEscape";
 import { useEndOfPage } from "@/lib/useBarBelow";
+import { DRAG_ENDS_TYPING } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
 
 /** How long typing has to stop before the search is sent. */
@@ -152,7 +153,7 @@ export default function LogScreen() {
         style={styles.screen}
         contentContainerStyle={[styles.content, end]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={DRAG_ENDS_TYPING}
         refreshControl={
           <RefreshControl refreshing={log.isRefetching && !log.isPlaceholderData && !log.isFetchingNextPage} onRefresh={() => void log.refetch()} tintColor={theme.muted} />
         }

@@ -1,4 +1,4 @@
-// What a browser adds to the pages: its Back button, and addresses that somebody types. In a real browser.
+// What a browser adds to the pages: its Back button, windows of any size, and addresses that somebody types. In a real browser.
 //   node browser.mjs <base> <email> <stack log> <shots folder>
 import { createHash, randomUUID } from "node:crypto";
 import { open } from "./session.mjs";
@@ -110,6 +110,32 @@ await button("Expand writing area").click();
 await button("Return to journal").waitFor();
 await back();
 say("the large writing area is closed by Back too, with its words still in the box", await at("/") && (await button("Expand writing area").count()) === 1 && (await box("Journal entry").inputValue()) === "Walked home", page.url());
+
+// ── A low window, where the page scrolls by itself to what you write in ───
+const journal = box("Journal entry");
+const has = async (field, words) => (await field.inputValue()) === words;
+await journal.fill("");
+for (const [width, height] of [[360, 560], [844, 390], [1360, 600]]) {
+  await page.setViewportSize({ width, height });
+  await page.goto(base, { waitUntil: "networkidle" });
+  await journal.click();
+  await page.waitForTimeout(500);
+  await page.keyboard.type("Walked home", { delay: 10 });
+  say(`in a window of ${width} × ${height} one tap is enough to write on the start page`, await has(journal, "Walked home"), await journal.inputValue());
+  await page.mouse.wheel(0, 150);
+  await page.waitForTimeout(300);
+  await page.keyboard.type(", slowly");
+  say("and you can write on after turning the wheel", await has(journal, "Walked home, slowly"), await journal.inputValue());
+  await journal.fill("");
+}
+await page.goto(`${base}/log`, { waitUntil: "networkidle" });
+await button("Pick several entries").click();
+await line(/^Fish fry/).click();
+await button("Put a tag on it").click();
+await page.waitForTimeout(500);
+await page.keyboard.type("November", { delay: 10 });
+say("the question for a tag in the log can be answered without a tap on it", await has(box("Which tag?"), "November"), await box("Which tag?").inputValue());
+await page.setViewportSize({ width: 1280, height: 900 });
 
 // ── An address that leads nowhere ─────────────────────────────────────────
 const nowhere = "There is no page at this address.";

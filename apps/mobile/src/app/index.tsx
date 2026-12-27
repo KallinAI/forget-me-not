@@ -27,7 +27,7 @@ import { lookAgainIn, notesOf, stillToCome, useRefreshWhenRead } from "@/lib/rea
 import { refreshLog } from "@/lib/refresh";
 import { caption, display, heading, MAX_WIDTH, space, type Theme, useTheme, walnut } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
-import { useBringUp, useButtonInSight } from "@/lib/useBringUp";
+import { DRAG_ENDS_TYPING, useBringUp, useButtonInSight } from "@/lib/useBringUp";
 import { useToday } from "@/lib/useToday";
 import { useUserId } from "@/lib/whosePages";
 import { refreshEvening } from "@/notify/evening";
@@ -117,7 +117,7 @@ export default function HomeScreen() {
         scrollsChildToFocus={!loading}
         style={styles.screen}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={DRAG_ENDS_TYPING}
         contentContainerStyle={[styles.content, desktop && styles.large, end]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.muted} />}
       >

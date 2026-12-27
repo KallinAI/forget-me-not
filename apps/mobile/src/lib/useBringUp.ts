@@ -44,6 +44,12 @@ export function useBringUp(scroller: RefObject<ComponentRef<typeof ScrollView> |
 const partAround = new WeakMap<object, ComponentRef<typeof View>>();
 
 /**
+ * For what scrolls: on a phone, dragging the page puts the keyboard away. A browser takes any scrolling for that, the
+ * wheel and what the page does by itself too, and then the next letter goes nowhere.
+ */
+export const DRAG_ENDS_TYPING = Platform.OS === "web" ? "none" : "on-drag";
+
+/**
  * For a part of a page with boxes to type in: keeps all of it in sight while
  * one of them is typed in. Give it the `part` as its ref and each box the rest.
  */
