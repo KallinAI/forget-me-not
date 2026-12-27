@@ -22,7 +22,7 @@ import {
 } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
-import { useRef, useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { ApiError, api } from "@/lib/api";
@@ -327,6 +327,7 @@ export function EntryEditor(props: {
   const [missing, setMissing] = useState<string | null>(null);
   const [sameName, setSameName] = useState<SameNameProblem["sameName"]>([]);
   const [asking, setAsking] = useState<"delete" | "cancel" | null>(null);
+  const question = useRef<ComponentRef<typeof View>>(null);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -560,7 +561,9 @@ export function EntryEditor(props: {
       {asking === "cancel" ? (
         <NotSaved what={draft.existing ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setAsking(null)} onGrow={props.onGrow} />
       ) : asking === "delete" ? (
-        <View style={styles.question}>
+        // It has more lines than the buttons it comes in place of, which may stand at the end of the screen.
+        // The key makes it a new part of the page: a browser tells no other that it has its place.
+        <View key="delete" ref={question} style={styles.question} onLayout={() => question.current && props.onGrow?.(question.current, "nearby")}>
           <Text style={styles.questionText}>Delete this entry? {whatStays(draft, notes)}</Text>
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />

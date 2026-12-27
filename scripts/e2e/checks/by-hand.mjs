@@ -110,6 +110,20 @@ await page.waitForTimeout(600);
 say("an edit replaces the title, links and tags", (await has("#books")) && !(await has("mentioned Grandma Jo")));
 await shot("12-two-entries");
 
+// Where "Delete" is the last thing on the screen, and the page goes on below it.
+const inSight = (its) => its.evaluate((one) => { const { x, y, width, height } = one.getBoundingClientRect(); return one.contains(document.elementFromPoint(x + width / 2, y + height / 2)); });
+await page.setViewportSize({ width: 412, height: 640 });
+await button("Edit Lunch at Luigi's").click();
+await page.waitForTimeout(500);
+await button("Delete").evaluate((its) => its.scrollIntoView({ block: "end" }));
+await page.waitForTimeout(300);
+await button("Delete").click();
+await page.waitForTimeout(700);
+say("asked at the end of the screen, the answers come into sight", (await inSight(button("Yes, delete it"))) && (await inSight(button("Keep it"))));
+await button("Keep it").click();
+await button("Cancel").click();
+await page.setViewportSize({ width: 1440, height: 900 });
+
 await button("Edit Started The Dispossessed").click();
 await button("Delete").click();
 say("deleting asks first, in plain words", await has("Delete this entry?"));
