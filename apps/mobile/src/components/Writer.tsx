@@ -1,8 +1,8 @@
 import * as Crypto from "expo-crypto";
 import { Link } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { type ComponentRef, useRef, useState } from "react";
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { currentLocation } from "@/capture/location";
 import { queue } from "@/capture/queue";
@@ -31,6 +31,20 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
   const [restore, setRestore] = useState<{ start: number; end: number }>();
   const words = text.match(/\S+/g)?.length ?? 0;
   const disabled = busy || !words;
+
+  // Android gives the keyboard only to the window in front. The large area is one of its own, and in
+  // front a moment after the one with the rest of the app no longer is, which is all that can be known.
+  useEffect(() => {
+    if (!expanded || Platform.OS !== "android") return;
+    let soon: ReturnType<typeof setTimeout>;
+    const behind = AppState.addEventListener("blur", () => {
+      soon = setTimeout(() => input.current?.focus(), 200);
+    });
+    return () => {
+      behind.remove();
+      clearTimeout(soon);
+    };
+  }, [expanded]);
 
   function resize() {
     box.onBlur();
@@ -142,10 +156,6 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
       visible
       onRequestClose={resize}
       presentationStyle="fullScreen"
-      onShow={() => {
-        // Android needs the dialog window before it can open the keyboard.
-        if (Platform.OS === "android") input.current?.focus();
-      }}
     >
       <StatusBar style={theme.dark ? "light" : "dark"} />
       <SafeAreaProvider>
