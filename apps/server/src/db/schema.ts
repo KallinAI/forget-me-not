@@ -62,7 +62,7 @@ const updatedAt = () =>
 
 /**
  * What search looks through: the words of a text in all their forms and as they
- * are written, without accents. `log_words` is made in migration 0009. A query
+ * are written, without accents. `log_words` is made in migration 0038. A query
  * uses the index only when it asks for exactly the same thing, so it asks with this.
  */
 export const logWords = (text: SQL | AnyPgColumn) => sql`log_words(${text})`;

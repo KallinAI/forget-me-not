@@ -1,7 +1,7 @@
-import { addDays, type EntryDTO, formatEntryDate, holidayIn, type HolidaySaid, holidaysSaid, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@forget-me-not/schema";
+import { addDays, type EntryDTO, formatEntryDate, holidayIn, type HolidaySaid, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@forget-me-not/schema";
 import { and, desc, eq, exists, gte, isNotNull, isNull, lte, ne, not, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
-import { words } from "./assist/match.ts";
+import { cut, namesOfSeveral, piecesOf, waysToSay } from "./assist/otherWords.ts";
 import type { Db } from "./db/client.ts";
 import { days, entries, entryLinks, entryWords, listItems, lists, logWords, media, notes, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
@@ -35,29 +35,15 @@ interface Word {
 }
 type Look = Word[];
 
-/**
- * Postgres knows that "hiked" is "hike", and not that "ran" is "run" or that
- * children are more than one child. Only words that seldom mean anything else:
- * "left", "found" and "fell" would bring back too much.
- */
-const FORMS = [
-  "run ran", "swim swam swum", "ride rode ridden", "drive drove driven", "fly flew flown", "eat ate eaten", "drink drank drunk", "meet met", "buy bought", "bring brought", "write wrote written",
-  "sing sang sung", "sleep slept", "win won", "lose lost", "break broke broken", "build built", "send sent", "spend spent", "pay paid", "sell sold", "teach taught", "catch caught", "grow grew grown",
-  "throw threw thrown", "wear wore worn", "speak spoke spoken", "hear heard", "steal stole stolen", "dig dug", "feed fed", "fight fought", "freeze froze frozen", "choose chose chosen", "forget forgot forgotten", "tell told",
-  "child children", "woman women", "man men", "tooth teeth", "foot feet", "mouse mice", "goose geese", "knife knives", "loaf loaves", "wolf wolves",
-].map((forms) => forms.split(" "));
-const isFormOf = (word: string, base: string) => [base, `${base}s`, `${base}es`, `${base}ing`, `${base.replace(/e$/, "")}ing`, `${base}${base.at(-1)}ing`].includes(word);
-const formsOf = (word: string): string[] => [...new Set([word, ...(FORMS.find(([base = "", ...others]) => isFormOf(word, base) || others.includes(word)) ?? [])])];
-
-/** What was typed, in order. A holiday is one thing, however many words it has. */
+/** What was typed, in order. A holiday is one thing, however many words it has, and so is a washing machine. */
 function typed(text: string): (string | HolidaySaid)[] {
   const found: (string | HolidaySaid)[] = [];
   let from = 0;
-  for (const holiday of holidaysSaid(text)) {
-    found.push(...words(text.slice(from, holiday.at)), holiday);
-    from = holiday.at + holiday.said.length;
+  for (const one of namesOfSeveral(text)) {
+    found.push(...cut(text.slice(from, one.at)), "called" in one ? one : one.said);
+    from = one.at + one.said.length;
   }
-  return [...found, ...words(text.slice(from))];
+  return [...found, ...cut(text.slice(from))];
 }
 
 /**
@@ -68,19 +54,37 @@ function typed(text: string): (string | HolidaySaid)[] {
 const inARow = (name: string): string[] =>
   [...new Set([name, name.replace(/['’]/g, "")])].map((way) => way.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word !== "").join(" <-> "));
 
+/** What has one of these: in any of their forms, or just as they stand. */
+const anyOf = (inAnyForm: string[], asTheyStand: string[]): SQL => {
+  const [forms, letters] = [inAnyForm, asTheyStand].map((ways) => ways.map((way) => `(${way})`).join(" | "));
+  return forms ? sql`(to_tsquery('english', ${forms}) || to_tsquery('simple', ${letters}))` : sql`to_tsquery('simple', ${letters})`;
+};
+
 /**
- * The last word is open at the end while it may still be half typed. With
- * `days`, a holiday also stands for whatever was on one of its days. Null when
- * there are no words.
+ * The last word is open at the end while it may still be half typed, but only
+ * its letters are: to Postgres, "study" in all its forms begins like "studio".
+ * With `days`, a holiday also stands for whatever was on one of its days. Null
+ * when there are no words.
  */
 export function lookFor(text: string | undefined, { typing, days: itsDays = false }: { typing: boolean; days?: boolean }): Look | null {
   const found = typed(text ?? "").slice(0, 12);
   if (found.length === 0) return null;
   return found.map((one, index): Word => {
-    const open = (word: string) => (typing && index === found.length - 1 ? `${word}:*` : word);
-    const ways = typeof one === "string" ? formsOf(one).map((form) => (form === one ? open(form) : form)) : [...inARow(one.said).map(open), ...one.called.flatMap(inARow)];
-    const wanted = ways.map((way) => `(${way})`).join(" | ");
-    return { wanted: sql`(to_tsquery('english', ${wanted}) || to_tsquery('simple', ${wanted}))`, ...(itsDays && typeof one !== "string" ? { on: one } : {}) };
+    const isOpen = typing && index === found.length - 1;
+    const open = (word: string) => (isOpen ? `${word}:*` : word);
+    if (typeof one !== "string") {
+      const [said, called] = [inARow(one.said), one.called.flatMap(inARow)];
+      return { wanted: anyOf([...said, ...called], [...said.map(open), ...called]), ...(itsDays ? { on: one } : {}) };
+    }
+    const ways = waysToSay(one).map(({ name, exact }, at) => {
+      const pieces = piecesOf(name);
+      // What was typed counts wherever its words stand. Another name for it has to be in a row, and so have the letters of "J.K."
+      const areNext = at > 0 || (pieces.length > 1 && pieces.every((piece) => piece.length === 1));
+      const marks = pieces.map((_, place) => `${isOpen && !areNext && place === pieces.length - 1 ? "*" : ""}${exact ? "A" : ""}`);
+      const all = (some: string[]) => some.join(areNext ? " <-> " : " & ");
+      return { exact, forms: all(pieces), letters: all(pieces.map((piece, place) => (marks[place] ? `${piece}:${marks[place]}` : piece))) };
+    });
+    return { wanted: anyOf(ways.filter(({ exact }) => !exact).map(({ forms }) => forms), ways.map(({ letters }) => letters)) };
   });
 }
 
@@ -260,32 +264,51 @@ async function findTexts(db: Db, ownerId: string, look: Look, when: When): Promi
     .map(({ from, date, marked }) => ({ from, date, parts: toParts(marked) }));
 }
 
+/**
+ * Looks for what was typed as it is. Only when nothing has that may the last word
+ * go on: somebody who types "cab" is not after every cabin. But "cabi" is on
+ * its way to one.
+ */
+async function firstWhole<Found>({ q }: LogQuery, find: (look: Look | null) => Promise<Found>, count: (found: Found) => number): Promise<Found> {
+  const found = await find(lookFor(q, { typing: false, days: true }));
+  return q && count(found) === 0 ? find(lookFor(q, { typing: true, days: true })) : found;
+}
+
 export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promise<LogDTO> {
-  const look = lookFor(query.q, { typing: true, days: true });
+  const isAsked = query.q !== undefined && query.q !== "";
   // Something was typed, but nothing in it can be looked for.
-  if (query.q && !look) return { things: [], lists: [], entries: [], texts: [], more: false };
+  if (isAsked && !lookFor(query.q, { typing: false })) return { things: [], lists: [], entries: [], texts: [], more: false };
   const firstPage = !query.offset;
   // A name has no tag and no time of its own.
-  const wantsNames = firstPage && (look !== null || query.kind !== undefined) && [query.tag, query.year, query.from, query.to].every((one) => one === undefined);
-  const [found, names, named, texts] = await Promise.all([
-    findEntries(db, ownerId, query, look),
-    wantsNames ? findNames(db, ownerId, query, look) : [],
-    wantsNames && look && !query.kind ? findLists(db, ownerId, look) : [],
-    firstPage && look && !query.kind && !query.tag ? findTexts(db, ownerId, look, query) : [],
+  const wantsNames = firstPage && (isAsked || query.kind !== undefined) && [query.tag, query.year, query.from, query.to].every((one) => one === undefined);
+  const inEntries = async (look: Look | null) => {
+    const [found, texts] = await Promise.all([findEntries(db, ownerId, query, look), firstPage && look && !query.kind && !query.tag ? findTexts(db, ownerId, look, query) : []]);
+    return { ...found, texts };
+  };
+  const [found, names, named] = await Promise.all([
+    firstWhole(query, inEntries, ({ entries: some, texts }) => some.length + texts.length),
+    wantsNames ? firstWhole(query, (look) => findNames(db, ownerId, query, look), (some) => some.length) : [],
+    wantsNames && !query.kind ? firstWhole(query, async (look) => (look ? findLists(db, ownerId, look) : []), (some) => some.length) : [],
   ]);
-  return { ...found, things: names, lists: named, texts };
+  return { ...found, things: names, lists: named };
 }
 
 /** Every entry that fits, the newest first, by nothing but its id and its date. */
 export async function allThatFit(db: Db, ownerId: string, query: LogQuery): Promise<LogAllDTO> {
-  const look = lookFor(query.q, { typing: true, days: true });
-  if (query.q && !look) return { entries: [], more: false };
-  const rows = await db
-    .select({ id: entries.id, day: entries.day, precision: entries.datePrecision })
-    .from(entries)
-    .where(fitting(db, ownerId, query, look))
-    .orderBy(...newestFirst)
-    .limit(MOST_PICKED + 1);
+  if (query.q && !lookFor(query.q, { typing: false })) return { entries: [], more: false };
+  const find = async (look: Look | null) =>
+    db
+      .select({ id: entries.id, day: entries.day, precision: entries.datePrecision })
+      .from(entries)
+      .where(fitting(db, ownerId, query, look))
+      .orderBy(...newestFirst)
+      .limit(MOST_PICKED + 1);
+  // They are for picking, so they have to be the ones that the list shows, which goes by notes that have the word as well.
+  const inEntries = async (look: Look | null) => {
+    const some = await find(look);
+    return { some, texts: some.length === 0 && look && !query.kind && !query.tag ? await findTexts(db, ownerId, look, query) : [] };
+  };
+  const { some: rows } = await firstWhole(query, inEntries, ({ some, texts }) => some.length + texts.length);
   return { entries: rows.slice(0, MOST_PICKED).map(({ id, day, precision }) => ({ id, date: formatEntryDate(day, precision) })), more: rows.length > MOST_PICKED };
 }
 

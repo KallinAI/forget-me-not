@@ -303,7 +303,7 @@ function holidayAsked(question: string, { from, to }: { from: string | null; to:
 
 function reactionAsked(question: string, best: boolean): Reaction | null {
   if (best || HOW_WAS_IT.test(question)) return null;
-  if (/\b(hated?|disliked?)\b|(n['’]t|\bnot|\bnever)( (i|we))?( really)? (like|love|enjoy)/i.test(question)) return "disliked";
+  if (/\b(hated?|disliked?)\b|(n['’]t|\b(did|do|does)nt|\bnot|\bnever)( (i|we))?( really)? (like|love|enjoy)/i.test(question)) return "disliked";
   if (/\bloved?\b/i.test(question)) return "loved";
   return /\b(liked?|enjoy(ed)?)\b/i.test(question) ? "liked" : null;
 }

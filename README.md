@@ -49,6 +49,7 @@ Being worked on, in this order:
 - [x] Questions whose answer is only in what you wrote: "How late was the ferry?" and "What did we pay for the glaze?" are answered with your own words from that entry and their day. "When did we last wash the boat?" goes by what the entries say about it, and no longer by the last one that has a boat in it. When none of them says, that is what the page says
 - [x] Questions that name a day in short go by that day: "Dec 23", "12/23", "the 23rd", "on Wed", "three days ago", "the last two weeks". Before, the app knew only "December" and "Wednesday" written out, and answered the others from the whole log
 - [x] A new file for the Android app with all of the above in it, and the last things the testers found there: it is there at once when you open it, also without a connection, a full phone says so instead of losing a note, and the widget is still on the home screen after an update
+- [x] Searching finds more of what is there, and less of what is not. "Couch" finds the sofa, "fridge" the refrigerator and "presents" everything tagged as a gift, in questions too. A short word no longer brings back everything that begins with it. And whatever stands beside a slash or a dash is found, an author by their initials, and "Søren" with or without the ø. Every word of every made-up note is searched for now, since that is how those mistakes turned up
 
 What the first real day asked for, in this order:
 
@@ -163,7 +164,7 @@ Any day, whenever you like:
 Looking back:
 
 - A page per person, place, dish, book and film, with the last time and everything logged about it
-- The whole log by month, narrowed down by kind, by tag and by days, written like "Nov 3 to 14, 2018", and searched by any word in it. A holiday finds what you did that day, also when you never wrote that it was one. Typing a name shows when you last saw them, were there or had it, and how you liked it
+- The whole log by month, narrowed down by kind, by tag and by days, written like "Nov 3 to 14, 2018", and searched by any word in it, or another name for the same thing: "couch" finds the sofa. A holiday finds what you did that day, also when you never wrote that it was one. Typing a name shows when you last saw them, were there or had it, and how you liked it
 - Trips that are found by themselves: days away from home that follow each other, out of your photos, your Timeline, or nothing but your words. "Flew to Denver" on Friday and "flew home" on Sunday are enough. Once you are back it offers a name, like "Denver 2026", and one tap puts that tag on everything of those days. You can give it another name, leave something out, or say that it was no trip
 - Picking several entries, a whole month or everything a search finds, and putting one tag on all of them. That is how you make a trip or an album yourself. One tap takes it back
 - Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What did we do on Christmas Eve?", "What am I reading?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on
@@ -355,7 +356,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | A new list | `--new-lists` | 39 of 41 | 28 of 28 |
 | Questions | `--questions` | 63 of 63 | 177 of 178 |
 | Questions with 480 books in the log | `--questions --library` | 108 of 109 | |
-| Questions that only the words of an entry answer | `--in-words` | 43 of 43 | |
+| Questions that only the words of an entry answer | `--in-words` | 54 of 54 | |
 | Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 |
 
 </details>

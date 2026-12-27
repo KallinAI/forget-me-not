@@ -888,7 +888,10 @@ Browsing and searching, built 2026-12-22. What was settled while building it:
 - Words are looked for in everything an entry says: its title and text, its tags, and the names of whoever and whatever is in it. All of them have to turn up. The last one may be half typed, "hiked" finds "hiking", and "cafe" finds "Café".
 - Since 2026-12-26 "run" finds "ran", and the name of a holiday finds what was on it, whether or not an entry says so. Christmas Eve is a day of its own. "The Christmas tree" is still only what says so, weeks before or after.
 - Quick notes and what you told about a day are searched too. They are shown only for days where no entry says the same, since the entry already leads to its day.
-- Each word is looked up in an index, so a made-up log of ten years (11,000 entries, 20,000 notes) answers in 5 to 55 ms on a laptop.
+- Since 2026-12-27 a search knows what goes by several names: "fridge" finds the refrigerator, "couch" the sofa and "presents" whatever is tagged as a gift. That is a list written by hand, of things that seldom mean anything else. Nothing is looked up elsewhere, and the model is not asked. Questions go by the same list.
+- A word counts as it is first. "Cab" used to bring back every "cabin" and "cabinet", because the last word could always be half typed. Now it may go on only when nothing in the log has it as it is.
+- Whatever is in an entry is found by each of its words, also by the second one of "lunch/dinner", and an author by their initials with or without the dots. This was not so for a while, and nobody had noticed: the searches that had been tried were for plain words. So now every word of every made-up note is searched for.
+- Each word is looked up in an index, so a made-up log of fifteen years (11,000 entries, 20,000 notes) answers in 30 to 120 ms on a laptop.
 - "On this day" shows entries dated to the same day in earlier years. One known only by its month is not shown.
 - The start page no longer lists everything: search, the days of the last month, this day in earlier years, the last five entries, and a line for each kind of thing.
 - A tag on an entry opens everything with that tag. A place's page lists its dishes with how you last found them.

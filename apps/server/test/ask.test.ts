@@ -190,7 +190,8 @@ describe("putting a reading right", () => {
   it("knows asking how it was from asking for what you liked", () => {
     expect(tidy("Did I like the ramen?", { reaction: "liked" })).toMatchObject({ reaction: null, how: true });
     expect(tidy("What did I like in May?", {})).toMatchObject({ reaction: "liked", how: false });
-    expect(tidy("Which places didn't I like?", {})).toMatchObject({ reaction: "disliked", how: false });
+    for (const question of ["Which places didn't I like?", "which places didnt i like"]) expect(tidy(question, {}), question).toMatchObject({ reaction: "disliked", how: false });
+    expect(tidy("which restaurant i like has squid", {})).toMatchObject({ reaction: "liked" });
     expect(tidy("What was the best ramen I had?", { reaction: "loved" })).toMatchObject({ reaction: null, best: true, how: false });
   });
 

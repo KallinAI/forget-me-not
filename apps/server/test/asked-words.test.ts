@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AnswerDTO, AskedReading, EntryDTO, EntrySave, FromTag, InShort } from "@forget-me-not/schema";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { askedFor, asksWhen, checkTells, closest, type EntryTold, isSettled, leftOver, partAsked, quoteOf, tellsRequest, wasThatDay, whichTell } from "../src/assist/askedWords.ts";
+import { askedFor, asksWhen, checkTells, closest, type EntryTold, hasIt, isSettled, leftOver, partAsked, quoteOf, tellsRequest, wasThatDay, whichTell } from "../src/assist/askedWords.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import type { Asked } from "../src/assist/question.ts";
 import { readInWords, TOLD, TRIAL_IN_WORDS, wrongInWords } from "../src/assist/wordsTrial.ts";
@@ -28,7 +28,21 @@ describe("which questions are for the words of entries", () => {
     expect(askedFor("Who said that we may borrow the tent?")).toEqual(["may", "borrow", "tent"]);
     // What is still ahead is on no day of the log, but an entry may say which day that is.
     expect(askedFor("What do we have planned for Thursday?")).toEqual(["thursday"]);
+    // Several words can be one thing.
+    expect(askedFor("Who carried the washing machine up on New Year's Eve?")).toEqual(["washing machine", "New Year's Eve", "carried"]);
     expect(askedFor("What did we do on Thursday?")).toEqual([]);
+    // It is not about winning, nor about somebody called Don.
+    expect(askedFor("Why won't the kiln heat up, and why don’t we sell it?")).toEqual(["kiln", "heat", "sell"]);
+    expect(askedFor("Who paid $1,250.50 to J. K. Moll at 7 p.m.?")).toEqual(["paid", "1250.50", "j.k", "moll", "7"]);
+  });
+
+  it("knows a thing by any of its names", () => {
+    const refrigerator = "The refrigerator gave up in the heat.";
+    for (const asked of ["fridge", "fridges", "refrigerators", "heat"]) expect([asked, hasIt(refrigerator, asked)]).toEqual([asked, true]);
+    for (const [text, asked] of [["Two washers!", "washing machine"], ["Both washing machines wobble.", "washer"], ["Swam to the pier.", "swim"], ["A present from Orla", "gifts"], ["Dr. Moll was on time", "doctor"]] as const) expect([asked, hasIt(text, asked)]).toEqual([asked, true]);
+    for (const [text, asked] of [["Lunch/dinner with Orla", "dinner"], ["A book by J.K. Moll", "jk"], ["A book by JK Moll", "j.k"], ["6.50 for the bus", "6.50"], ["I can’t swim", "cant"], ["The T.V. is dusty", "television"], ["Our tv is dusty", "t.v"]] as const) expect([asked, hasIt(text, asked)]).toEqual([asked, true]);
+    // Half a name, and what only sounds like it.
+    for (const [text, asked] of [["The bread machine is loud", "washing machine"], ["Just kidding", "children"], ["Our presentation is on Friday", "gifts"], ["Even the drill broke", "evening"], ["I am so tired", "tires"], ["50 for the bus", "6.50"], ["They drove with us", "u.s"], ["Vitamin C again", "A/C"]] as const) expect([asked, hasIt(text, asked)]).toEqual([asked, false]);
   });
 
   it("knows what a reading made nothing of", () => {
@@ -60,6 +74,11 @@ describe("which questions are for the words of entries", () => {
     expect(isSettled("How many dumplings did we make?", read({ want: "count", words: ["dumplings", "make"] }), answer({ type: "count", count: 1 }))).toBe(false);
     expect(isSettled("When did I last see Uncle Bob?", read({ want: "last", did: "saw", unknown: ["uncle bob"], words: ["uncle", "bob"] }), answer({ type: "found" }))).toBe(false);
     expect(isSettled("When did we row to the island?", read({ want: "last" }), answer({ type: "nothing" }, { entries: [], total: 0 }))).toBe(false);
+    // Not whether you liked it, but what about it.
+    const circe = { did: "read" as const, names: [{ name: "circe", kind: "work" as const }] };
+    for (const question of ["What did I like about Circe?", "what didnt i like about circe", "What did Priya love about Circe?", "What do I hate about Circe?"])
+      expect(isSettled(question, read({ ...circe, how: true }), answer({ type: "how", reaction: "liked" })), question).toBe(false);
+    expect(isSettled("What did I think of Circe?", read({ ...circe, how: true }), answer({ type: "how", reaction: "liked" }))).toBe(true);
   });
 
   it("takes the word of a tag only for all that was asked", () => {
@@ -150,6 +169,22 @@ describe("what a model says of entries", () => {
     expect(check("a green lamp", "Who gave me the lamp?", lamp)).toEqual(["a green lamp"]);
   });
 
+  it("wants to hear of an age for how old something is", () => {
+    const fridge = told("The refrigerator gave up in the heat. Everything in the freezer was mush by noon.");
+    expect(check("The refrigerator gave up in the heat", "How old is our fridge?", fridge)).toEqual([]);
+    expect(check("The refrigerator gave up in the heat", "What happened to our fridge?", fridge)).toEqual(["The refrigerator gave up in the heat"]);
+    for (const text of ["The refrigerator is from 2009", "The fridge is older than Tessa", "Got the fridge second-hand", "The fridge turned twenty", "Our fridge is brand new"])
+      expect(check(text, "How old is our fridge?", told(`${text}.`)), text).toEqual([text]);
+  });
+
+  it("wants somebody to say something for what they said", () => {
+    const shoulder = told("Paddled all morning, and my shoulder is killing me now.");
+    expect(check("my shoulder is killing me now", "What did the doctor say about my shoulder?", shoulder)).toEqual([]);
+    expect(check("my shoulder is killing me now", "What do I say about my shoulder?", shoulder)).toEqual(["my shoulder is killing me now"]);
+    for (const text of ["The doctor looked at my shoulder and it is only strained", "They said at the clinic that the shoulder is strained", "Dr. Moll thinks the shoulder will be fine"])
+      expect(check(text, "What did the doctor say about my shoulder?", told(text)), text).toEqual([text]);
+  });
+
   it("takes no other occasion for the one that is asked about", () => {
     const squid = told("Casimir came over and we had squid with the new pan.");
     expect(check("we had squid", "What did we eat at Casimir's graduation?", squid)).toEqual([]);
@@ -165,6 +200,8 @@ describe("what a model says of entries", () => {
     const kiln = told("I asked Bettina about the shelf for the kiln. It is $140 and takes two weeks.");
     expect(quoteOf(kiln.text, "the shelf for the kiln", "What does the shelf for the kiln cost?")).toBe(kiln.text);
     expect(quoteOf("Would I go again? No.", "go again", "Would I go again?")).toBe("Would I go again?");
+    // Nor is it one that they call it something else.
+    expect(quoteOf("The new refrigerator! It whistles at night.", "The new refrigerator", "What is the new fridge like?")).toBe("The new refrigerator! It whistles at night.");
   });
 
   it("shows only so much of a sentence that does not end", () => {

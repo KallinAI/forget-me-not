@@ -4,6 +4,7 @@ import { isAhead, WHEN, withoutDays } from "./askedDays.ts";
 import { alike } from "./askedTags.ts";
 import { literally, SMALL, words } from "./match.ts";
 import { sentencesOf } from "./oldNoteRules.ts";
+import { cut, namesOfSeveral, piecesOf, waysToSay } from "./otherWords.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
 import { AMOUNT, type Asked, HOW_LONG_AGO, IS_AHEAD } from "./question.ts";
 import { asker } from "./read.ts";
@@ -44,7 +45,7 @@ const list = (text: string) => text.split(" ");
 const ASKS = new Set([
   ...SMALL,
   ...list("what when how why whose whom did do does done doing is are am be been being will would can could should if than not no never ever any all every each other another same both else you your yours mine ours these those there here just also too very really actually exactly again together"),
-  ...list("m s t d re ve ll"),
+  ...list("pm a.m p.m m s t d re ve ll dont wont cant didnt doesnt isnt arent aint wasnt werent havent hasnt hadnt wouldnt couldnt shouldnt"),
   ...list("last first next latest recent recently time times ago since until till now currently still yet already usually always often once twice day days date week weeks weekend month months year years"),
   ...list("many much long far late early old fast big small tall high heavy deep expensive cheap cold hot warm"),
   ...list("people person anyone anybody someone somebody everyone everybody friend friends place places somewhere anywhere thing things something anything everything kind kinds sort sorts name names called"),
@@ -77,21 +78,26 @@ const OF_EXERCISE = list("run runs ran running jog jogs jogged jogging work work
 /** Ways to speak of a present. */
 const OF_GIVING = list("give gives gave given giving get gets got gotten getting receive received buy bought present presents gift gifts");
 
-/** A question without its holidays, and what those are called in it. A holiday is one thing to look for, however many words it has. */
-function holidaysApart(question: string): { rest: string; holidays: string[] } {
-  const holidays = holidaysSaid(question);
-  const rest = holidays.toReversed().reduce((text, { at, said }) => `${text.slice(0, at)} ${text.slice(at + said.length)}`, question);
-  return { rest, holidays: holidays.map(({ said }) => said) };
-}
+/** A question without some of the words in it. */
+const without = (question: string, those: readonly { said: string; at: number }[]) => those.toReversed().reduce((text, { at, said }) => `${text.slice(0, at)} ${text.slice(at + said.length)}`, question);
 const isAYear = (word: string) => /^(?:19|20)\d\d$/.test(word);
 const WHENS = new RegExp(WHEN.source, "gi");
 /** What a text says besides when it was, and besides asking. A day that is still ahead stays, since an entry may speak of it. */
-const telling = (text: string) => words(isAhead(text) ? text : withoutDays(text).replace(WHENS, (said) => (isAYear(said) ? said : " "))).filter((word) => !ASKS.has(word));
+const telling = (text: string) => cut(isAhead(text) ? text : withoutDays(text).replace(WHENS, (said) => (isAYear(said) ? said : " "))).filter((word) => !ASKS.has(word));
 
-/** What to look for in the words of entries. */
+/** What to look for in the words of entries. A holiday is one thing, and so is a washing machine. */
 export function askedFor(question: string): string[] {
-  const { rest, holidays } = holidaysApart(question);
-  return [...new Set([...holidays, ...telling(rest).filter((word) => !SAYS_LITTLE.has(word))])];
+  const names = namesOfSeveral(question);
+  return [...new Set([...names.map(({ said }) => said), ...telling(without(question, names)).filter((word) => !SAYS_LITTLE.has(word))])];
+}
+
+/** Whether some text has in it what is looked for, in any of the ways to say it: the refrigerator, for the fridge. */
+export function hasIt(text: string, asked: string): boolean {
+  const said = cut(text).flatMap(piecesOf);
+  return waysToSay(asked).some(({ name, exact }) => {
+    const its = piecesOf(name);
+    return said.some((_, at) => its.every((word, next) => (exact ? said[at + next] === word : alike(said[at + next] ?? "", word))));
+  });
 }
 
 /** Words of a question that its reading makes nothing of. One of them may be the very thing it is about: "wash", in "When did I last wash the car?" */
@@ -109,11 +115,11 @@ export function leftOver(question: string, reading: Asked, fromTag?: FromTag): s
     ...(fromTag ? [fromTag.tag, ...fromTag.known.map(({ said }) => said), ...fromTag.besides, fromTag.wanted ?? ""].flatMap(words) : []),
     ...(fromTag?.tag === "gift" ? OF_GIVING : []),
   ]);
-  return telling(holidaysApart(question).rest).filter((word) => !isAYear(word) && ![...known].some((one) => alike(one, word)));
+  return telling(without(question, holidaysSaid(question))).filter((word) => !isAYear(word) && ![...known].some((one) => alike(one, word)));
 }
 
-/** Only the words of an entry can say it: why, what it cost, how long it took. */
-const IN_ITS_WORDS = /^(?:so )?why\b|\bhow come\b|\bwhat (?:happened|went wrong|did .+ (?:say|cost)|does .+ (?:say|cost))\b/i;
+/** Only the words of an entry can say it: why, what it cost, what you liked about it. */
+const IN_ITS_WORDS = /^(?:so )?why\b|\bhow come\b|\bwhat (?:happened|went wrong|did .+ (?:say|cost)|does .+ (?:say|cost)|(?:did|do|does)(?:n['’]?t| not)? .+ (?:like|love|enjoy|hate|dislike) about)\b/i;
 /** "How many dumplings did we make?" The log counts entries, whom and what they are linked to, and what has a tag. */
 const COUNTS_ELSE = /\bhow many (?!times?\b|days?\b)/i;
 const wantsWords = (question: string, { want, show }: Asked, fromTag: FromTag | undefined) =>
@@ -184,7 +190,7 @@ const MOST_IN_ALL = 18_000;
 /** The sentences of a long entry that share a word with the question, with the ones beside them. */
 export function partAsked(text: string, asked: readonly string[]): string {
   const all = sentencesOf(text);
-  const shared = (sentence: string) => new Set(words(sentence).flatMap((word) => asked.filter((one) => alike(one, word)))).size;
+  const shared = (sentence: string) => asked.filter((one) => hasIt(sentence, one)).length;
   const those = all.map((sentence, at) => ({ at, shares: shared(sentence) })).filter(({ shares }) => shares > 0).sort((a, b) => b.shares - a.shares || a.at - b.at);
   const taken = new Set<number>();
   let length = 0;
@@ -246,18 +252,31 @@ export function wordsIn(text: string, said: string): string | null {
 const PRICE = /\bhow much\b.*\b(?:costs?|pay|paid|spen[dt]|charged?|worth)\b|\bhow (?:much|expensive|cheap) (?:is|are|was|were)\b|\bwhat (?:did|does|do|is|was|were)\b.*\b(?:costs?|price)\b/i;
 const HAS_A_NUMBER = /\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|hundreds?|thousands?|dollars?|bucks?|euros?|cents?|free|nothing)\b/i;
 
+/** The same for how old something is: a number, or a word for an age. */
+const AGE = /\bhow old\b/i;
+const SAYS_AN_AGE = /\b(?:old|older|oldest|new|newer|newest|young|younger|youngest|age[ds]?|born|birthday|years?|decades?|century|antique|ancient|vintage|second-?\s?hand|bought|since|turn(?:s|ed|ing)?)\b/i;
+
+/** "What did the doctor say about my shoulder?" Then there is a doctor in it, or at least somebody who says something. */
+const SAID_BY = /\bwhat (?:did|does|do) (.+?) (?:say|tell|think|recommend|suggest|advise|warn)\b/i;
+const SAYS =
+  /\b(?:sa(?:id|ys?|ying)|t(?:old|ells?|elling)|th(?:inks?|ought)|recommend(?:s|ed)?|suggest(?:s|ed)?|advi(?:ce|sed?|ses)|warn(?:s|ed)?|expla(?:ins?|ined)|according|ask(?:s|ed)?|call(?:s|ed)?|wr(?:ote|ites?)|text(?:s|ed)?|mention(?:s|ed)?|promise[sd]?|want(?:s|ed)?|sw(?:ears?|ore)|claim(?:s|ed)?|agree[sd]?|answer(?:s|ed)?|repl(?:ies|ied)|prescribed?|results?)\b/i;
+
 /** What was eaten or given on some other day is no answer to what it was at the wedding. */
 const OCCASIONS = [/\bbirthdays?\b|\bb-?days?\b/i, /\banniversar/i, /\bweddings?\b|\bmarr(?:y|ied|ying)\b/i, /\bgraduat/i, /\bfunerals?\b/i, /\bhousewarming\b/i, /\bbaby shower\b/i];
 
 /** What is left of a model's answer once it is held against the entries. */
 export function checkTells({ answers }: z.infer<typeof entriesThatTell>, entries: readonly EntryTold[], question: string): Telling[] {
   const occasions = OCCASIONS.filter((occasion) => occasion.test(question));
+  const saidBy = telling(SAID_BY.exec(question)?.[1] ?? "");
   const found = answers.flatMap(({ entry, words: said, when }): Telling[] => {
     const its = entries[entry - 1];
     const own = its ? wordsIn(its.text, said) : null;
     if (!its || !own || occasions.some((occasion) => !occasion.test(its.text))) return [];
     const { its: sentence, next } = around(its.text, own);
-    return PRICE.test(question) && !HAS_A_NUMBER.test(`${sentence} ${next}`) ? [] : [{ id: its.id, words: own, when }];
+    const there = `${sentence} ${next}`;
+    if (!HAS_A_NUMBER.test(there) && (PRICE.test(question) || (AGE.test(question) && !SAYS_AN_AGE.test(there)))) return [];
+    if (saidBy.length > 0 && !SAYS.test(there) && !saidBy.some((who) => hasIt(its.text, who))) return [];
+    return [{ id: its.id, words: own, when }];
   });
   return found.filter(({ id }, at) => found.findIndex((other) => other.id === id) === at);
 }
@@ -313,8 +332,7 @@ const YES_OR_NO = /^(?:would|will|did|do|does|was|were|is|are|am|has|have|had|ca
  */
 export function quoteOf(text: string, own: string, question: string): string {
   const { its, next } = around(text, own);
-  const asked = words(question);
-  const isMore = asksWhen(question) || telling(own).some((word) => !asked.some((one) => alike(one, word)));
+  const isMore = asksWhen(question) || telling(own).some((word) => !hasIt(question, word));
   if (its.length <= SHORT && isMore) return its;
   if (!isMore) return cutAround(flat(YES_OR_NO.test(question.trim()) ? its : `${its} ${next}`), own);
   return cutAround(withoutHalfBrackets(own), own);
@@ -347,7 +365,7 @@ const BACK_WHEN = /\b(?:back when|(?:ever )?since|the (?:last|next) time|the (?:
 /** Whether a question is about what comes after that. */
 function isBackThen(sentence: string, question: string): boolean {
   const asked = askedFor(question);
-  const has = (part: string) => asked.filter((word) => words(part).some((one) => alike(one, word))).length;
+  const has = (part: string) => asked.filter((one) => hasIt(part, one)).length;
   return [...sentence.matchAll(BACK_WHEN)].some(({ index, 0: said }) => has(sentence.slice(index + said.length)) > has(sentence.slice(0, index)));
 }
 
@@ -363,9 +381,10 @@ export const isOfItsDay = ({ words: own, when }: Telling, { date, text }: EntryT
  */
 export function wasThatDay(telling: Telling, entry: EntryTold, question: string, { unknown, names, did }: Pick<Asked, "unknown" | "names" | "did">): boolean {
   if (!asksWhen(question) || !isOfItsDay(telling, entry, question)) return false;
-  const said = words(around(entry.text, telling.words).its);
+  const { its } = around(entry.text, telling.words);
+  const said = words(its);
   const done = names.some(({ kind }) => kind === "dish" || kind === "work") ? undefined : DONE_SAID[did];
   if (done && !said.some((word) => done.includes(word))) return false;
   if (unknown.length === 0) return true;
-  return !MEETING.test(question) && unknown.flatMap(words).every((word) => said.some((one) => alike(one, word)));
+  return !MEETING.test(question) && unknown.flatMap(words).every((word) => hasIt(its, word));
 }

@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { type EntryDTO, type EntrySave, type LogAllDTO, type LogDTO, type LogFiltersDTO, MOST_PICKED, type ThingPageDTO } from "@forget-me-not/schema";
-import { eq } from "drizzle-orm";
+import { addDays, type EntryDTO, type EntrySave, type LogAllDTO, type LogDTO, type LogFiltersDTO, MOST_PICKED, type ThingPageDTO } from "@forget-me-not/schema";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { days, media, notes } from "../src/db/schema.ts";
+import { TRIAL_NAMED, UNSEEN_NAMED } from "../src/assist/namedTrial.ts";
+import { TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS } from "../src/assist/noteTrial.ts";
+import { TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES } from "../src/assist/oldNoteTrial.ts";
+import { TRIAL_RAMBLING, UNSEEN_RAMBLING } from "../src/assist/ramblingTrial.ts";
+import { days, entries, media, notes } from "../src/db/schema.ts";
+import { allThatFit } from "../src/search.ts";
 import { createUser } from "../src/users.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
@@ -412,5 +417,165 @@ describe("words that stand for more than themselves", () => {
     for (const q of ["run", "ran", "running", "runs"]) expect([q, await found(q)]).toEqual([q, ["Morning run", "Ran to the pier"]]);
     for (const q of ["swim", "swimming", "swum"]) expect([q, await found(q)]).toEqual([q, ["Swam across the bay"]]);
     for (const q of ["child", "catch", "catching a crab"]) expect([q, await found(q)]).toEqual([q, ["The children caught a crab"]]);
+  });
+});
+
+describe("what goes by several names", () => {
+  let fourth: string;
+  const found = async (q: string) => titles(await search({ q }, fourth));
+
+  beforeAll(async () => {
+    await createUser(ctx.db, { email: "fourth@example.com", name: "Fourth" });
+    fourth = await ctx.login("fourth@example.com");
+    const theatre = randomUUID();
+    const told = ["The refrigerator gave up", "Sofa for sale", "The washer wobbles", "A machine for washing carrots", "Wrapped presents all night", "Gave a presentation at school", "The children built a raft", "Just kidding around", "A present for Bettina", "That kid can swim", "New tshirts for the team", "A clean shirt for once", "Lunch in St. Paul", "A lamp for the study", "Varnish all over the studio"];
+    for (const [at, title] of told.entries()) await save({ date: `2021-03-${String(at + 1).padStart(2, "0")}`, title }, fourth);
+    await save({ date: "2021-03-20", title: "Scarf for Odette", tags: ["gift"] }, fourth);
+    await save({ date: "2021-03-21", title: "Front row", newThings: [{ id: theatre, kind: "place", name: "Quillfeather Theatre" }], links: [{ thingId: theatre, role: "at" }] }, fourth);
+  });
+
+  it("finds it by each of them", async () => {
+    for (const q of ["fridge", "fridges", "refrigerator", "refrig"]) expect([q, await found(q)]).toEqual([q, ["The refrigerator gave up"]]);
+    for (const q of ["couch", "sofas", "couch sale"]) expect([q, await found(q)]).toEqual([q, ["Sofa for sale"]]);
+    expect(await found("saint paul")).toEqual(["Lunch in St. Paul"]);
+    expect(await found("theater")).toEqual(["Front row"]);
+    expect(names(await search({ q: "theater" }, fourth))).toEqual(["Quillfeather Theatre"]);
+  });
+
+  it("finds a word in all its forms, and not whatever begins like one of those", async () => {
+    // To Postgres, "study" is "studi".
+    for (const q of ["study", "studies"]) expect([q, await found(q)]).toEqual([q, ["A lamp for the study"]]);
+    expect(await found("stud")).toEqual(["Varnish all over the studio", "A lamp for the study"]);
+  });
+
+  it("takes several words for one thing, and still finds them apart", async () => {
+    expect(await found("washing machine")).toEqual(["A machine for washing carrots", "The washer wobbles"]);
+    expect(await found("Washing machine wobbles")).toEqual(["The washer wobbles"]);
+    // Half typed it is no washer yet, and a washer is no machine for carrots.
+    expect(await found("washing mach")).toEqual(["A machine for washing carrots"]);
+    expect(await found("washer")).toEqual(["The washer wobbles"]);
+  });
+
+  it("finds what is tagged as a gift by presents, and by gifts no presentation", async () => {
+    const gifts = ["Scarf for Odette", "A present for Bettina", "Wrapped presents all night"];
+    expect(await found("gifts")).toEqual(gifts);
+    for (const q of ["presents", "present"]) expect([q, await found(q)]).toEqual([q, expect.arrayContaining(gifts)]);
+    expect(await found("child")).toEqual(["That kid can swim", "The children built a raft"]);
+    expect(await found("kids")).toContain("The children built a raft");
+    for (const q of ["t-shirt", "T shirts", "tshirt"]) expect([q, await found(q)]).toEqual([q, ["New tshirts for the team"]]);
+  });
+});
+
+describe("where a text is cut into words", () => {
+  let fifth: string;
+  let fifthId: string;
+  const found = async (q: string) => titles(await search({ q }, fifth));
+  const eachFinds = async (all: string[], right: string[]) => {
+    for (const q of all) expect([q, await found(q)]).toEqual([q, right]);
+  };
+
+  beforeAll(async () => {
+    fifthId = (await createUser(ctx.db, { email: "fifth@example.com", name: "Fifth" })).id;
+    fifth = await ctx.login("fifth@example.com");
+    const book = randomUUID();
+    const told = [
+      ["Pancakes/waffles with Ronan", ""], ["Rowed 3-4 miles", ""], ["Packed the tent.Then it rained", ""], ["Along the canal", "6.5km in the fog"], ["The kiln is paid", "$1,250, and $7.50 for the bus"],
+      ["The kiln won't start", "I don’t know why"], ["Odette won at chess", ""], ["Don brought his drill", ""], ["A letter from the D.C. office", ""], ["Even better than last year", ""], ["An evening on the pier", ""],
+      ["So tired", ""], ["New tires for the bike", ""], ["Lions, and other animals", ""], ["Anime until midnight", ""], ["A walk in the park", ""], ["No parking anywhere", ""],
+    ] as const;
+    for (const [at, [title, body]] of told.entries()) await save({ date: `2021-05-${String(at + 1).padStart(2, "0")}`, title, body: body || null }, fifth);
+    await save({ date: "2021-05-28", title: "Read all afternoon", newThings: [{ id: book, kind: "work", name: "The Second Oar", data: { medium: "book", creators: ["T.J. Quillfeather"] } }], links: [{ thingId: book, role: "read" }] }, fifth);
+  });
+
+  it("finds what stands right after a slash, a dash or a full stop", async () => {
+    await eachFinds(["waffles", "pancakes", "pancakes/waffles", "waffles with ronan"], ["Pancakes/waffles with Ronan"]);
+    await eachFinds(["4 miles", "3 miles", "3-4 miles"], ["Rowed 3-4 miles"]);
+    await eachFinds(["then it rained", "tent then"], ["Packed the tent.Then it rained"]);
+  });
+
+  it("keeps a number whole", async () => {
+    await eachFinds(["6.5", "6.5km", "6.5 km", "fog km"], ["Along the canal"]);
+    await eachFinds(["1250", "1,250", "$1,250", "7.50", "$7.50"], ["The kiln is paid"]);
+  });
+
+  it("finds a name however its letters are written", async () => {
+    await eachFinds(["T.J. Quillfeather", "T. J. Quillfeather", "tj quillfeather", "t.j. quillf", "Quillfeather, T.J."], ["Read all afternoon"]);
+    expect(names(await search({ q: "T.J. Quillfeather" }, fifth))).toEqual(["The Second Oar"]);
+    await eachFinds(["D.C.", "dc", "DC office"], ["A letter from the D.C. office"]);
+  });
+
+  it("takes no short form for somebody's name, or for a win", async () => {
+    await eachFinds(["don"], ["Don brought his drill"]);
+    await eachFinds(["won", "win"], ["Odette won at chess"]);
+    await eachFinds(["won't", "won’t", "wont", "don't know", "dont know"], ["The kiln won't start"]);
+  });
+
+  it("takes letters for those that nearly everybody types", async () => {
+    await save({ date: "2021-06-02", title: "Søren, Zoë and the pâté" }, fifth);
+    await eachFinds(["Søren", "soren", "zoe", "Zoë", "pate", "SØREN PÂTÉ"], ["Søren, Zoë and the pâté"]);
+  });
+
+  it("keeps apart what only Postgres takes for one word", async () => {
+    await eachFinds(["evening", "evenings"], ["An evening on the pier"]);
+    await eachFinds(["tires"], ["New tires for the bike"]);
+    await eachFinds(["animals", "animal"], ["Lions, and other animals"]);
+    await eachFinds(["anime"], ["Anime until midnight"]);
+    await eachFinds(["parking"], ["No parking anywhere"]);
+    await eachFinds(["park", "parks"], ["A walk in the park"]);
+    await eachFinds(["tired"], ["So tired"]);
+  });
+
+  it("lets the last word go on only when nothing has it as it is", async () => {
+    await eachFinds(["mile"], ["Rowed 3-4 miles"]);
+    await eachFinds(["tir"], ["New tires for the bike", "So tired"]);
+    await eachFinds(["even"], ["Even better than last year"]);
+    await eachFinds(["eveni", "pier even"], ["An evening on the pier"]);
+    // The same goes for names,
+    for (const name of ["Theodora", "Theo"]) {
+      const id = randomUUID();
+      await save({ date: "2021-06-01", title: "Boggle", newThings: [{ id, kind: "person", name }], links: [{ thingId: id, role: "with", detail: { medium: "in_person" } }] }, fifth);
+    }
+    for (const [q, right] of [["theo", ["Theo"]], ["theod", ["Theodora"]]] as const) expect([q, names(await search({ q }, fifth))]).toEqual([q, right]);
+    // for all of them at once, and for what comes after the first page.
+    const all = async (q: string) => ((await (await ctx.get(`/api/log/all?q=${encodeURIComponent(q)}`, { cookie: fifth })).json()) as LogAllDTO).entries.length;
+    expect([await all("park"), await all("par"), await all("tir")]).toEqual([1, 2, 2]);
+    // What was told of a day counts too. The list then has no entry, so there is none to pick either.
+    await ctx.db.insert(days).values({ ownerId: fifthId, day: "2021-06-10", journal: "Put the sail up in the garden" });
+    await save({ date: "2021-06-11", title: "Sailors everywhere" }, fifth);
+    for (const [q, texts, entries] of [["sail", 1, 0], ["sailo", 0, 1]] as const) {
+      const its = await search({ q }, fifth);
+      expect([q, its.texts.length, its.entries.length, await all(q)]).toEqual([q, texts, entries, entries]);
+    }
+    for (let day = 1; day <= 32; day += 1) await save({ date: addDays("2020-01-01", day), title: "Rowing" }, fifth);
+    await save({ date: "2020-06-01", title: "Rowboat for sale" }, fifth);
+    for (const [q, counts] of [["row", [30, 3]], ["rowi", [30, 2]], ["rowb", [1, 0]]] as const) {
+      const pages = [await search({ q }, fifth), await search({ q, offset: "30" }, fifth)];
+      expect([q, pages.map(({ entries }) => entries.length)]).toEqual([q, counts]);
+      expect(pages.flatMap(titles)).not.toContain(q === "rowb" ? "Rowing" : "Rowboat for sale");
+    }
+  });
+});
+
+describe("every word there is", () => {
+  it("finds each of the made-up notes by each of its words, typed as it stands there", async () => {
+    const { id: sixth } = await createUser(ctx.db, { email: "sixth@example.com", name: "Sixth" });
+    const texts = [TRIAL_RAMBLING, UNSEEN_RAMBLING, TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS, TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES, TRIAL_NAMED, UNSEEN_NAMED].flat().map(({ text }) => text);
+    const rows = await ctx.db.insert(entries).values(texts.map((body) => ({ ownerId: sixth, day: "2021-01-01", datePrecision: "day" as const, title: null, body }))).returning({ id: entries.id });
+    // Postgres does this by itself within a minute. Until then it goes through all of them for each word.
+    await ctx.db.execute(sql`analyze entries`);
+    const having = new Map<string, string[]>();
+    for (const [at, text] of texts.entries())
+      for (const said of new Set(text.split(/\s+/).map((one) => one.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").toLowerCase()))) having.set(said, [...(having.get(said) ?? []), rows[at]?.id ?? ""]);
+    const missed: string[] = [];
+    const all = [...having].filter(([said]) => said !== "" && said !== "the");
+    for (let from = 0; from < all.length; from += 10)
+      await Promise.all(
+        all.slice(from, from + 10).map(async ([said, its]) => {
+          const found = new Set((await allThatFit(ctx.db, sixth, { q: said })).entries.map(({ id }) => id));
+          if (its.some((id) => !found.has(id))) missed.push(said);
+        }),
+      );
+    expect(all.length).toBeGreaterThan(2000);
+    expect(missed).toEqual([]);
   });
 });

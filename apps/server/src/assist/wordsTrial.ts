@@ -1,6 +1,4 @@
-import { alike } from "./askedTags.ts";
-import { askedFor, closest, type EntryTold, quoteOf, wasThatDay, whichTell } from "./askedWords.ts";
-import { words } from "./match.ts";
+import { askedFor, closest, type EntryTold, hasIt, quoteOf, wasThatDay, whichTell } from "./askedWords.ts";
 import type { Assistant } from "./provider.ts";
 
 /**
@@ -37,6 +35,11 @@ export const TOLD: EntryTold[] = (
     ["2026-11-30", "Odette beat me at chess again, three times in a row. She learned it from her uncle when she was six."],
     ["2026-12-01", "Got the results: the ankle is fine, no more brace. I broke it in March on the stairs at the pottery studio."],
     ["2026-12-11", "So that I know it next time: Theo takes size 43 in boots."],
+    // What they call it is not what somebody asks for.
+    ["2026-08-28", "The refrigerator gave up in the heat. Everything in the freezer was mush by noon, so we had popsicles for lunch."],
+    ["2026-09-19", "The barber took off far too much. It was $30 with the tip, and Tessa laughed for a minute straight."],
+    ["2026-10-05", "Sofa day! Two men carried it up four floors, and it fits with an inch to spare."],
+    ["2026-10-24", "The paella at Casimir's was far too salty, but the squid on top made up for it."],
   ] as const
 ).map(([date, text], at) => entry(date, text, at));
 
@@ -90,6 +93,14 @@ export const TRIAL_IN_WORDS: TrialInWords[] = [
   when("When did Odette learn chess?", "2026-11-30", false),
   when("When did I break my ankle?", "2026-12-01", false),
   when("When did I get the results for my ankle?", "2026-12-01", true),
+  { question: "What did we eat when the fridge broke?", from: "2026-08-28", says: "popsicles" },
+  { question: "How much was my last haircut?", from: "2026-09-19", says: "$30" },
+  { question: "Who carried the couch up?", from: "2026-10-05", says: "Two men" },
+  { question: "What did I like about the paella?", from: "2026-10-24", says: "squid" },
+  { question: "what didnt i like about casimirs paella", from: "2026-10-24", says: "salty" },
+  when("When did the fridge break?", "2026-08-28", true),
+  when("When did I last get a haircut?", "2026-09-19", true),
+  when("When did the new couch come?", "2026-10-05", true),
   nothing("How much did the tent cost?"),
   nothing("What did the landlord say about the roof?"),
   nothing("When did I last sharpen the skates?"),
@@ -98,6 +109,9 @@ export const TRIAL_IN_WORDS: TrialInWords[] = [
   nothing("When did I last play chess with Omar?"),
   nothing("What color is the rug at Ronan's?"),
   nothing("How much did the pancakes cost?"),
+  nothing("How much was the couch?"),
+  nothing("How old is our fridge?"),
+  nothing("What did the doctor say about my shoulder?"),
 ];
 
 /** What is shown of an entry for a question, and whether it says when that was. */
@@ -109,7 +123,7 @@ export interface ShownInWords {
 
 /** Goes the way of `answerWords.ts`, without a database. */
 export async function readInWords(assistant: Assistant, question: string): Promise<ShownInWords[]> {
-  const having = askedFor(question).map((asked) => new Set(TOLD.filter(({ text }) => words(text).some((word) => alike(word, asked))).map(({ id }) => id)));
+  const having = askedFor(question).map((asked) => new Set(TOLD.filter(({ text }) => hasIt(text, asked)).map(({ id }) => id)));
   const some = closest(TOLD.filter(({ id }) => having.some((ids) => ids.has(id))), having, TOLD.length);
   return (await whichTell(assistant, question, some)).flatMap((one) => {
     const its = TOLD.find(({ id }) => id === one.id);
