@@ -74,6 +74,20 @@ describe("what goes together", () => {
     expect(sortOut([flight, told("09:40", "Denver is freezing", "in Denver")], [null, 1]).groups).toEqual([[0, 1]]);
   });
 
+  it("is not what was done after it, or before", () => {
+    const kayaks = told("16:10", "Kayaked around the island with Tessa, against the wind on the way back", "with Tessa");
+    for (const words of ["I baked two loaves after kayaking around the island", "Loaves\nBaked two loaves after we came in from the island. They burned.", "Before the island I had already mended the fence", "We watched a film when we got back from the island", "Swam forty lengths. My towel was still wet from the island"])
+      expect(sortOut([kayaks, told("18:00", words)], [null, 1]), words).toEqual({ groups: [], unsure: [] });
+    // The other way round, too, and a meal that only says when.
+    expect(sortOut([told("09:30", "Met Ronan on the pier before pottery class", "with Ronan"), told("11:45", "Pottery class. My bowl collapsed twice")], [null, 1])).toEqual({ groups: [], unsure: [] });
+    expect(sortOut([told("12:40", "Lunch with Omar", "with Omar"), told("15:00", "Painted the fence after lunch")], [null, 1])).toEqual({ groups: [], unsure: [] });
+    // How somebody is after it, or what happened there, is said of it.
+    for (const words of ["My arms are dead after kayaking around the island", "Exhausted after the island", "Hair still wet from the island", "I laughed so hard when the kayak turned over", "Got home at nine after kayaking all afternoon"])
+      expect(sortOut([kayaks, told("20:15", words)], [null, 1]).groups, words).toEqual([[0, 1]]);
+    for (const words of ["Drank too much. Still full from dinner", "Tried the eel, my first after ten years. Best dinner in ages"])
+      expect(sortOut([told("19:05", "Dinner at Sakura House", "at Sakura House"), told("22:30", words)], [null, 1]).groups, words).toEqual([[0, 1]]);
+  });
+
   it("is never two parts of one note", () => {
     const [first, second] = [told("22:00", "Dinner with Dana", "with Dana"), told("22:00", "Dinner was good", "ate Pasta")];
     expect(sortOut([first, { ...second, noteIds: first.noteIds }], [null, 1])).toEqual({ groups: [], unsure: [] });

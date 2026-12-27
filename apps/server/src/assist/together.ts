@@ -3,6 +3,7 @@ import type { StoredExchange } from "../db/schema.ts";
 import { SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
+import { stem } from "./signals.ts";
 
 /**
  * Which entries of a day are about one and the same thing: "At Joe's with Dana",
@@ -92,7 +93,7 @@ const EMPTY = new Set(
 );
 const subjects = (said: string) => words(said).filter((word) => word.length >= 3 && !SMALL.has(word) && !EMPTY.has(word) && !/^\d+$/.test(word));
 /** "Climbing" and "climb", "lasagna" and "lasagnas", but not "car" and "card". */
-const isSameWord = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a) || a.slice(0, Math.max(5, Math.min(a.length, b.length) - 1)) === b.slice(0, Math.max(5, Math.min(a.length, b.length) - 1))));
+const isSameWord = (a: string, b: string) => a === b || stem(a) === stem(b) || (Math.min(a.length, b.length) >= 4 && (a.startsWith(b) || b.startsWith(a) || a.slice(0, Math.max(5, Math.min(a.length, b.length) - 1)) === b.slice(0, Math.max(5, Math.min(a.length, b.length) - 1))));
 const shareWord = (a: readonly string[], b: readonly string[]) => a.some((one) => b.some((other) => isSameWord(one, other)));
 /** Both name something of a kind, and nothing they name is the same. */
 const differ = (a: readonly string[], b: readonly string[]) => a.length > 0 && b.length > 0 && !a.some((one) => b.some((other) => shareWord(words(one), words(other))));
@@ -140,11 +141,26 @@ function differInWhat(a: Told, b: Told): boolean {
 /** A call, and something else that has nothing to do with it: "Call from Colleen" and "Cleaned out the hall closet". */
 const isBesidesACall = (a: Told, b: Told) => isFromAfar(a) !== isFromAfar(b) && !haveInCommon(a, b);
 
+/** "After getting back from the lake", "before pottery class": this only says when something was. */
+const WHEN_IT_WAS = /\b(?:after|before|since|until|till|(?:when|once)(?= (?:i|we) (?:got|came|were) (?:back|home|in)\b))\b(?: (?:i|we|he|she|they|it)\b)?[^.,;:!?]*?(?= (?:i|we|he|she|they|it)\b|[.,;:!?]|$)/giu;
+/** "Still wet from the lake", "because of the rain": and this only why. */
+const WHY_IT_WAS = /\b(?:because of|thanks to|due to|(?:likely|probably|maybe|must be|still(?: \p{L}+){0,2}|sore|stiff|tight|tired|exhausted|wiped|dead|full|hungover|hurts?|aches?|achy|aching|blisters?|bruises?) from)\b[^.,;:!?]*/giu;
+/** Somebody did something: "I baked two loaves", "Met Ronan". How they felt, that they were home by then, or what they ate is no other thing by itself. */
+const DID_SOMETHING =
+  /(?:^|\b(?:i|we)\b(?: (?:\p{L}+ly|also|then|just|had|even|already|both|all))*) *(?!got (?:back|home|in|to)\b|came (?:back|home|in)\b|went (?:home|to (?:bed|sleep))\b|(?:need|lov|lik|enjoy|hat|miss|want|pass|crash|collaps|tir|exhaust|wreck|bor|stress|reliev|relax|stuff|annoy|laugh|cri|cheer|scream|worri|fail|end|happen|order|tast|tri|shar)\p{L}*ed\b)(?:\p{L}{2,}ed|ran|went|took|made|did|got|saw|met|read|wrote|swam|rode|drove|built|cut|put|set|bought|sold|gave|found|came|brought|cooked|sang|sent|won|lost|dug|drew|flew|led|rang|shot|swept|taught|threw|tore|began)\b/iu;
+/** What a note that tells of something somebody did says of that, and not when it was or why. "My arms are dead after the climb" is about the climb. */
+function besidesWhen(told: Told): Told {
+  const bare = told.words.split(/(?<=[.!?])\s+|\n+/).map((sentence) => sentence.replace(WHEN_IT_WAS, " ").replace(WHY_IT_WAS, " ").trim());
+  return bare.some((sentence) => DID_SOMETHING.test(sentence) && subjects(sentence.replace(DID_SOMETHING, " ")).length > 0) ? { ...told, words: bare.join("\n") } : told;
+}
+/** All they have in common is in what says when one of them was, or why: "I baked two loaves after kayaking". */
+const isBeforeOrAfter = (a: Told, b: Told) => haveInCommon(a, b) && !haveInCommon(besidesWhen(a), besidesWhen(b));
+
 /** Two that cannot be about the same thing, whatever a model says. `a` was sent first. */
 export function areTwoThings(a: Told, b: Told): boolean {
   // One note tells of both, and was taken apart for that.
   if (a.noteIds.some((id) => b.noteIds.includes(id))) return true;
-  return differInWhat(a, b) || isOnceMore(a, b) || isLaterWithThem(a, b);
+  return differInWhat(a, b) || isOnceMore(a, b) || isLaterWithThem(a, b) || isBeforeOrAfter(a, b);
 }
 
 /** "200 pages in already", hours after the book was started on the train. */
