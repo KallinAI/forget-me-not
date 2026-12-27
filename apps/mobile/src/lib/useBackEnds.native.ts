@@ -15,3 +15,6 @@ export function useBackEnds(goingOn: boolean, end: () => void) {
     return () => listening.remove();
   }, [goingOn, showing]);
 }
+
+/** Only a browser has steps that could be lost. */
+export function keepTheStep() {}

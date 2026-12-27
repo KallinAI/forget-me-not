@@ -3,6 +3,7 @@ import { type ComponentProps, type ComponentRef, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useUnsaved } from "@/lib/drafts";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { keepTheStep } from "@/lib/useBackEnds";
 import type { MakeRoom } from "@/lib/useBringUp";
 import { useEscape } from "@/lib/useEscape";
 import { TextLink } from "./ui";
@@ -69,7 +70,11 @@ export function NotSaved({ what, onThrowAway, onKeep, onGrow }: {
 
 /** Has whatever would leave the page, while it shows, do `instead`. What it gives lets the page go after all. */
 function useStays(stays: boolean, instead: () => void): () => void {
-  return usePreventRemove(useIsFocused() && stays, () => instead());
+  return usePreventRemove(useIsFocused() && stays, ({ data }) => {
+    // The browser's Back or Forward, and nothing else.
+    if (data.action.type === "RESET") keepTheStep();
+    instead();
+  });
 }
 
 function makeStyles(theme: Theme) {

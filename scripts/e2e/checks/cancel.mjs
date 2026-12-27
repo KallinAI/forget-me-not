@@ -153,6 +153,7 @@ async function comesBack(question, name, from, path, picture) {
   await back();
   if (!at(path) || (await visible(question).count()) > 0 || (await says(name)) !== WORDS) return `pressed again, it is at ${page.url()} and says ${await says(name)}`;
   await back();
+  if (!(await seen(question))) return `pressed a third time it went to ${page.url()}`;
   await button("Throw it away").click();
   await until(async () => (await box(name).count()) === 0);
   await back();
@@ -170,6 +171,17 @@ for (const [what, from, path, form, name, question, picture] of [
   const its = await comesBack(question, name, from, path, picture);
   say(`Back asks about ${what} too, where you see it: pressed again you go on writing, and thrown away it leads on`, its === "", its);
 }
+// Of the steps before the page was loaded the router knows nothing.
+await page.goto(base, { waitUntil: "networkidle" });
+await page.locator('a[href="/lists"]').filter({ visible: true }).first().click();
+await page.locator(`a[href="/list/${list}"]`).filter({ visible: true }).first().click();
+await button("Change this list").waitFor();
+await page.reload({ waitUntil: "networkidle" });
+await button("Change this list").click();
+await box("What it is for (optional)").fill(WORDS);
+const anew = await comesBack(CHANGED, "What it is for (optional)", "/lists", `/list/${list}`);
+if (anew === "") await back();
+say("it is the same after the page was loaded anew, and every step of the way back is still there", anew === "" && at("/"), anew || page.url());
 await writes("/lists", `/list/${list}`, "Change this list", "What it is for (optional)");
 await page.getByRole("link", { name: /, back$/ }).filter({ visible: true }).click();
 say("so does the arrow at the top", (await seen(CHANGED)) && at(`/list/${list}`), page.url());
