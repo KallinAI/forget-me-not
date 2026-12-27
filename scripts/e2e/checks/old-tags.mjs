@@ -113,6 +113,19 @@ await button("Yes, undo it").click();
 say("comes out again", await seen("Taken out:"));
 say("and leaves nothing behind", (await state()) === before, `${before} | ${await state()}`);
 
+// ── A title that is none ───────────────────────────────────────────────────
+await box("Your note").fill("JOURNAL 2018-2019 (from the old phone)\n\n3/14/2019 - pie with Nell\n6/2/2019 - lunch with Dana\n\nSent from my iPhone");
+await button("Read it").click();
+say("a title that only says what these are keeps nothing from coming in", await seen("What would come in", true, 150) && !(await button("Import").isDisabled()) && !(await has("A list without a name")), (await pageText()).slice(0, 900));
+say("and it is no tag", !(await has("#journal")));
+say("a line on no list is left out, and that is said", await has("“Sent from my iPhone” has no date and is on no list, so it is left out.", true));
+await shot("old-tags-title");
+await button("Put the list without a name back").click();
+say("it can be put on one all the same", await seen("Say what is on “the list without a name”, or leave it out.") && await button("Change Sent from my iPhone").count() === 1, (await pageText()).slice(0, 900));
+await button("Leave out the list without a name").click();
+say("and off again", await seen("“Sent from my iPhone” has no date and is on no list, so it is left out.", true) && await seen("What would come in", true));
+await button("Back to the note").click();
+
 await page.setViewportSize({ width: 390, height: 1500 });
 await box("Your note").fill(NOTE);
 await button("Read it").click();

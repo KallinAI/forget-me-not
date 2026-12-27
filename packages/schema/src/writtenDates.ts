@@ -178,6 +178,8 @@ export interface Lead {
   loose: boolean;
   /** A dash, a colon or the like stands between the two. */
   apart: boolean;
+  /** It is all there is on the line: "Winter 2018". */
+  alone: boolean;
 }
 
 export function leadOf(text: string): Lead | null {
@@ -187,7 +189,8 @@ export function leadOf(text: string): Lead | null {
   const after = bare.slice(found.to);
   const cut = AFTER_DATE.exec(after)?.[0];
   if (cut === undefined) return null;
-  return { date: found.date, rest: found.loose ? text : after.slice(cut.length).trim(), loose: found.loose, apart: /[-–—:|•]/.test(cut) };
+  const rest = after.slice(cut.length).trim();
+  return { date: found.date, rest: found.loose ? text : rest, loose: found.loose, apart: /[-–—:|•]/.test(cut), alone: rest === "" };
 }
 
 /** Whether the numbers in a text put the day before the month: "15/04" can be nothing else. The text comes back the American way round. */

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { norm } from "@/lib/draftThing";
 import { formatBirthday, formatDate, plural, readBirthday } from "@/lib/format";
-import { aboutLine, fittingLists, sameSort, sortLabel, SORTS, usesOf, usualName, whatBecomes } from "@/lib/pasted";
+import { aboutLine, fittingLists, isLines, leftOut, putBack, sameSort, sortLabel, SORTS, takenIn, usesOf, usualName, whatBecomes } from "@/lib/pasted";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, Field, TextLink } from "./ui";
 
@@ -20,8 +20,8 @@ export function PastedLists(props: { lists: ReviewedList[]; mine: ListDTO[]; onC
       {props.lists.map((list, at) =>
         list.skip ? (
           <View key={list.line} style={styles.skipped}>
-            <Text style={[styles.muted, styles.grow]}>“{list.heading || "The list without a name"}” is left out.</Text>
-            <TextLink label="Put it back" onPress={() => change(at, { ...list, skip: false })} accessibilityLabel={`Put ${list.heading} back`} />
+            <Text style={[styles.muted, styles.grow]}>{leftOut(list)}</Text>
+            <TextLink label={isLines(list) && list.items.length > 1 ? "Put them back" : "Put it back"} onPress={() => change(at, putBack(list))} accessibilityLabel={`Put ${list.heading || "the list without a name"} back`} />
           </View>
         ) : (
           <OneList key={list.line} list={list} mine={props.mine} onChange={(one) => change(at, one)} theme={theme} />
@@ -148,7 +148,7 @@ function OneList({ list, mine, onChange, theme }: { list: ReviewedList; mine: Li
           {out.map((item) => (
             <View key={`${item.line} ${item.text}`} style={styles.row}>
               <Text style={[styles.muted, styles.grow]}>{item.text}</Text>
-              <TextLink label="Take it" onPress={() => changeItem({ ...item, out: false, name: item.name || item.text.slice(0, 200) })} accessibilityLabel={`Take “${item.text}” after all`} />
+              <TextLink label="Take it" onPress={() => changeItem(takenIn(item))} accessibilityLabel={`Take “${item.text}” after all`} />
             </View>
           ))}
         </View>

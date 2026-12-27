@@ -1,6 +1,6 @@
 import { judgedInRemark, OUT_OF, ratingIn } from "./judged.ts";
 import type { Reaction } from "./links.ts";
-import { FOOD, headingName, inSmallLetters, isHeading, isSentence, isSmall, listWords, NOT_FOR_THE_LOG, place, type Row, rowsOf, SMALL, sortIn, tidy, useIn, WANTED, withoutMarks, work } from "./pastedLines.ts";
+import { FOOD, headingName, inSmallLetters, isHeading, isSentence, isSmall, listWords, NOT_FOR_THE_LOG, place, type Row, rowsOf, SMALL, sortIn, tidy, unrolled, useIn, WANTED, withoutMarks, work } from "./pastedLines.ts";
 import type { PlaceCategory, ThingKind, WorkMedium } from "./things.ts";
 import { dateIn, leadOf, takeDate } from "./writtenDates.ts";
 
@@ -501,22 +501,6 @@ function readTable(rows: readonly Row[]): { sort: PastedSort | null; did: boolea
 // Whole notes
 // ---------------------------------------------------------------------------
 
-/** "Board games: Catan (a classic), Ticket to Ride": a heading with its list right after it. */
-function unrolled(rows: readonly Row[]): Row[] {
-  return rows.flatMap((row, at) => {
-    const [, name, rest] = /^([^:,()]{2,40}):\s+(\S.*)$/.exec(row.text) ?? [];
-    if (!name || !rest || row.bullet || !listWords(name) || (rows[at - 1] && !rows[at - 1]?.gap && !row.gap && !rest.includes(","))) return [row];
-    let depth = 0;
-    const cut = [...rest].map((sign) => {
-      if (sign === "(") depth++;
-      if (sign === ")") depth--;
-      return depth <= 0 && /[,;]/.test(sign) ? "\n" : sign;
-    });
-    const pieces = cut.join("").split("\n").map(tidy).filter((piece) => /[\p{L}\p{N}]/u.test(piece));
-    return [{ ...row, text: `${name}:`, gap: true }, ...pieces.map((text) => ({ ...row, text, bullet: true, gap: false, strong: false, level: 0 }))];
-  });
-}
-
 /** "Coffee: Blue Bottle" says what it is itself. */
 const SAYS_WHAT = /^(podcast|album|song|book|movie|film|show|tv show|series|game|board game|coffee|caf[eé]|bar|restaurant|hotel|museum|park)\s*:\s+(?=\S)/i;
 const SORT_OF_WORD: Record<string, PastedSort> = {
@@ -656,5 +640,11 @@ export function asSort(list: PastedList, sort: PastedSort | null): PastedList {
   };
 }
 
-/** The lists in a pasted text, in their order. */
-export const readPasted = (text: string): PastedList[] => sectionsOf(unrolled(rowsOf(text))).map(listOf).filter(({ items }) => items.length > 0);
+/** The lists in a pasted text, in their order. Lines that are on none, by their number, stand together by themselves and stay out. */
+export function readPasted(text: string, alone: readonly number[] = []): PastedList[] {
+  const rows = rowsOf(text);
+  const lists = sectionsOf(unrolled(rows.filter(({ line }) => !alone.includes(line)))).map(listOf);
+  const out = rows.filter(({ line }) => alone.includes(line)).map((row): PastedItem => ({ ...blank(row, null), out: true }));
+  if (out[0]) lists.push({ line: out[0].line, heading: "", name: "", sort: null, guessed: false, use: "list", when: null, items: out });
+  return lists.filter(({ items }) => items.length > 0).sort((a, b) => a.line - b.line);
+}

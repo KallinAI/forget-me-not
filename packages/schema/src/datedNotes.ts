@@ -1,4 +1,4 @@
-import { headingName, inSmallLetters, isHeading, isSentence, NOT_FOR_THE_LOG, type Row, rowsOf, sortIn, useIn, withoutMarks } from "./pastedLines.ts";
+import { headingName, inSmallLetters, isHeading, isSentence, NOT_FOR_THE_LOG, type Row, rowsOf, SMALL, sortIn, unrolled, useIn, withoutMarks } from "./pastedLines.ts";
 import { dateAtEnd, dateIn, dayAtStart, leadOf, monthAtStart, monthFirst } from "./writtenDates.ts";
 
 /**
@@ -6,7 +6,7 @@ import { dateAtEnd, dateIn, dayAtStart, leadOf, monthAtStart, monthFirst } from 
  * that starts or ends with its date, a day with its date above it, a year with
  * what happened in it. Rules find where each part starts and ends, and what it
  * says is read by a model, one part at a time. Whatever has no date is left for
- * the lists (see pasted.ts).
+ * the lists (see pasted.ts), with a word about what stands on none.
  */
 
 export interface DatedNote {
@@ -31,6 +31,21 @@ const wordsIn = (text: string) => text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
 const tells = (text: string) =>
   text.split(/[.!?;,]\s+|\s[-–—]\s/).some((part) => HAPPENED.test(part)) || WITH_SOMEONE.test(text) || isSentence(text) || wordsIn(text) >= 8 || (wordsIn(text) >= 4 && inSmallLetters(text) >= 0.5);
 
+/** Words for notes themselves, and for when and where somebody wrote them. */
+const OF_NOTES = new Set(
+  "journal journals diary diaries log logs note notes notebook day days daily week weeks month months year years entry entries memory memories calendar timeline misc stuff thing things everything backup personal old other random happened wrote written copied exported phone iphone computer laptop early mid late spring summer fall autumn winter jan january feb february mar march apr april may jun june jul july aug august sep sept september oct october nov november dec december".split(" "),
+);
+/** "JOURNAL 2018-2019 (from the old phone)" is about notes, and "Winter 2018" about when they are from. Neither says what is in them. */
+function saysNothing(title: string): boolean {
+  const words = title.toLowerCase().replace(/\b(?:food|life) (?=journal|diary|log|notes)/g, "").match(/\p{L}[\p{L}'’]*/gu) ?? [];
+  return words.every((word) => SMALL.has(word) || OF_NOTES.has(word));
+}
+/** What the days under a title are tagged with: "Japan trip 2018" says something about them, "Journal 2018" does not. */
+export function tagOfTitle(title: string | null): string | null {
+  const tag = (title ?? "").replace(/[:#,]/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 50).trim();
+  return saysNothing(tag) || !/\p{L}{3,}/u.test(tag) ? null : tag;
+}
+
 const hasDay = (date: string) => /\d{2}-\d{2}$/.test(date) && date.length !== 7;
 const hasYear = (date: string) => /^\d{4}/.test(date);
 
@@ -43,7 +58,8 @@ interface Piece extends DatedNote {
   titled: boolean;
 }
 
-export function splitDated(written: string): { dated: DatedNote[]; rest: string } {
+/** The dated parts of a text, what is left of it for the lists, and which lines of that are on none: a title, "Sent from my iPhone". */
+export function splitDated(written: string): { dated: DatedNote[]; rest: string; alone: number[] } {
   const text = monthFirst(written);
   const rows = rowsOf(text).map((row) => ({ ...row, text: withoutMarks(row.text) }));
   const leads = rows.map((row) => leadOf(row.text));
@@ -55,8 +71,12 @@ export function splitDated(written: string): { dated: DatedNote[]; rest: string 
   const endInDays = inNumbers.length >= 3 && inNumbers.length * 2 > rows.length && new Set(inNumbers).size > 1;
   const pieces: Piece[] = [];
   const taken = new Set<number>();
+  /** Lines without a date that are on no list by its heading. */
+  const left = new Set<number>();
   /** "2019", "2019-05" or only "05": what the heading above says of everything under it. */
   let period: string | null = null;
+  /** "Winter trip 2018" may go on after New Year, and "2018" above its days does not. */
+  let goesOver = false;
   let under: string | null = null;
   let open: Piece | null = null;
   /** The list this is in, and whether things on it are done, so that a date is no surprise. */
@@ -96,7 +116,7 @@ export function splitDated(written: string): { dated: DatedNote[]; rest: string 
   function start(row: Row, date: string, says: string, whole = false): void {
     const isShort = !hasYear(date) && period !== null && hasYear(period);
     const full = isShort && period ? `${period.slice(0, 4)}-${date}` : date;
-    open = { line: row.line, date: full, guessed: false, text: says, under, indent: row.indent, bullet: row.bullet, whole, titled: isShort && under !== null };
+    open = { line: row.line, date: full, guessed: false, text: says, under, indent: row.indent, bullet: row.bullet, whole, titled: isShort && goesOver };
     pieces.push(open);
     taken.add(row.line);
     if (period && hasYear(period) && hasYear(date) && date.slice(0, 4) !== period.slice(0, 4)) period = null;
@@ -113,14 +133,18 @@ export function splitDated(written: string): { dated: DatedNote[]; rest: string 
       start(row, lead.date, "", true);
       return;
     }
-    // "2019" above what happened that year, "May" above what happened in it.
+    // "2019" above what happened that year, "May" above what happened in it, "Winter 2018" above its days.
     const month = lead ? null : monthAtStart(row.text);
     const its = month && (period && hasYear(period) ? `${period.slice(0, 4)}-${month.month}` : month.month);
-    const above = isOnlyDate ? lead.date : month?.rest === "" ? its : null;
+    const season = lead?.loose && lead.alone && leads[at + 1]?.loose === false ? lead.date : null;
+    const above = isOnlyDate ? lead.date : (season ?? (month?.rest === "" ? its : null));
     if (above && !row.bullet && (!list || row.gap) && next && block(at).some((_, index) => saysWhen(at + 1 + index, rows[at + 1 + index]?.text ?? ""))) {
       list = null;
       open = null;
       period = above;
+      goesOver = season !== null;
+      // Right under a title it only says when that was.
+      if (season && (under === null || pieces.some((piece) => piece.under === under))) under = headingName(row.text);
       taken.add(row.line);
       return;
     }
@@ -130,11 +154,17 @@ export function splitDated(written: string): { dated: DatedNote[]; rest: string 
       [list, open, period, under] = [isList, null, null, null];
       return;
     }
-    // "Japan trip 2018" above its days.
-    const opens = !lead && !row.bullet && (row.level > 0 || at === 0 || row.gap) && row.text.split(/\s+/).length <= 8 && !/[.!?]$/.test(row.text) && leads[at + 1];
-    if (opens && (row.level > 0 || dateIn(row.text) || /['’]\d{2}$/.test(row.text) || (!open?.whole && !tells(row.text)))) {
+    // "Japan trip 2018" above its days, or "Everything from my old phone" above all of them.
+    const opens = !row.bullet && (row.level > 0 || at === 0 || row.gap) && row.text.split(/\s+/).length <= 8 && !/[.!?]$/.test(row.text) && leads[at + 1];
+    // "2018 Japan trip" and "January 2019 journal" are titles too. "2016 Moved to Chicago" is what happened then.
+    const yearFirst = lead?.date.length === 4 && !lead.apart && !lead.loose && !tells(lead.rest);
+    const isTitle = lead
+      ? !lead.alone && !hasDay(lead.date) && (saysNothing(row.text) || yearFirst) && (leads[at + 1]?.date.length ?? 0) > 4
+      : row.level > 0 || dateIn(row.text) || /['’]\d{2}$/.test(row.text) || (pieces.length === 0 && saysNothing(row.text)) || (!open?.whole && !tells(row.text));
+    if (opens && isTitle) {
       list = null;
       open = null;
+      goesOver = true;
       under = headingName(row.text);
       period = dateIn(row.text)?.date.slice(0, 7) ?? /['’](\d{2})$/.exec(row.text)?.[0].replace(/^./, "20") ?? null;
       taken.add(row.line);
@@ -181,17 +211,47 @@ export function splitDated(written: string): { dated: DatedNote[]; rest: string 
       return;
     }
     open = null;
+    left.add(row.line);
   });
 
   const dated = pieces.filter((piece) => piece.text.trim() !== "");
   // A list of names with days is birthdays, whatever it is called.
-  if (dated.length > 0 && dated.every((piece) => !hasYear(piece.date) && !tells(piece.text) && wordsIn(piece.text) <= 3)) return { dated: [], rest: written };
+  if (dated.length > 0 && dated.every((piece) => !hasYear(piece.date) && !tells(piece.text) && wordsIn(piece.text) <= 3)) return { dated: [], rest: written, alone: [] };
   goOver(dated);
   giveYears(dated);
   return {
     dated: dated.map(({ line, date, guessed, text: says, under: title }) => ({ line, date, guessed, text: says.trim(), under: title })),
     rest: written.split(/\r?\n/).map((line, index) => (taken.has(index + 1) ? "" : line)).join("\n"),
+    alone: dated.length > 0 ? onNoList(rows, left) : [],
   };
+}
+
+/**
+ * Of the lines between days that have no date, those that make no list: one or
+ * two by themselves, or a few of prose. Several things one under the other are a
+ * list, whether it has a name or not, and so is whatever has the form of one.
+ */
+function onNoList(rows: readonly Row[], left: ReadonlySet<number>): number[] {
+  const isLeft = (at: number) => left.has(rows[at]?.line ?? 0);
+  const blocks: number[][] = [];
+  rows.forEach((row, at) => {
+    if (!isLeft(at)) return;
+    if (isLeft(at - 1) && (!row.gap || (row.bullet && rows[at - 1]?.bullet))) blocks.at(-1)?.push(at);
+    else blocks.push([at]);
+  });
+  const isList = (block: readonly number[]) => {
+    const its = block.flatMap((at) => rows[at] ?? []);
+    if (unrolled(its).length > its.length) return true;
+    const looksIt = its.some(({ bullet, text }) => bullet || text.includes("\t")) || block.slice(0, -1).some((at) => isHeading(rows, at));
+    return its.length > 1 && (looksIt || (its.length > 2 && !its.every(({ text }) => tells(text) || saysNothing(text))));
+  };
+  return blocks.flatMap((block, index) => {
+    if (isList(block)) return [];
+    const [last, next] = [block.at(-1) ?? 0, blocks[index + 1]];
+    // "Misc:" with its list after an empty line.
+    const isAbove = next?.[0] === last + 1 && isList(next) && isHeading(rows, last);
+    return block.filter((at) => at !== last || !isAbove).map((at) => rows[at]?.line ?? 0);
+  });
 }
 
 // ---------------------------------------------------------------------------

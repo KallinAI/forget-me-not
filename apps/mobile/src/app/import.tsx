@@ -196,8 +196,8 @@ export default function ImportScreen() {
   }
 
   function read() {
-    const { dated, rest } = splitDated(note.text);
-    const lists = readPasted(rest);
+    const { dated, rest, alone } = splitDated(note.text);
+    const lists = readPasted(rest, alone);
     const isEmpty = ({ items }: { items: readonly { out: boolean }[] }) => items.every(({ out }) => out);
     if (dated.length === 0 && lists.every(isEmpty)) {
       setProblem("There is no list and no date in this text. Put each book, film or place on a line of its own, and the date in front of what happened.");

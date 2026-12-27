@@ -1,4 +1,4 @@
-import { asWritten, type DatedNote, noteKey, type NoteEntry, type ReadDetail, type ReadEntry, type TagDetailDTO, type ThingKind, type WorkMedium } from "@forget-me-not/schema";
+import { asWritten, type DatedNote, noteKey, type NoteEntry, type ReadDetail, type ReadEntry, type TagDetailDTO, tagOfTitle, type ThingKind, type WorkMedium } from "@forget-me-not/schema";
 import { norm } from "./draftThing";
 import { formatDate, plural } from "./format";
 
@@ -26,7 +26,7 @@ export const hasYear = ({ date }: Pick<DatedNote, "date">) => /^\d{4}/.test(date
 const withTitle = (tags: string[], title: string | null) => (title && !hasTag(tags, title) ? [title, ...tags] : tags);
 
 export function withEntries(note: ReviewedNote, entries: readonly ReadEntry[], state: "read" | "plain"): ReviewedNote {
-  const title = tagOf(note.under);
+  const title = tagOfTitle(note.under);
   return { ...note, state, entries: entries.map((entry) => ({ ...entry, tags: withTitle(entry.tags, title), date: note.date, out: false, off: [] })) };
 }
 /** Goes in the way it is written, without a model having read it. */
@@ -49,7 +49,7 @@ export function partsAsBefore(notes: readonly ReviewedNote[], before: readonly R
   return notes.map((note) => {
     const { state, entries, under } = its.get(note.key) ?? note;
     if (entries.length === 0) return note;
-    const [old, title] = [tagOf(under), tagOf(note.under)];
+    const [old, title] = [tagOfTitle(under), tagOfTitle(note.under)];
     const isOld = (tag: string) => old !== null && norm(tag) === norm(old);
     const retitled = (entry: ReviewedEntry): ReviewedEntry => {
       const tags = entry.tags.filter((tag) => !isOld(tag));
@@ -67,13 +67,6 @@ export const isOut = ({ entries }: ReviewedNote) => entries.length > 0 && entrie
 // ---------------------------------------------------------------------------
 
 export const hasTag = (tags: readonly string[], tag: string) => tags.some((one) => norm(one) === norm(tag));
-
-const GENERAL = /^(?:(?:my|the|daily|personal|old|life|food|a) )*(?:journal|diary|log|logs|notes?|days?|entries|memories|misc|stuff|calendar|timeline|things? (?:i|we) did|what (?:i|we) did)\b[^\p{L}]*$/iu;
-/** What the days under a title are tagged with: "Japan trip 2018" says something about them, "Journal 2018" does not. */
-export function tagOf(title: string | null): string | null {
-  const tag = (title ?? "").replace(/[:#]/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 50).trim();
-  return tag === "" || GENERAL.test(tag) || !/\p{L}{3,}/u.test(tag) ? null : tag;
-}
 
 /** The tags an entry comes in with. */
 export const tagsOn = ({ tags, off }: Pick<ReviewedEntry, "tags" | "off">) => tags.filter((tag) => !hasTag(off, tag));

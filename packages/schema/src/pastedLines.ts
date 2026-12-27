@@ -180,6 +180,22 @@ export function listWords(text: string): boolean {
   return FAVORITE.test(text) || TODO.test(text) || BIRTHDAYS.test(text) || sort || (BEST.test(text) && sort) || (DID.test(text) && dateIn(text) !== null) || /\blist\b/i.test(text);
 }
 
+/** "Board games: Catan (a classic), Ticket to Ride": a heading with its list right after it. */
+export function unrolled(rows: readonly Row[]): Row[] {
+  return rows.flatMap((row, at) => {
+    const [, name, rest] = /^([^:,()]{2,40}):\s+(\S.*)$/.exec(row.text) ?? [];
+    if (!name || !rest || row.bullet || !listWords(name) || (rows[at - 1] && !rows[at - 1]?.gap && !row.gap && !rest.includes(","))) return [row];
+    let depth = 0;
+    const cut = [...rest].map((sign) => {
+      if (sign === "(") depth++;
+      if (sign === ")") depth--;
+      return depth <= 0 && /[,;]/.test(sign) ? "\n" : sign;
+    });
+    const pieces = cut.join("").split("\n").map(tidy).filter((piece) => /[\p{L}\p{N}]/u.test(piece));
+    return [{ ...row, text: `${name}:`, gap: true }, ...pieces.map((text) => ({ ...row, text, bullet: true, gap: false, strong: false, level: 0 }))];
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Words
 // ---------------------------------------------------------------------------

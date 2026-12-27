@@ -74,6 +74,21 @@ export function firstLook(list: PastedList, mine: readonly ListDTO[], skip: bool
   return { ...first, first };
 }
 
+/** A line that stayed out, on the list after all. */
+export const takenIn = (item: PastedItem): PastedItem => ({ ...item, out: false, name: item.name || item.text.slice(0, 200) });
+/** Lines that were on no list from the start, like a title above some days or "Sent from my iPhone". */
+export const isLines = ({ heading, first }: ReviewedList) => !heading && first.skip;
+/** A list that was left out, on the page again. Lines that were on none come with it, since there is nothing else on it. */
+export const putBack = (list: ReviewedList): ReviewedList => ({ ...list, skip: false, items: list.first.skip ? list.items.map(takenIn) : list.items });
+
+/** What is said of a list that is left out. Lines that were on none go by their own words. */
+export function leftOut(list: ReviewedList): string {
+  if (!isLines(list)) return `“${list.heading || "The list without a name"}” is left out.`;
+  const lines = list.items.map(({ text }) => `“${text}”`);
+  if (lines.length === 1) return `${lines[0]} has no date and is on no list, so it is left out.`;
+  return `${lines.length > 3 ? `${lines.slice(0, 2).join(", ")} and ${lines.length - 2} more lines` : listed(lines)} have no date and are on no list, so they are left out.`;
+}
+
 /** What a line says besides the name, in a few words: "by Frank Herbert · 1965 · suggested by Sam". */
 export function aboutLine(item: PastedItem, list: PastedList): string {
   const sort = item.sort ?? list.sort;

@@ -10,6 +10,10 @@ export interface DatedText {
   right: [date: string, text: string][];
   /** What is left for the lists: their names, and what is on them. */
   lists?: Record<string, string[]>;
+  /** Lines that have no date and are on no list. */
+  aside?: string[];
+  /** The tag the days get from the title they are under. Null when it says nothing about them. */
+  tag?: string | null;
 }
 
 export const DATED: DatedText[] = [
@@ -343,5 +347,222 @@ Called Ben, 4/27`,
       ["2023-03-02", "saw Big Thief at the Fillmore"],
       ["2023-01-20", "jazz night w/ Dana"],
     ],
+  },
+  {
+    about: "a journal with its years and where it is from in the title",
+    text: `JOURNAL 2018-2019 (from the old phone)
+
+11/3/2018 - dinner with Dana at Joe's
+3/14/2019 - pie with Nell`,
+    right: [
+      ["2018-11-03", "dinner with Dana at Joe's"],
+      ["2019-03-14", "pie with Nell"],
+    ],
+    tag: null,
+  },
+  {
+    about: "a title that reads like a sentence",
+    text: `Diary, copied from my phone
+3/14/2019 - pie with Nell
+6/2/2019 - lunch with Dana`,
+    right: [
+      ["2019-03-14", "pie with Nell"],
+      ["2019-06-02", "lunch with Dana"],
+    ],
+    tag: null,
+  },
+  {
+    about: "notes from one year to another",
+    text: `My notes 2018 to 2019
+
+3/14/2019 - pie with Nell`,
+    right: [["2019-03-14", "pie with Nell"]],
+    tag: null,
+  },
+  {
+    about: "a title in two lines, and a word at the end",
+    text: `My journal
+everything I wrote down on the old phone
+
+3/14/2019 - pie with Nell
+
+Sent from my iPhone`,
+    right: [["2019-03-14", "pie with Nell"]],
+    aside: ["My journal", "everything I wrote down on the old phone", "Sent from my iPhone"],
+  },
+  {
+    about: "a trip in a title that reads like something that happened, and more of that sort",
+    text: `Trip to Lisbon with Dana
+
+4/2/2018 - landed late, soup at the hotel
+4/3/2018 - Time Out Market
+
+some of this is from memory
+the rest I looked up
+
+4/5/2018 - flew home`,
+    right: [
+      ["2018-04-02", "landed late, soup at the hotel"],
+      ["2018-04-03", "Time Out Market"],
+      ["2018-04-05", "flew home"],
+    ],
+    aside: ["Trip to Lisbon with Dana", "some of this is from memory", "the rest I looked up"],
+  },
+  {
+    about: "a line without a date between the days, and a list without a name after them",
+    text: `5/12/19 - dinner with Sam at Joe's
+
+from the blue notebook
+
+5/20/19 - saw Endgame
+5/21/19 - lunch with Priya
+
+- Dune
+- Emma`,
+    right: [
+      ["2019-05-12", "dinner with Sam at Joe's"],
+      ["2019-05-20", "saw Endgame"],
+      ["2019-05-21", "lunch with Priya"],
+    ],
+    lists: { "": ["Dune", "Emma"] },
+    aside: ["from the blue notebook"],
+  },
+  {
+    about: "a line between days that says no more than a title would",
+    text: `5/12/19 - dinner with Sam at Joe's
+
+that was it for the day
+
+5/20/19 - saw Endgame`,
+    right: [
+      ["2019-05-12", "dinner with Sam at Joe's"],
+      ["2019-05-20", "saw Endgame"],
+    ],
+    aside: ["that was it for the day"],
+  },
+  {
+    about: "small lists between days: in one line, with a heading of their own, and only two things",
+    text: `Misc:
+
+Dune
+Emma
+Walden
+
+3/14/2019 - pie with Nell
+
+- Heat
+- Past Lives
+
+4/2/2019 - lunch with Sam
+
+Board games: Catan, Ticket to Ride`,
+    right: [
+      ["2019-03-14", "pie with Nell"],
+      ["2019-04-02", "lunch with Sam"],
+    ],
+    lists: { Misc: ["Dune", "Emma", "Walden", "Heat", "Past Lives"], "Board games": ["Catan", "Ticket to Ride"] },
+  },
+  {
+    about: "a list among the days, and a word at the end",
+    text: `3/14/2019 - pie with Nell
+
+Books to read
+- Dune
+
+4/2/2019 - lunch with Sam
+
+Sent from my iPhone`,
+    right: [
+      ["2019-03-14", "pie with Nell"],
+      ["2019-04-02", "lunch with Sam"],
+    ],
+    lists: { "Books to read": ["Dune"] },
+    aside: ["Sent from my iPhone"],
+  },
+  {
+    about: "a trip with its year in front of the title",
+    text: `2018 Japan trip
+4/2 - landed in Tokyo, ramen at Ichiran
+4/3 - teamLab with Dana`,
+    right: [
+      ["2018-04-02", "landed in Tokyo, ramen at Ichiran"],
+      ["2018-04-03", "teamLab with Dana"],
+    ],
+    tag: "2018 japan trip",
+  },
+  {
+    about: "a season above its days",
+    text: `Winter 2018
+
+12/24 - gave Tessa a blanket
+1/2 - long walk with Theo
+
+Summer 2019
+6/2 - lunch with Dana at Joe's`,
+    right: [
+      ["2018-12-24", "gave Tessa a blanket"],
+      ["2019-01-02?", "long walk with Theo"],
+      ["2019-06-02", "lunch with Dana at Joe's"],
+    ],
+    tag: null,
+  },
+  {
+    about: "a holiday above its days",
+    text: `Christmas 2018
+12/24 - dinner at Grandma's
+12/25 - gave Omar a kettle`,
+    right: [
+      ["2018-12-24", "dinner at Grandma's"],
+      ["2018-12-25", "gave Omar a kettle"],
+    ],
+    tag: "christmas 2018",
+  },
+  {
+    about: "a title, and the season it was under it",
+    text: `Lisbon
+Spring 2018
+4/2 - landed late, soup at the hotel
+4/3 - Time Out Market with Dana`,
+    right: [
+      ["2018-04-02", "landed late, soup at the hotel"],
+      ["2018-04-03", "Time Out Market with Dana"],
+    ],
+    tag: "lisbon",
+  },
+  {
+    about: "a journal for each month, with the month in front",
+    text: `January 2019 journal
+
+1/3 - dinner with Sam
+1/5 - lunch with Priya
+
+February 2019 journal
+
+2/3 - hike with Theo`,
+    right: [
+      ["2019-01-03", "dinner with Sam"],
+      ["2019-01-05", "lunch with Priya"],
+      ["2019-02-03", "hike with Theo"],
+    ],
+    tag: null,
+  },
+  {
+    about: "a title above years, each with its days",
+    text: `Concerts
+
+2018
+3/2 - saw Big Thief at the Fillmore
+12/14 - The National with Ben
+
+2019
+1/20 - jazz night w/ Dana
+3/3 - Big Thief again`,
+    right: [
+      ["2018-03-02", "saw Big Thief at the Fillmore"],
+      ["2018-12-14", "The National with Ben"],
+      ["2019-01-20", "jazz night w/ Dana"],
+      ["2019-03-03", "Big Thief again"],
+    ],
+    tag: "concerts",
   },
 ];
