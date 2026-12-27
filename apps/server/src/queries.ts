@@ -131,6 +131,9 @@ const namedFor = (db: DbOrTx, thingId: string): SQL =>
       .where(and(eq(taggingValues.targetType, "entry"), eq(taggingValues.targetId, entries.id), eq(taggingValues.thingId, thingId))),
   );
 
+/** An entry that is about this thing in any way. */
+export const isAbout = (db: DbOrTx, thingId: string): SQL | undefined => or(linkedTo(db, thingId), namedFor(db, thingId));
+
 /**
  * The log, newest first. Only confirmed entries are part of the log, so those
  * are what you get unless you ask for another status.
@@ -148,7 +151,7 @@ export async function listEntries(
       and(
         eq(entries.ownerId, ownerId),
         eq(entries.status, filter.status ?? "confirmed"),
-        filter.thingId ? or(linkedTo(db, filter.thingId), namedFor(db, filter.thingId)) : undefined,
+        filter.thingId ? isAbout(db, filter.thingId) : undefined,
       ),
     )
     .orderBy(...newestFirst)
@@ -568,6 +571,9 @@ export async function thingHits(
   }));
 }
 
+/** So many entries come with the page of a thing. The others are asked for a page at a time, from the log. */
+const MOST_ENTRIES = 200;
+
 /** One thing with its history. Only confirmed entries count; suggestions are not part of the log. */
 export async function getThingPage(db: Db, ownerId: string, thingId: string): Promise<ThingPageDTO | null> {
   const [thing] = await listThings(db, ownerId, { id: thingId });
@@ -588,6 +594,8 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
 
   const dishes = thing.kind === "place" ? await thingHits(db, ownerId, { where: eq(things.placeId, thingId), limit: 200 }) : [];
   const [person] = thing.kind === "person" ? await thingHits(db, ownerId, { where: eq(things.id, thingId), limit: 1 }) : [];
+  // One more than is shown, to know whether there are others.
+  const its = await listEntries(db, ownerId, { thingId, limit: MOST_ENTRIES + 1 });
   return {
     thing,
     tags: thing.tags,
@@ -601,6 +609,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
     times: total?.times ?? 0,
     ...(person?.mentioned ? { mentioned: person.mentioned } : {}),
     dishes,
-    entries: await listEntries(db, ownerId, { thingId, limit: 200 }),
+    entries: its.slice(0, MOST_ENTRIES),
+    more: its.length > MOST_ENTRIES,
   };
 }

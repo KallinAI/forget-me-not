@@ -12,6 +12,8 @@ export const logQuery = z.object({
   /** Only entries with someone, somewhere, something eaten or drunk, or a film, book, show or game in them. */
   kind: z.enum(THING_KINDS).optional(),
   tag: z.string().trim().min(1).max(60).optional(),
+  /** Only what is about this person, place, dish or work, in any way. */
+  thing: z.uuid().toLowerCase().optional(),
   year: z.coerce.number().int().min(1).max(9999).optional(),
   /** Only what was on these days or between them. What is known only by its month or year counts when all of that is. */
   from: fullDate.optional(),

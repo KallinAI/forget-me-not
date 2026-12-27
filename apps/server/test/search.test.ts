@@ -277,6 +277,46 @@ describe("narrowing down", () => {
   });
 });
 
+describe("the page of somebody you have seen a lot", () => {
+  it("has the last times, says that there were more, and the log has those a page at a time", async () => {
+    const nell = randomUUID();
+    const pageOf = async (id: string) => (await (await ctx.get(`/api/things/${id}`, { cookie })).json()) as ThingPageDTO;
+    await save({ date: "2009-01-01", title: "Met Nell", newThings: [{ id: nell, kind: "person", name: "Nell Brandt" }], links: [{ thingId: nell, role: "with", detail: { medium: "in_person" } }] });
+    expect(await pageOf(nell)).toMatchObject({ times: 1, entries: [{ title: "Met Nell" }], more: false });
+
+    await ctx.pool.query("insert into entries (owner_id, day, date_precision, title) select $1, '2009-01-01'::date + n, 'day', 'Row ' || n from generate_series(1, 199) as n", [owner]);
+    const tie = () => ctx.pool.query("insert into entry_links (entry_id, thing_id, role, detail) select id, $1, 'with', '{\"medium\": \"in_person\"}' from entries where title like 'Row %' and not exists (select 1 from entry_links where entry_id = entries.id)", [nell]);
+    await tie();
+    // Exactly as many as there is room for are all of them.
+    expect(await pageOf(nell)).toMatchObject({ times: 200, entries: { length: 200 }, more: false });
+    await ctx.pool.query("insert into entries (owner_id, day, date_precision, title) select $1, '2009-01-01'::date + n, 'day', 'Row ' || n from generate_series(200, 234) as n", [owner]);
+    await tie();
+
+    const page = await pageOf(nell);
+    // An app from before shows what it always got: the last 200.
+    expect([page.times, page.entries.length, page.more, page.entries[0]?.title, page.entries.at(-1)?.title]).toEqual([235, 200, true, "Row 234", "Row 35"]);
+    const after = await search({ thing: nell, offset: "200" });
+    expect([after.entries.length, after.more, after.things, after.lists, after.texts]).toEqual([30, true, [], [], []]);
+    const last = await search({ thing: nell.toUpperCase(), offset: "230" });
+    expect([titles(last), last.more]).toEqual([["Row 4", "Row 3", "Row 2", "Row 1", "Met Nell"], false]);
+    expect(new Set([page, after, last].flatMap(({ entries }) => entries.map(({ id }) => id))).size).toBe(235);
+    // Nobody else gets to see any of it.
+    expect((await search({ thing: nell, offset: "200" }, strangerCookie)).entries).toEqual([]);
+    expect((await ctx.get("/api/log?thing=nell", { cookie })).status).toBe(400);
+    await ctx.pool.query("delete from entries where title like 'Row %' or title = 'Met Nell'");
+    await ctx.pool.query("delete from things where id = $1", [nell]);
+  });
+
+  it("has the same entries as the log has of them, a mention and a present for them included", async () => {
+    const present = await save({ date: "2026-12-02", title: "Knitted a hat", tags: ["gift"], tagValues: [{ tag: "gift", detail: "To", thingId: ids.grandma }] });
+    const its = ["Knitted a hat", "Called Grandma", "Went hiking up the ridge", "Dinner at Joe's"];
+    expect(titles(await search({ thing: ids.grandma }))).toEqual(its);
+    expect(((await (await ctx.get(`/api/things/${ids.grandma}`, { cookie })).json()) as ThingPageDTO).entries.map(({ title }) => title)).toEqual(its);
+    expect(titles(await search({ thing: ids.grandma, year: "2026" }))).toEqual(its.slice(0, 2));
+    await ctx.app.request(`/api/entries/${present.id}`, { method: "DELETE", headers: { cookie } });
+  });
+});
+
 describe("notes and what was told about a day", () => {
   beforeAll(async () => {
     await note("2026-11-02", "Try the dumplings at the new place on 5th, Sam says they are the best in town");

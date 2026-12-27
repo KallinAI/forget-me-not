@@ -94,6 +94,45 @@ const rows = await page.getByRole("link", { name: /^Open / }).filter({ visible: 
 say("whoever you saw comes first, and an author last", JSON.stringify(rows.filter((row) => /^(?:Alex|Mirela|Sam|Octavia) /.test(row))) === JSON.stringify(["Alex Okafor. Last seen in person Nov 7, 2025 · 2 times", "Mirela Sands. Last seen in person Nov 5, 2025", "Alex Reyes. Last seen in person Oct 20, 2025", "Sam Rivera. Nothing logged in person yet", "Octavia Butler. Mentioned Nov 3, 2025"]), JSON.stringify(rows));
 await shot("people-all");
 
-say("no errors on the page", errors.length === 0, errors.join(" | "));
+// ── Somebody you have seen more often than a page has room for ─────────────
+// A month each, since the assistant reads what has a whole date.
+const nell = crypto.randomUUID();
+const TIMES = 231;
+await page.evaluate(async ({ nell, TIMES }) => {
+  const save = (at) => fetch(`/api/entries/${crypto.randomUUID()}`, {
+    method: "PUT",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ date: `${1990 + Math.floor(at / 12)}-${String((at % 12) + 1).padStart(2, "0")}`, title: `Rowing ${at + 1}`, newThings: at === 0 ? [{ id: nell, kind: "person", name: "Nell Brandt" }] : [], links: [{ thingId: nell, role: "with", detail: { medium: "in_person" } }] }),
+  });
+  await save(0);
+  for (let at = 1; at < TIMES; at += 10) await Promise.all(Array.from({ length: Math.min(10, TIMES - at) }, (_, more) => save(at + more)));
+}, { nell, TIMES });
+await page.goto(`${base}/thing/${nell}`, { waitUntil: "networkidle" });
+const rowed = () => page.getByText(/^Rowing /).filter({ visible: true }).allTextContents();
+/** How many entries are shown below the first card, which names the last one as well. */
+const count = async () => (await rowed()).length - 1;
+const more = () => button("Show more");
+say("somebody you saw very often: the last 200 times, and that there are more", await seen(`Seen in person ${TIMES} times`, true) && await count() === 200 && (await rowed()).at(-1) === "Rowing 32" && await more().count() === 1, `${await count()}`);
+await more().scrollIntoViewIfNeeded();
+await shot("people-more");
+// The app asks twice before it gives up.
+await page.route("**/api/log?*", (route) => route.abort(), { times: 2 });
+await more().click();
+say("when that does not work it says so, right where you pressed", await seen("Could not reach the server.") && await count() === 200 && await more().count() === 1);
+await more().scrollIntoViewIfNeeded();
+await shot("people-more-failed");
+await more().click();
+say("they come a page at a time", await until(async () => await count() === 230) && await more().count() === 1 && !(await has("Could not reach the server.")), `${await count()}`);
+await more().click();
+say("down to the first one, and then there is no more to show", await until(async () => await count() === TIMES) && (await rowed()).at(-1) === "Rowing 1" && await more().count() === 0, `${await count()}`);
+await link("Edit Rowing 1").click();
+await box("Title").fill("Rowing for the first time");
+await button("Save").click();
+say("one that you change all the way down there is changed on the page, and nothing is folded up again", await seen("Rowing for the first time", true) && await until(async () => await count() === TIMES), `${await count()}`);
+await shot("people-more-changed");
+
+// The browser itself counts the answers that were cut off.
+say("no errors on the page", errors.filter((error) => !error.includes("net::ERR_FAILED")).length === 0, errors.join(" | "));
 await browser.close();
 process.exit(failed ? 1 : 0);

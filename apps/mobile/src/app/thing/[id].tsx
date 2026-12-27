@@ -1,5 +1,5 @@
 import { catalogPage, type LookupHit, nextBirthday, type PersonData, type PlaceData, type ThingDTO, type ThingKind, type ThingPageDTO, UNKNOWN_DATE, type WorkData } from "@forget-me-not/schema";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useRef, useState } from "react";
@@ -183,14 +183,42 @@ function Thing({ page, theme }: { page: ThingPageDTO; theme: Theme }) {
         </View>
       ) : null}
 
-      <View style={styles.section}>
-        <Text style={styles.heading}>In your log</Text>
-        {page.entries.length === 0 ? <Text style={styles.muted}>Nothing yet.</Text> : null}
-        {page.entries.map((entry) => (
-          <EntryCard key={entry.id} entry={entry} />
-        ))}
-      </View>
+      <InLog page={page} theme={theme} />
     </>
+  );
+}
+
+/** Every entry about it, the newest first. Of many the last ones come with the page, and the ones before them when you ask for more. */
+function InLog({ page: { thing, entries: last, more }, theme }: { page: ThingPageDTO; theme: Theme }) {
+  const styles = makeStyles(theme);
+  const [asked, setAsked] = useState(false);
+  const before = useInfiniteQuery({
+    queryKey: ["log", "about", thing.id],
+    queryFn: ({ pageParam }) => api.log({ thing: thing.id, offset: pageParam }),
+    initialPageParam: last.length,
+    getNextPageParam: ({ more: isMore }, pages) => (isMore ? pages.reduce((count, { entries }) => count + entries.length, last.length) : undefined),
+    enabled: asked,
+  });
+  // Once there are no more than came with the page, what was asked for earlier is out of date.
+  const others = (more && before.data?.pages.flatMap(({ entries }) => entries)) || [];
+  // An entry saved between two pages moves the rest down by one, and would show up twice.
+  const entries = [...new Map([...last, ...others].map((entry) => [entry.id, entry])).values()];
+  const isLoading = before.isLoading || before.isFetchingNextPage;
+
+  return (
+    <View style={styles.section}>
+      <Text style={styles.heading}>In your log</Text>
+      {entries.length === 0 ? <Text style={styles.muted}>Nothing yet.</Text> : null}
+      {entries.map((entry) => (
+        <EntryCard key={entry.id} entry={entry} />
+      ))}
+      {more && (before.data === undefined || before.hasNextPage) ? (
+        <View style={styles.more}>
+          {before.error && !isLoading ? <Text style={styles.problem}>{before.error.message}</Text> : null}
+          <TextLink label={isLoading ? "Loading…" : "Show more"} disabled={isLoading} onPress={() => (asked ? void before.fetchNextPage() : setAsked(true))} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -295,6 +323,7 @@ function makeStyles(theme: Theme) {
     lastDate: { color: theme.text, fontSize: 22, fontWeight: "700" },
     body: { color: theme.text, fontSize: 15, lineHeight: 22 },
     section: { gap: space.sm },
+    more: { alignItems: "center", gap: space.sm, paddingVertical: space.md },
     heading: { ...heading, color: theme.text },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });

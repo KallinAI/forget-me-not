@@ -5,7 +5,7 @@ import { words } from "./assist/match.ts";
 import type { Db } from "./db/client.ts";
 import { days, entries, entryLinks, entryWords, listItems, lists, logWords, media, notes, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
-import { dishPlace, hydrateEntries, isWithin, newestFirst, thingHits } from "./queries.ts";
+import { dishPlace, hydrateEntries, isAbout, isWithin, newestFirst, thingHits } from "./queries.ts";
 
 /**
  * Looking through the log. Words are looked for in everything an entry says:
@@ -159,6 +159,7 @@ const fitting = (db: Db, ownerId: string, query: LogQuery, look: Look | null) =>
         )
       : undefined,
     query.tag ? entriesTagged(ownerId, query.tag) : undefined,
+    query.thing ? isAbout(db, query.thing) : undefined,
     look ? entriesSaying(db, ownerId, look) : undefined,
   );
 

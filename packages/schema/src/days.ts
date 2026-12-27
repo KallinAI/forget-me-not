@@ -204,8 +204,10 @@ export interface ThingPageDTO {
   mentioned?: MentionsDTO;
   /** For a place: the dishes that belong to it, with how you found them. The last one you had comes first. */
   dishes: ThingHit[];
-  /** Confirmed entries linked to it in any way, newest first. */
+  /** Confirmed entries linked to it in any way, newest first. Where there are many, only the first ones. */
   entries: EntryDTO[];
+  /** There are more entries after these. The log has them: `LogQuery` with `thing` and how many are here already as `offset`. */
+  more: boolean;
 }
 
 /** Sent back when a new thing has the same name as one already in the log, so you can say which you meant. */
