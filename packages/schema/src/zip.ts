@@ -19,6 +19,9 @@ export async function textsInZip(zip: Blob, isWanted: (path: string) => boolean)
   return texts;
 }
 
+/** What the files in it are called, with their folders. None when it is no zip file. */
+export const pathsInZip = async (zip: Blob): Promise<string[]> => (await filesIn(zip)).map(({ path }) => path);
+
 interface InZip {
   path: string;
   at: number;

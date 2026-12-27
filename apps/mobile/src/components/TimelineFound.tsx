@@ -4,6 +4,7 @@ import { type ReactNode, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { listed, plural } from "@/lib/format";
+import { FILE_HEADINGS } from "@/lib/importText";
 import { mapLink, usuallyThere } from "@/lib/timeline";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type Offer, Offers, pickedOf, spanOf, StartWith, type Turned } from "./Offers";
@@ -51,7 +52,7 @@ export function TimelineCard({ onPick, isReading, wrong }: { onPick: () => void;
   const styles = makeStyles(theme);
   return (
     <View style={styles.card}>
-      <Text style={styles.heading}>Google Timeline</Text>
+      <Text style={styles.heading}>{FILE_HEADINGS.timeline}</Text>
       <Text style={styles.text}>Where you were over the years, if your phone kept track of it: trips, the places in your log, and others you kept going back to. You pick what counts.</Text>
       <View style={styles.steps}>
         <Text style={styles.text}>

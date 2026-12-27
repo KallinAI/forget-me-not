@@ -1,6 +1,6 @@
 // Bringing in a Goodreads library, in a real browser.
 //   node import.mjs <base> <email> <stack log> <shots folder> <folder with the made-up exports>
-import { open } from "./session.mjs";
+import { isUnder, open } from "./session.mjs";
 const [base, email, logFile, shots, files] = process.argv.slice(2);
 const { browser, context, page } = await open({ base, email, logFile });
 const errors = [];
@@ -50,11 +50,16 @@ await shot("200-import-start");
 
 // ── A file that is not one ─────────────────────────────────────
 await pick("Pick the Goodreads file", "not-goodreads.csv");
-say("a file that is something else is refused in words", await seen("This file cannot come in as it is"));
-console.log("     ", (await main()).split("\n").filter((l) => /Goodreads|Line/.test(l)).join(" | "));
+say("a file that is something else is refused in words", await seen("This is not a Goodreads library export. Pick the file you downloaded there, as it is.", true));
+say("right under the button, where you see it", await isUnder(button("Pick the Goodreads file"), visible("This is not a Goodreads library export.")));
 say("and there is no button to import it", (await button("Import").count()) === 0);
 await shot("201-not-goodreads");
-await button("Pick another file").click();
+await pick("Pick a file", "goodreads_library_export.csv");
+say("the one from Goodreads picked in the last place says where it belongs", await seen("This is a file from Goodreads. Pick it above, under “Goodreads”.", true));
+say("under the button that was pressed, and nowhere else", (await isUnder(button("Pick a file"), visible("This is a file from Goodreads."))) && !(await has("This is not a Goodreads library export.")));
+await shot("201-elsewhere");
+await pick("Pick the Timeline file", "goodreads_library_export.csv");
+say("and so it does for the Timeline", (await gone("There is no", false)) && (await until(async () => isUnder(button("Pick the Timeline file"), visible("This is a file from Goodreads. Pick it above, under “Goodreads”.", true)))));
 await pick("Pick the Goodreads file", "broken.csv");
 say("a broken line is named", await seen("Line 3"));
 await shot("202-broken");

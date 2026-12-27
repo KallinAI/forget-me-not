@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { type DayDTO, type EntryDTO, type ListPageDTO, type NewThing, type NoteUploadResult, parseImportText, type TagPageDTO, textInZip, textsInZip, type ThingPageDTO } from "@forget-me-not/schema";
+import { type DayDTO, type EntryDTO, type ListPageDTO, type NewThing, type NoteUploadResult, parseImportText, type TagPageDTO, textInZip, textsInZip, type ThingPageDTO, whichZip } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ZipFile } from "yazl";
@@ -626,6 +626,15 @@ describe("a zip file", () => {
     expect(await textsInZip(zip, (path) => path.endsWith(".json"))).toEqual(months.map((name) => `${name} ${words}`));
     expect(await textsInZip(zip, () => false)).toEqual([]);
     expect(await textsInZip(new Blob([words]), () => true)).toEqual([]);
+  });
+
+  it("is known by what is in it", async () => {
+    const holding = (...paths: string[]) => zipped((zip) => paths.forEach((path) => zip.addBuffer(Buffer.from("x"), path)));
+    expect(await whichZip(await holding("READ ME.txt", "log.jsonl"))).toBe("clio");
+    expect(await whichZip(await holding("forget-me-not-2026-12-22/log.jsonl"))).toBe("clio");
+    expect(await whichZip(await holding("Takeout/Location History (Timeline)/Records.json", "Takeout/Location History (Timeline)/Semantic Location History/2019/2019_MAY.json"))).toBe("timeline");
+    expect(await whichZip(await holding("Takeout/Keep/note.json", "other-log.jsonl"))).toBeNull();
+    expect(await whichZip(new Blob([words]))).toBeNull();
   });
 
   it("is nothing without the file, or when it is no zip file", async () => {

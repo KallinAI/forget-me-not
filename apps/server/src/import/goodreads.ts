@@ -1,4 +1,4 @@
-import { checkImport, type ImportLineError, type ParsedImport, parsePartialDate, type Reaction, UNKNOWN_DATE } from "@forget-me-not/schema";
+import { checkImport, GOODREADS_COLUMNS, type ImportLineError, type ParsedImport, parsePartialDate, type Reaction, UNKNOWN_DATE } from "@forget-me-not/schema";
 import { readCsv } from "./csv.ts";
 
 /**
@@ -6,9 +6,6 @@ import { readCsv } from "./csv.ts";
  * one you read an entry, with its date if there is one, and the shelves become
  * lists and tags.
  */
-
-/** Without these it is another file. */
-const NEEDED = ["Book Id", "Title", "Author", "Exclusive Shelf"] as const;
 
 /** Goodreads says itself what its stars mean: "did not like it", "it was ok", "liked it", "really liked it", "it was amazing". */
 const STARS: Record<number, Reaction> = { 1: "disliked", 2: "fine", 3: "liked", 4: "liked", 5: "loved" };
@@ -86,7 +83,7 @@ function inOrder(shelf: OnShelf[], ranked: boolean): unknown[] {
 export function readGoodreads(text: string): ParsedImport {
   const [head, ...table] = readCsv(text);
   const columns = new Map((head?.values ?? []).map((name, index) => [name.trim(), index]));
-  const missing = NEEDED.filter((name) => !columns.has(name));
+  const missing = GOODREADS_COLUMNS.filter((name) => !columns.has(name));
   if (missing.length > 0) {
     return checkImport([{ line: 1, json: { type: "header", format: 1, source: "goodreads" } }], [{ line: 1, message: `This is not a Goodreads library export. It has no column called "${missing[0]}".` }]);
   }

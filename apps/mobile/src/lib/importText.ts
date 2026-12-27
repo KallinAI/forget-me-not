@@ -1,4 +1,4 @@
-import { EXPORT_SOURCE, type ImportBatchDTO, type ImportCounts, type ImportDouble, type ImportReport, isDay, PHOTOS_SOURCE, type ThingKind, TIMELINE_SOURCE, type WorkMedium } from "@forget-me-not/schema";
+import { EXPORT_SOURCE, type FileSort, type ImportBatchDTO, type ImportCounts, type ImportDouble, type ImportReport, isDay, PHOTOS_SOURCE, type ThingKind, TIMELINE_SOURCE, type WorkMedium } from "@forget-me-not/schema";
 import { WORKS } from "./answerText";
 import { formatBirthday, formatDate, listed, plural } from "./format";
 
@@ -15,6 +15,16 @@ const SOURCES: Record<string, string> = { goodreads: "Goodreads", notes: "Your n
 export function sourceName(source: string | null, within = false): string {
   const name = source ? (SOURCES[source] ?? source) : "The file";
   return within ? name.replace(/^(?:Your|The|A) /, (word) => word.toLowerCase()) : name;
+}
+
+/** What stands above the button for each file, in the order they have on the page. */
+export const FILE_HEADINGS: Record<FileSort, string> = { goodreads: "Goodreads", timeline: "Google Timeline", clio: "A Forget Me Not export, or a file like it" };
+const WHAT_IT_IS: Record<FileSort, string> = { goodreads: "This is a file from Goodreads.", timeline: "This is a Google Timeline.", clio: "This is a Forget Me Not export." };
+
+/** Said of a file that was picked where another one belongs. */
+export function belongsElsewhere(sort: FileSort, picked: FileSort): string {
+  const order = Object.keys(FILE_HEADINGS);
+  return `${WHAT_IT_IS[sort]} Pick it ${order.indexOf(sort) < order.indexOf(picked) ? "above" : "below"}, under “${FILE_HEADINGS[sort]}”.`;
 }
 
 const ofKind = (count: number, kind: ThingKind, medium: WorkMedium | null) => plural(count, ...(kind === "work" ? WORKS[medium ?? "other"] : KINDS[kind]));

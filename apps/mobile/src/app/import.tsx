@@ -17,7 +17,7 @@ import { api } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { askUntilDone } from "@/lib/drafts";
 import { dateOf, formatDate, today } from "@/lib/format";
-import { calledBy, comesIn, counts, importName, sourceName } from "@/lib/importText";
+import { calledBy, comesIn, counts, FILE_HEADINGS, importName, sourceName } from "@/lib/importText";
 import { daysName, entriesOf, hasYear, partsAsBefore, toReview } from "@/lib/oldNotes";
 import { firstLook, pastedName } from "@/lib/pasted";
 import { backToText, changeDays, changePastedNote, type Pasted, pastedNoteIsIn, readDays, usePastedNote } from "@/lib/pastedNote";
@@ -27,7 +27,6 @@ import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
 const GOODREADS_PAGE = "https://www.goodreads.com/review/import";
-const ACCEPTS: Record<ImportFormat, string> = { goodreads: ".csv,text/csv", clio: ".zip,.jsonl,.ndjson,.txt" };
 
 /** What went wrong, and the card with the button you pressed. */
 interface Problem {
@@ -174,7 +173,7 @@ export default function ImportScreen() {
   async function pick(format: ImportFormat) {
     setProblem(null);
     try {
-      const file = await pickFile(ACCEPTS[format]);
+      const file = await pickFile(format);
       if (!file) return;
       bring.reset();
       setSaidHere({});
@@ -264,7 +263,7 @@ export default function ImportScreen() {
           {canPickFile ? (
             <>
               <View style={styles.card}>
-                <Text style={styles.heading}>Goodreads</Text>
+                <Text style={styles.heading}>{FILE_HEADINGS.goodreads}</Text>
                 <Text style={styles.text}>Your books, when you read them and what you thought of them, and your shelves as lists.</Text>
                 <View style={styles.steps}>
                   <Text style={styles.text}>
@@ -301,8 +300,8 @@ export default function ImportScreen() {
               {connections.data?.immich.available ? <PhotosCard isConnected={connections.data.immich.connected} onStart={lookAtPhotos} /> : null}
               <TimelineCard onPick={() => void pickFromTimeline()} isReading={opening} wrong={wrongIn("timeline")} />
               <View style={styles.card}>
-                <Text style={styles.heading}>A Forget Me Not export, or a file like it</Text>
-                <Text style={styles.text}>What you downloaded below, to bring back what is gone from your log. Or records from anywhere else, one on each line. The project's PLAN.md describes the format.</Text>
+                <Text style={styles.heading}>{FILE_HEADINGS.clio}</Text>
+                <Text style={styles.text}>What you downloaded below, to bring back what is gone from your log. Or records from anywhere else, one on each line, the way that file has them.</Text>
                 <BigButton label="Pick a file" onPress={() => void pick("clio")} quiet />
                 {wrongIn("clio")}
               </View>

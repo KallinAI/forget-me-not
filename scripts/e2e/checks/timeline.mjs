@@ -22,10 +22,11 @@ const api = (method, path, body) => page.evaluate(async ({ method, path, body })
   return { status: res.status, json: await res.json().catch(() => null) };
 }, { method, path, body });
 const put = async (path, body) => { const r = await api("PUT", path, body); if (r.status >= 300) throw new Error(`${path}: ${JSON.stringify(r)}`); return r.json; };
-async function pick(...names) {
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button("Pick the Timeline file", true).click()]);
+async function pickAt(label, ...names) {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), button(label, true).click()]);
   await chooser.setFiles(names.map((name) => `${files}/${name}`));
 }
+const pick = (...names) => pickAt("Pick the Timeline file", ...names);
 /** How many entries would come in, once the page has settled on a number. */
 async function count() {
   await page.waitForTimeout(150);
@@ -57,6 +58,17 @@ await pick("no-timeline.zip");
 say("so does a zip file without one", await seen("There is no Timeline in this zip file."));
 await pick("shopping.txt");
 say("and something else altogether", await seen("That is no Timeline file, or only a part of one."));
+
+// ---- A Timeline where another file belongs
+await pickAt("Pick a file", "Timeline.json");
+say("a Timeline picked in the last place says where it belongs", await until(() => isUnder(button("Pick a file", true), visible("This is a Google Timeline. Pick it above, under “Google Timeline”.", true))));
+await pickAt("Pick the Goodreads file", "takeout-001.zip");
+say("so does a download from Google picked in the first", await until(() => isUnder(button("Pick the Goodreads file", true), visible("This is a Google Timeline. Pick it below, under “Google Timeline”.", true))));
+await pickAt("Pick a file", "no-timeline.zip");
+say("and another zip file is only no log", await seen("There is no log in this zip file. Pick one that you downloaded from Forget Me Not.", true));
+await pickAt("Pick a file", "shopping.txt");
+say("a note is sent to where notes belong", await seen("There is no log in this file. Pick one that you downloaded from Forget Me Not. If it is a note, paste it above, under “Your notes”.", true));
+await shot("360-elsewhere");
 
 // ---- The one a phone exports
 const requests = [];

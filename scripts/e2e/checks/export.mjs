@@ -78,9 +78,9 @@ await api("DELETE", `/api/entries/${gift}`);
 await api("DELETE", "/api/tags/gift");
 await put("/api/tags/trail", { name: "walk" });
 await put("/api/days/2026-12-20/journal", { text: "Cake with Pat, and then to the movies." });
-const pick = async (file) => {
+const pick = async (file, label = "Pick a file") => {
   const chooser = page.waitForEvent("filechooser");
-  await button("Pick a file").click();
+  await button(label).click();
   await (await chooser).setFiles(file);
 };
 await pick(zip);
@@ -121,6 +121,13 @@ await pick(`${folder}/broken.zip`);
 await page.waitForTimeout(300);
 say("and so is what is no zip file", await has("There is no log in this zip file. Pick one that you downloaded from Forget Me Not.", true));
 await shot("325-refused");
+
+// ── Picked where another file belongs ──────────────────────────
+const HERE = "This is a Forget Me Not export. Pick it below, under “A Forget Me Not export, or a file like it”.";
+await pick(zip, "Pick the Goodreads file");
+say("picked where the one from Goodreads belongs, it says where it does", await until(() => isUnder(button("Pick the Goodreads file"), visible(HERE, true))));
+await pick(`${folder}/log/log.jsonl`, "Pick the Timeline file");
+say("and so do its records where the Timeline belongs", await until(() => isUnder(button("Pick the Timeline file"), visible(HERE, true))));
 
 // ── Undone, and on a small screen ──────────────────────────────
 await page.getByRole("button", { name: /Undo the import of A Forget Me Not export/ }).filter({ visible: true }).first().click();
