@@ -62,7 +62,7 @@ const h = {
   person: NEW(), place: NEW(), dish: NEW(), work: NEW(), entry: NEW(), older: NEW(), detail: NEW(),
   list: NEW(), item: NEW(), line: NEW(), ranked: NEW(), first: NEW(), second: NEW(),
   noteClient: NEW(), photoClient: NEW(), soundClient: NEW(), note: "", photo: "", sound: "", entryOfNote: "",
-  question: "", choice: "", birthday: "", group: NEW(), face: NEW(), inImmich: "", alone: "", share: NEW(), batch: NEW(), calendar: "", filled: NEW(), giftShare: NEW(),
+  question: "", choice: "", birthday: "", leftOut: "", group: NEW(), face: NEW(), inImmich: "", alone: "", share: NEW(), batch: NEW(), calendar: "", filled: NEW(), giftShare: NEW(),
 };
 /** Theirs. */
 const t = { person: NEW(), place: NEW(), nobody: NEW(), entry: NEW(), list: NEW(), item: NEW(), other: NEW(), ranked: NEW(), rankedItem: NEW(), note: "", entryOfNote: "", question: "", chosen: "", choice: "", typed: "", group: NEW(), detail: NEW(), batch: NEW(), calendar: "", id: "" };
@@ -179,7 +179,8 @@ beforeAll(async () => {
   lined.named.set("Swim with Zoe", { people: ["Zoe"] });
   await write("2026-05-05", "Swim with Zoe");
   const zoe = (await day("2026-05-05")).asked[0];
-  await send("POST", `/api/questions/${zoe?.id}`, { answer: "nobody" });
+  h.leftOut = zoe?.id ?? "";
+  await send("POST", `/api/questions/${h.leftOut}`, { answer: "nobody" });
   await write("2026-05-04", "Dana Whitfield's birthday is March 14");
   h.birthday = (await day("2026-05-04")).notes.flatMap(({ birthdays }) => birthdays)[0]?.id ?? "";
 
@@ -360,7 +361,7 @@ describe("somebody else's log", () => {
     /** What is sent, and what may come back. */
     const tries: Try[] = [
       // Without an id: only ever one's own.
-      ...["/me", "/things", "/birthdays", "/holidays?today=2026-07-01", "/entries", "/log", "/log?q=secret", "/log?tag=gift", "/log/all", "/log/all?q=secret", "/log/filters", "/log/on-this-day?date=2027-05-01", "/trips?today=2026-12-24", "/trips?from=2018-01-01&to=2018-12-31&today=2026-12-24", "/tags", "/tags/gift", "/tags/gift/older", "/lists", `/lists/${t.list}`, `/lists/${t.ranked}`, `/things/${t.person}`, `/things/${t.place}`, "/export", "/questions", "/days", `/days/${DATE}`, `/days/${DATE}/photos`, `/days/${DATE}/events`, "/days/2026-05-06", `/days/${TODAY}`, "/notes", "/shares", "/imports", "/imports/photos", "/imports/photos?from=2010", "/photo-groups", "/connections"].map((path): [string, string, unknown, number] => ["GET", path, undefined, 200]),
+      ...["/me", "/things", "/birthdays", "/holidays?today=2026-07-01", "/entries", "/log", "/log?q=secret", "/log?tag=gift", "/log/all", "/log/all?q=secret", "/log/filters", "/log/on-this-day?date=2027-05-01", "/trips?today=2026-12-24", "/trips?from=2018-01-01&to=2018-12-31&today=2026-12-24", "/tags", "/tags/gift", "/tags/gift/older", "/lists", `/lists/${t.list}`, `/lists/${t.ranked}`, `/things/${t.person}`, `/things/${t.place}`, "/export", "/questions", "/left-out", "/days", `/days/${DATE}`, `/days/${DATE}/photos`, `/days/${DATE}/events`, "/days/2026-05-06", `/days/${TODAY}`, "/notes", "/shares", "/imports", "/imports/photos", "/imports/photos?from=2010", "/photo-groups", "/connections"].map((path): [string, string, unknown, number] => ["GET", path, undefined, 200]),
       ["POST", "/log/ask", { question: "When did I last see Mirela?", today: DATE }, 200],
       ["GET", "/reading", undefined, 200, /"waiting":0/],
       ["GET", "/log/filters", undefined, 200, /"years":\[2026,2015\]/, /"kinds":\{"person":5,"place":1,"dish":0,"work":0\}/],
@@ -386,6 +387,7 @@ describe("somebody else's log", () => {
       ["PUT", `/things/${h.work}/catalog`, { catalog: { source: "openlibrary", id: "OL1W" }, title: "Theirs now", medium: "book", creators: [], year: null, cover: null }, 404],
       ["DELETE", `/things/${h.work}/catalog`, undefined, 404],
       ["DELETE", `/birthdays/${h.birthday}`, undefined, 404],
+      ["DELETE", `/left-out/${h.leftOut}`, undefined, 404],
       ["POST", `/things/${h.person}/same-as`, { id: t.person }, 404],
       ["POST", `/things/${t.person}/same-as`, { id: h.person }, 404],
       ["DELETE", `/things/${h.person}`, undefined, 404],

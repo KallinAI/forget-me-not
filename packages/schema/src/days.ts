@@ -7,7 +7,7 @@ import type { NamedOnListDTO, OnListDTO, RankOfferDTO, TickOfferDTO } from "./li
 import type { MentionsDTO, ThingHit } from "./log.ts";
 import { type CatalogRef, catalogRef } from "./lookup.ts";
 import type { NoteDTO } from "./notes.ts";
-import type { AskedDTO } from "./questions.ts";
+import type { AskedDTO, LeftOutDTO } from "./questions.ts";
 import { MOST_TAG_VALUES, tagValueSave } from "./tags.ts";
 import { thingDataByKind, thingKind } from "./things.ts";
 
@@ -158,6 +158,8 @@ export interface DayDTO {
   entries: EntryDTO[];
   /** What the assistant was not sure about in them. */
   asked: AskedDTO[];
+  /** Whom you left out when you were asked about them. */
+  leftOut: (LeftOutDTO & { entryId: string })[];
   /** Things on your lists that an entry of this day may have finished. Nothing is ticked off without asking. */
   ticks: TickOfferDTO[];
   /** Questions about ranked lists: where something from this day goes, and at most one about a provisional place. */

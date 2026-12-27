@@ -61,6 +61,7 @@ import { answerAsked as answerFromLog } from "./answer.ts";
 import { answerAsked, confirmGuesses, openQuestions } from "./assist/clarify.ts";
 import { heldUp, type ModelTrouble } from "./assist/fill.ts";
 import { namesInLog, stillBegin, tagsInUse } from "./assist/known.ts";
+import { leftOutNames, takeBackLeftOut } from "./assist/leftOut.ts";
 import { readOldNote } from "./assist/oldNote.ts";
 import { askingWhile, type Assistant, AssistantProblem, NoLongerThere } from "./assist/provider.ts";
 import { takeOffBirthday } from "./assist/seeToBirthdays.ts";
@@ -616,6 +617,16 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
       } catch (error) {
         return refused(c, error);
       }
+      return c.json({ ok: true });
+    })
+    // Names that you said to leave out from now on.
+    .get("/left-out", async (c) => c.json(await leftOutNames(db, c.get("user").id)))
+    // Takes that back for one of them, by any question that was answered so.
+    .delete("/left-out/:id", async (c) => {
+      const id = anId.safeParse(c.req.param("id"));
+      if (!id.success) return c.json({ error: "Bad id" }, 400);
+      if (!(await takeBackLeftOut(db, c.get("user").id, id.data))) return c.json({ error: "That is not there any more." }, 404);
+      onNoteWaiting?.();
       return c.json({ ok: true });
     })
     // A day: its entries, the questions about them, and the notes they came from.

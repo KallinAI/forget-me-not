@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, EntryDTO, LogDTO, QuestionQueueDTO, ShareLookDTO, ThingDTO, ThingPageDTO } from "@forget-me-not/schema";
+import type { AskedDTO, EntryDTO, LeftOutDTO, LogDTO, QuestionQueueDTO, ShareLookDTO, ThingDTO, ThingPageDTO } from "@forget-me-not/schema";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { answer, ctx, day, form, get, known, labels, lined, said, send, valueOf, write } from "./note-bench.ts";
+import { answer, at, change, ctx, day, form, get, known, labels, lined, read, save, said, send, valueOf, work, write } from "./note-bench.ts";
 
 /**
  * Whom a name in a note means: the assistant's best guess is on the entry at
@@ -382,6 +382,149 @@ describe("a guess that is still one", () => {
     const entry = await entryOf("2026-06-06", "Gave Nell a bowl");
     expect(said(entry)).toEqual([]);
     expect(entry?.tagValues.find(({ name }) => name === "To")).toMatchObject({ thing: null, words: "Nell" });
+  });
+});
+
+describe("a name you left out", () => {
+  const leaveOut = async (date: string) => {
+    const [question] = await askedOn(date);
+    await answer(question, valueOf(question, "Leave out"));
+  };
+  const leftOutOn = async (date: string) => (await day(date)).leftOut;
+  const leftOut = async () => (await get<LeftOutDTO[]>("/api/left-out")).map(({ name }) => name);
+  const takeBack = async (date: string) => {
+    const [one] = await leftOutOn(date);
+    await send("DELETE", `/api/left-out/${one?.id}`);
+    await ctx.settled();
+    return one?.id;
+  };
+
+  it("is said on the day, and can be taken back", async () => {
+    await withSome("2026-07-01", "Kites with Renske", "Renske");
+    expect(await leftOutOn("2026-07-01")).toEqual([]);
+    await leaveOut("2026-07-01");
+    expect((await leftOutOn("2026-07-01")).map(({ name }) => name)).toEqual(["Renske"]);
+    expect(await leftOut()).toContain("Renske");
+    expect(await people()).not.toContain("Renske");
+
+    const id = await takeBack("2026-07-01");
+    expect(said(await entryOf("2026-07-01", "Kites with Renske"))).toEqual(["with Renske in_person"]);
+    expect((await askedOn("2026-07-01")).map(({ text }) => text)).toEqual(["Who is Renske?"]);
+    expect(await leftOutOn("2026-07-01")).toEqual([]);
+    expect(await leftOut()).not.toContain("Renske");
+    await send("DELETE", `/api/left-out/${id}`, undefined, 404);
+  });
+
+  it("is on the notes from after that as well then, and you are asked once", async () => {
+    await withSome("2026-07-02", "Swam with Celia", "Celia");
+    await leaveOut("2026-07-02");
+    await withSome("2026-07-03", "Chess with Celia", "Celia");
+    await naming("2026-07-04", "Celia mended the boat", "Celia");
+    await withSome("2026-07-04", "Watched the boats", "Dana Whitfield");
+    expect(said(await entryOf("2026-07-03", "Chess with Celia"))).toEqual([]);
+    // Nothing on these days says why there is nobody.
+    expect(await leftOutOn("2026-07-03")).toEqual([]);
+    read.length = 0;
+    await takeBack("2026-07-02");
+    // Only what names them is read again.
+    expect(read).toEqual(["Chess with Celia", "Celia mended the boat"]);
+    expect(said(await entryOf("2026-07-02", "Swam with Celia"))).toEqual(["with Celia in_person"]);
+    expect(said(await entryOf("2026-07-03", "Chess with Celia"))).toEqual(["with Celia in_person"]);
+    expect(said(await entryOf("2026-07-04", "Celia mended the boat"))).toEqual(["mentioned Celia"]);
+    expect((await people()).filter((name) => name === "Celia")).toHaveLength(1);
+    expect((await queue()).questions.filter(({ text }) => text === "Who is Celia?")).toHaveLength(1);
+    const [question] = await askedOn("2026-07-04");
+    await answer(question, "Celia Moll, my landlord");
+    for (const [date, text] of [["2026-07-02", "Swam with Celia"], ["2026-07-03", "Chess with Celia"]] as const) expect(said(await entryOf(date, text))).toEqual(["with Celia Moll in_person"]);
+  });
+
+  it("can be left out again", async () => {
+    await withSome("2026-07-05", "Boats with Odile", "Odile");
+    await leaveOut("2026-07-05");
+    await takeBack("2026-07-05");
+    await leaveOut("2026-07-05");
+    expect(said(await entryOf("2026-07-05", "Boats with Odile"))).toEqual([]);
+    expect(await leftOut()).toContain("Odile");
+    await withSome("2026-07-06", "Bikes with Odile", "Odile");
+    expect(said(await entryOf("2026-07-06", "Bikes with Odile"))).toEqual([]);
+  });
+
+  it("is somebody you have in the log again, where it was theirs", async () => {
+    await naming("2026-07-07", "Whitfield mended the kite", "Whitfield");
+    expect((await askedOn("2026-07-07")).map(({ text }) => text)).toEqual([`Is "Whitfield" Dana Whitfield?`]);
+    await leaveOut("2026-07-07");
+    expect((await leftOutOn("2026-07-07")).map(({ name }) => name)).toEqual(["Whitfield"]);
+    // The next Whitfield is asked about all the same, since you have one.
+    expect(await leftOut()).not.toContain("Whitfield");
+    await takeBack("2026-07-07");
+    expect(said(await entryOf("2026-07-07", "Whitfield mended the kite"))).toEqual(["mentioned Dana Whitfield"]);
+    expect((await askedOn("2026-07-07")).map(({ text }) => text)).toEqual([`Is "Whitfield" Dana Whitfield?`]);
+  });
+
+  it("is whoever goes by it since", async () => {
+    await withSome("2026-07-08", "Rowed with Orla", "Orla");
+    await leaveOut("2026-07-08");
+    const orla = randomUUID();
+    await save({ date: "2026-07-09", title: "Dinner at last", newThings: [{ id: orla, kind: "person", name: "Orla" }], links: [{ thingId: orla, role: "with", detail: { medium: "in_person" } }] });
+    expect(await leftOut()).not.toContain("Orla");
+    await takeBack("2026-07-08");
+    expect((await entryOf("2026-07-08", "Rowed with Orla"))?.links.map(({ thing }) => thing.id)).toEqual([orla]);
+    expect(await askedOn("2026-07-08")).toEqual([]);
+  });
+
+  it("is back on an entry that you changed meanwhile, with all you wrote", async () => {
+    await withSome("2026-07-10", "Bikes with Bettina", "Bettina");
+    await leaveOut("2026-07-10");
+    const entry = await entryOf("2026-07-10", "Bikes with Bettina");
+    if (!entry) throw new Error("no entry");
+    lined.notes.set("Bikes with Bettina", [form("", { people: ["Bettina", "Dana Whitfield"], how: "in_person", place: null })]);
+    lined.named.set("Bikes with Bettina", { people: ["Bettina", "Dana Whitfield"] });
+    await change(entry, { body: "Dana Whitfield came along" });
+    expect(said(await entryOf("2026-07-10", "Bikes with Bettina"))).toEqual(["with Dana Whitfield in_person"]);
+    await takeBack("2026-07-10");
+    const now = await entryOf("2026-07-10", "Bikes with Bettina");
+    expect(said(now).sort()).toEqual(["with Bettina in_person", "with Dana Whitfield in_person"]);
+    expect(now?.body).toBe("Dana Whitfield came along");
+    expect((await askedOn("2026-07-10")).map(({ text }) => text)).toEqual(["Who is Bettina?"]);
+  });
+
+  it("does not bring back an entry that you deleted", async () => {
+    await withSome("2026-07-11", "Swam with Lorcan", "Lorcan");
+    await leaveOut("2026-07-11");
+    const text = "Lunch at Joe's Diner. Watched Heat with Lorcan";
+    lined.notes.set(text, [form("Lunch", { place: at("Joe's Diner") }), form("Watched Heat", { people: ["Lorcan"], how: "in_person", works: [work("Heat", "movie")] })]);
+    for (const words of [text, "Watched Heat"]) lined.named.set(words, { people: ["Lorcan"] });
+    await write("2026-07-12", text);
+    const [lunch, ...rest] = (await day("2026-07-12")).entries;
+    expect(rest.map(said)).toEqual([["watched Heat"]]);
+    await send("DELETE", `/api/entries/${lunch?.id}`);
+    read.length = 0;
+    await takeBack("2026-07-11");
+    expect(read).toEqual([]);
+    const { entries } = await day("2026-07-12");
+    expect(entries.map(({ id }) => id)).toEqual(rest.map(({ id }) => id));
+    expect(entries.map(said)).toEqual([["watched Heat", "mentioned Lorcan"]]);
+  });
+
+  it("is in what a tag says again, as somebody", async () => {
+    lined.tags.set("Gave Marisol", ["gift"]);
+    lined.details.set("Gave Marisol", { What: ["a kite"], From: ["me"], To: ["Marisol"] });
+    await withSome("2026-07-13", "Gave Marisol a kite", "Marisol");
+    await leaveOut("2026-07-13");
+    const to = async () => (await entryOf("2026-07-13", "Gave Marisol a kite"))?.tagValues.find(({ name }) => name === "To");
+    expect(await to()).toMatchObject({ thing: null, words: "Marisol" });
+    await takeBack("2026-07-13");
+    expect((await to())?.thing?.name).toBe("Marisol");
+  });
+
+  it("is one that is you, too", async () => {
+    await naming("2026-07-14", "Ivo planted tomatoes", "Ivo");
+    await answer((await askedOn("2026-07-14"))[0], "That's me");
+    expect(said(await entryOf("2026-07-14", "Ivo planted tomatoes"))).toEqual([]);
+    expect(await leftOut()).toContain("Ivo");
+    await naming("2026-07-15", "They asked Ivo for more", "Ivo");
+    expect(said(await entryOf("2026-07-15", "They asked Ivo for more"))).toEqual([]);
+    expect(await askedOn("2026-07-15")).toEqual([]);
   });
 });
 

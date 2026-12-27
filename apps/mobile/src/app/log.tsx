@@ -8,6 +8,7 @@ import { Answer } from "@/components/Answer";
 import { DatesAndTags } from "@/components/DatesAndTags";
 import { EntryCard } from "@/components/EntryCard";
 import { Icon } from "@/components/Icon";
+import { LeftOutNames } from "@/components/LeftOut";
 import { ListRows } from "@/components/ListRows";
 import { PickedBar } from "@/components/PickedBar";
 import { PickEntries } from "@/components/PickEntries";
@@ -231,6 +232,9 @@ export default function LogScreen() {
                   {(shown) => <ThingRows things={things.slice(0, shown)} />}
                 </FirstFew>
               ) : null}
+
+              {/* Whoever looks for somebody and does not find them may have left them out. */}
+              {!picking && !days && !tag && (kind === "person" || (q && !kind)) ? <LeftOutNames q={q} /> : null}
 
               {lists.length > 0 && !picking ? (
                 <View style={styles.section}>

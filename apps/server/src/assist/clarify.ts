@@ -371,7 +371,9 @@ export async function answerAsked(db: Db, ownerId: string, id: string, input: As
       return;
     }
     if (!isTyped(question) && !question.choices.some(({ value }) => value === input.answer)) throw new SaveProblem(400, "Pick one of the answers.");
-    await settleWith(tx, ownerId, question, input.answer, others);
+    // "That's me" is nobody to keep either, whoever else calls you by that name.
+    const isNobody = !isTold && question.about.guess !== undefined && barely(input.answer) === "nobody";
+    await settleWith(tx, ownerId, question, isNobody ? LEFT_OUT : input.answer, others);
   });
 }
 

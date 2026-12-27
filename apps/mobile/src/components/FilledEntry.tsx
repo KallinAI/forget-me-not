@@ -1,4 +1,4 @@
-import type { AskedDTO, EntryDTO, NoteDTO } from "@forget-me-not/schema";
+import type { AskedDTO, EntryDTO, LeftOutDTO, NoteDTO } from "@forget-me-not/schema";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
@@ -9,6 +9,7 @@ import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Asked } from "./Asked";
 import { EntryCard } from "./EntryCard";
+import { LeftOut } from "./LeftOut";
 import { TextLink } from "./ui";
 
 /**
@@ -19,6 +20,8 @@ import { TextLink } from "./ui";
 export function FilledEntry(props: {
   entry: EntryDTO;
   asked: AskedDTO[];
+  /** Names you left out when you were asked about it. */
+  leftOut?: readonly LeftOutDTO[];
   /** Whether this server has a model to fill entries in. */
   assistant: boolean;
   /** Shown on its own day. */
@@ -27,7 +30,7 @@ export function FilledEntry(props: {
   /** Another entry is being written, and this one can become part of it. */
   onJoin?: () => void;
 }) {
-  const { entry, asked, assistant, onDay = false, onJoin } = props;
+  const { entry, asked, leftOut = [], assistant, onDay = false, onJoin } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
   const client = useQueryClient();
@@ -99,6 +102,7 @@ export function FilledEntry(props: {
         </View>
       ) : null}
       {onJoin ? null : <Asked questions={asked} />}
+      {onJoin ? null : <LeftOut names={leftOut} />}
     </EntryCard>
   );
 }

@@ -381,7 +381,7 @@ const stopReading = (tx: DbOrTx, noteIds: readonly string[]) =>
   tx.update(notes).set({ readState: "off", readNextAt: null, readError: null }).where(and(inArray(notes.id, [...noteIds]), eq(notes.readState, "waiting")));
 
 /** Higher than any version of the reading (`READING_VERSION` in assist/fill.ts), so that none goes over a note by itself again. */
-const READ_FOR_GOOD = 1_000;
+export const READ_FOR_GOOD = 1_000;
 
 /**
  * You deleted one of the entries these notes are. Read again, they would bring

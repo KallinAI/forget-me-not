@@ -48,5 +48,11 @@ export interface QuestionQueueDTO {
   older: { tag: string; entries: number }[];
 }
 
+/** A name you said to leave out from now on, when you were asked who that is. `id` takes it back. */
+export interface LeftOutDTO {
+  id: string;
+  name: string;
+}
+
 export const askedAnswer = z.union([z.strictObject({ answer: z.string().trim().min(1).max(500) }), z.strictObject({ skip: z.literal(true) })]);
 export type AskedAnswer = z.infer<typeof askedAnswer>;

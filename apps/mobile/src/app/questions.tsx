@@ -5,6 +5,7 @@ import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Asked } from "@/components/Asked";
 import { FilledEntry } from "@/components/FilledEntry";
+import { LeftOutNames } from "@/components/LeftOut";
 import { OlderEntries } from "@/components/OlderEntries";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -17,7 +18,8 @@ import { useHasBack } from "@/lib/useHasBack";
 /**
  * Everything the assistant was not sure about, from all days: each entry with
  * its questions, one after the other. They are the same ones its own day asks.
- * After those come the tags that may fit entries from before they were there.
+ * After those come the tags that may fit entries from before they were there,
+ * and the names you left out.
  */
 export default function QuestionsScreen() {
   const theme = useTheme();
@@ -80,6 +82,7 @@ export default function QuestionsScreen() {
         {tags.map((tag) => (
           <OlderEntries key={tag} tag={tag} asked />
         ))}
+        <LeftOutNames />
       </ScrollView>
     </KeyboardAvoidingView>
   );

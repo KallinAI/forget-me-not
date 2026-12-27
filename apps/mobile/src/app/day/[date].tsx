@@ -184,6 +184,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
         key={entry.id}
         entry={entry}
         asked={(data?.asked ?? []).filter(({ entryId }) => entryId === entry.id)}
+        leftOut={(data?.leftOut ?? []).filter(({ entryId }) => entryId === entry.id)}
         assistant={data?.assistant ?? false}
         onDay
         onEdit={draft ? undefined : () => setDraftHere(draftOf(entry))}

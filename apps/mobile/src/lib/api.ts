@@ -19,6 +19,7 @@ import type {
   ImportRequest,
   ImportUndoneDTO,
   KnownNotesDTO,
+  LeftOutDTO,
   ListDTO,
   ListItemAdd,
   ListItemChange,
@@ -261,6 +262,8 @@ export const api = {
   questions: () => request<QuestionQueueDTO>("GET", "/api/questions"),
   /** Takes a birthday that a note brought off that person's page again. */
   takeOffBirthday: (id: string) => request<{ ok: true }>("DELETE", `/api/birthdays/${id}`),
+  leftOut: () => request<LeftOutDTO[]>("GET", "/api/left-out"),
+  takeBackLeftOut: (id: string) => request<{ ok: true }>("DELETE", `/api/left-out/${id}`),
   answerQuestion: (id: string, answer: AskedAnswer) => request<{ ok: true }>("POST", `/api/questions/${id}`, answer),
   /** What the assistant filled in is right, so it counts as yours from now on. */
   entryIsRight: (id: string) => request<{ ok: true }>("POST", `/api/entries/${id}/right`),

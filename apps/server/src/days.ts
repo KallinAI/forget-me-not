@@ -8,6 +8,7 @@ import {
 } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
+import { leftOutOn } from "./assist/leftOut.ts";
 import { birthdaysOfNotes } from "./birthdays.ts";
 import type { Db } from "./db/client.ts";
 import { asked, type AskedAbout, days, entries, entrySources, listItems, lists, notes, tags, things } from "./db/schema.ts";
@@ -132,6 +133,7 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
     }),
     entries: await hydrateEntries(db, ownerId, entryRows),
     asked: await openQuestions(db, ownerId, date),
+    leftOut: await leftOutOn(db, ownerId, entryRows.map(({ id }) => id)),
     ticks: await tickOffers(db, ownerId, date),
     ranks: await rankOffers(db, ownerId, date),
     journal: row?.journal ?? null,
