@@ -88,6 +88,7 @@ function NewPage({ params, userId, onGrow, onToTop }: { params: Record<string, s
     <ShareBuilder
       look={look.data}
       first={kept ?? { id, choices: firstChoices(look.data), aside: [] }}
+      begun={firstChoices(look.data)}
       keptAs={keptAs}
       userId={userId}
       isUp={false}
@@ -168,6 +169,7 @@ function OnePage({ id, userId, onGrow, onToTop }: { id: string; userId: string; 
       <ShareBuilder
         look={page.data.look}
         first={pageDraftFor(userId, id) ?? { id, choices: page.data.choices, aside: [] }}
+        begun={page.data.choices}
         keptAs={id}
         userId={userId}
         isUp={share.url !== null}

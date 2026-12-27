@@ -234,6 +234,7 @@ await button("Save").click();
 say("another's name is asked about", (await seen("You already have", false)) && (await button("Save it anyway").count()) === 1);
 await shot("166-same-name");
 await button("Cancel").click();
+await button("Throw it away").click();
 
 // ── From a thing's page onto a list ────────────────────────────
 const film = (await api("GET", "/api/things")).json.find((t) => t.name === "The Bear");

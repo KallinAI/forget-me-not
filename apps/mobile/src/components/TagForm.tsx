@@ -12,7 +12,7 @@ import { starterCalled, typedTags } from "@/lib/tags";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
-import { WayOut } from "./WayOut";
+import { NotSaved, WayOut } from "./WayOut";
 
 const KIND_LABELS: Record<DetailKind, string> = { words: "Words", ...KIND_CHIPS };
 /** More than this on one tag is a form to fill in, and not a note. */
@@ -31,7 +31,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
   const [about, setAbout] = useState(tag?.about ?? "");
   const [byHand, setByHand] = useState(tag?.byHand ?? false);
   const [details, setDetails] = useState(() => tag?.details ?? []);
-  const [confirming, setConfirming] = useState<"details" | "delete" | null>(null);
+  const [confirming, setConfirming] = useState<"details" | "delete" | "cancel" | null>(null);
   const isChanged = useIsChanged([name, about, byHand, details]);
 
   const typed = typedTags(name);
@@ -139,7 +139,9 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
       {twice ? <Text style={styles.problem}>Two of them are called “{twice.name.trim()}”.</Text> : null}
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
 
-      {confirming === "details" ? (
+      {confirming === "cancel" ? (
+        <NotSaved what={tag ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setConfirming(null)} />
+      ) : confirming === "details" ? (
         <View style={styles.question}>
           {gone.map(({ name: its, count }) => (
             <Text key={its} style={styles.body}>
@@ -174,7 +176,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
                 disabled={busy || called === "" || typed.length > 1 || other !== undefined || twice !== undefined}
               />
             </View>
-            <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} />
+            <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setConfirming("cancel")} />
           </View>
           {tag && props.onDeleted ? <TextLink label="Delete this tag" danger onPress={() => setConfirming("delete")} disabled={busy} accessibilityLabel={`Delete the tag ${tag.name}`} /> : null}
         </>

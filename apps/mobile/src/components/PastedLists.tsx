@@ -6,6 +6,7 @@ import { formatBirthday, formatDate, plural, readBirthday } from "@/lib/format";
 import { aboutLine, fittingLists, isLines, leftOut, putBack, sameSort, sortLabel, SORTS, takenIn, usesOf, useWith, usualName, whatBecomes } from "@/lib/pasted";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, Field, TextLink } from "./ui";
+import { NotSaved, WayOut } from "./WayOut";
 
 /** How many lines to show before "Show all". */
 const FIRST = 12;
@@ -160,6 +161,7 @@ function OneList({ list, mine, onChange, theme }: { list: ReviewedList; mine: Li
 function Line({ item, list, onChange, theme }: { item: PastedItem; list: ReviewedList; onChange: (item: PastedItem) => void; theme: Theme }) {
   const styles = makeStyles(theme);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const about = aboutLine(item, list);
   if (!draft) {
     return (
@@ -178,6 +180,10 @@ function Line({ item, list, onChange, theme }: { item: PastedItem; list: Reviewe
   const set = (change: Partial<Draft>) => setDraft({ ...draft, ...change });
   const field = (label: string, key: keyof Draft, placeholder?: string) => <Field label={label} value={draft[key]} onChangeText={(text) => set({ [key]: text })} placeholder={placeholder} />;
   const problem = problemWith(draft);
+  function leave() {
+    setDraft(null);
+    setLeaving(false);
+  }
   return (
     <View style={styles.editor}>
       <Text style={styles.note}>{item.text}</Text>
@@ -190,17 +196,21 @@ function Line({ item, list, onChange, theme }: { item: PastedItem; list: Reviewe
       <Field label="Note" value={draft.note} onChangeText={(note) => set({ note })} grow minHeight={48} />
       {field("Suggested by", "from")}
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
-      <View style={styles.actions}>
-        <TextLink
-          label="Done"
-          disabled={problem !== null}
-          onPress={() => {
-            onChange(withDraft(item, draft));
-            setDraft(null);
-          }}
-        />
-        <TextLink label="Cancel" onPress={() => setDraft(null)} />
-      </View>
+      {leaving ? (
+        <NotSaved what="What you changed" onThrowAway={leave} onKeep={() => setLeaving(false)} />
+      ) : (
+        <View style={styles.actions}>
+          <TextLink
+            label="Done"
+            disabled={problem !== null}
+            onPress={() => {
+              onChange(withDraft(item, draft));
+              leave();
+            }}
+          />
+          <WayOut label="Cancel" onPress={leave} loses={JSON.stringify(draft) !== JSON.stringify(draftOf(item))} onAsk={() => setLeaving(true)} />
+        </View>
+      )}
     </View>
   );
 }

@@ -11,7 +11,7 @@ import { SUGGEST_CHOICES } from "@/lib/lists";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
-import { WayOut } from "./WayOut";
+import { NotSaved, WayOut } from "./WayOut";
 
 /** How many tags of yours to offer for a list that fills itself. */
 const FEW_TAGS = 8;
@@ -35,7 +35,7 @@ export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: 
   const [only, setOnly] = useState(list?.suggests?.tag ?? "");
   /** The tag it fills itself from. Null for a list that you put things on. */
   const [from, setFrom] = useState(props.tag ?? list?.tag ?? null);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"delete" | "cancel" | null>(null);
   const isChanged = useIsChanged([name, description, ticksOff, ranked, suggests, only, from]);
   // One that fills itself stays that way, and one with things on it would lose them.
   const mayChoose = props.tag === undefined && (!list || (list.tag === null && list.count + list.done === 0));
@@ -135,14 +135,16 @@ export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: 
         </View>
       )}
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
-      {confirming ? (
+      {confirming === "cancel" ? (
+        <NotSaved what={list ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setConfirming(null)} />
+      ) : confirming === "delete" ? (
         <View style={styles.question}>
           <Text style={styles.body}>
             {list?.tag ? `Delete this list? What is on it stays in your log, with the tag #${list.tag}.` : "Delete this list? The people, places, dishes and titles on it stay in your log. What is only words on it is gone."}
           </Text>
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />
-            <WayOut label="Keep it" onPress={() => setConfirming(false)} disabled={busy} />
+            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} />
           </View>
         </View>
       ) : (
@@ -150,8 +152,8 @@ export function ListForm(props: { list?: ListDTO; tag?: string; onSaved: (page: 
           <View style={styles.grow}>
             <BigButton label={list ? "Save" : "Make the list"} onPress={() => save.mutate()} busy={save.isPending} disabled={busy || name.trim() === "" || (from !== null && withoutSign(from) === "")} />
           </View>
-          <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} />
-          {list ? <TextLink label="Delete" danger onPress={() => setConfirming(true)} disabled={busy} /> : null}
+          <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} onAsk={() => setConfirming("cancel")} />
+          {list ? <TextLink label="Delete" danger onPress={() => setConfirming("delete")} disabled={busy} /> : null}
         </View>
       )}
     </View>

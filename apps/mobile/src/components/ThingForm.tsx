@@ -18,7 +18,7 @@ import { formatBirthday, PLACE_WORDS, readBirthday, WORK_MEDIUM_WORDS } from "@/
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
-import { WayOut } from "./WayOut";
+import { NotSaved, WayOut } from "./WayOut";
 
 /** "Jo, Granny" as two names. */
 const several = (text: string) =>
@@ -57,6 +57,7 @@ export function ThingForm({ page: { thing, tags }, onSaved, onCancel }: { page: 
   const [tagged, setTagged] = useState(tags.join(", "));
   const [facts, setFacts] = useState(() => asTyped(thing.data));
   const isChanged = useIsChanged([name, aliases, tagged, facts]);
+  const [leaving, setLeaving] = useState(false);
   /** What is wrong with what was typed, found before anything is sent. */
   const [wrong, setWrong] = useState<string | null>(null);
   const put = (more: Facts) => {
@@ -99,13 +100,17 @@ export function ThingForm({ page: { thing, tags }, onSaved, onCancel }: { page: 
       <KindFacts kind={thing.kind} facts={facts} put={put} styles={styles} />
       <Field label="Tags, with commas between" value={tagged} onChangeText={setTagged} autoCapitalize="none" maxLength={1000} />
       {(wrong ?? save.error) ? <Text style={styles.problem}>{wrong ?? save.error?.message}</Text> : null}
-      <View style={styles.actions}>
-        <View style={styles.grow}>
-          <BigButton label="Save" onPress={() => send()} busy={save.isPending} disabled={save.isPending || name.trim() === ""} />
+      {leaving ? (
+        <NotSaved what="What you changed" onThrowAway={onCancel} onKeep={() => setLeaving(false)} />
+      ) : (
+        <View style={styles.actions}>
+          <View style={styles.grow}>
+            <BigButton label="Save" onPress={() => send()} busy={save.isPending} disabled={save.isPending || name.trim() === ""} />
+          </View>
+          {taken ? <TextLink label="Save it anyway" onPress={() => send(true)} disabled={save.isPending} /> : null}
+          <WayOut label="Cancel" onPress={onCancel} disabled={save.isPending} loses={isChanged} onAsk={() => setLeaving(true)} />
         </View>
-        {taken ? <TextLink label="Save it anyway" onPress={() => send(true)} disabled={save.isPending} /> : null}
-        <WayOut label="Cancel" onPress={onCancel} disabled={save.isPending} loses={isChanged} />
-      </View>
+      )}
     </View>
   );
 }

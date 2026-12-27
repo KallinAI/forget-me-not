@@ -7,8 +7,10 @@ import { allTags, detailsOn, type FoundName, hasTag, hasYear, isOut, namesIn, pl
 import { typedTags } from "@/lib/tags";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useDetailsOf } from "@/lib/useDetailsOf";
+import { useIsChanged } from "@/lib/useIsChanged";
 import { TagValues } from "./TagValues";
 import { Chip, Field, TextLink } from "./ui";
+import { NotSaved, WayOut } from "./WayOut";
 
 /** How many parts to show before "Show all". */
 const FIRST = 20;
@@ -279,6 +281,8 @@ function EntryForm({ entry, onDone, onCancel, theme }: { entry: ReviewedEntry; o
   const [links, setLinks] = useState(entry.links);
   const [tagged, setTagged] = useState(tagsOn(entry).join(", "));
   const [details, setDetails] = useState(entry.details);
+  const isChanged = useIsChanged([title, when, body, links, tagged, details]);
+  const [leaving, setLeaving] = useState(false);
   const detailsOf = useDetailsOf();
   const tags = typedTags(tagged).filter((tag, at, all) => all.findIndex((one) => hasTag([one], tag)) === at);
   const day = takeDate(when);
@@ -354,25 +358,29 @@ function EntryForm({ entry, onDone, onCancel, theme }: { entry: ReviewedEntry; o
         );
       })}
       {date ? null : <Text style={styles.problem}>Write when like May 12, 2019, May 2019 or 2019.</Text>}
-      <View style={styles.actions}>
-        <TextLink
-          label="Done"
-          disabled={date === null || isEmpty}
-          onPress={() =>
-            date &&
-            onDone({
-              ...entry,
-              date,
-              title: title.trim() || null,
-              body: body.trim() || null,
-              links: links.map((link) => ({ ...link, name: link.name.trim() })).filter(({ name }) => name !== ""),
-              ...withTags(entry, tags),
-              details,
-            })
-          }
-        />
-        <TextLink label="Cancel" onPress={onCancel} />
-      </View>
+      {leaving ? (
+        <NotSaved what="What you changed" onThrowAway={onCancel} onKeep={() => setLeaving(false)} />
+      ) : (
+        <View style={styles.actions}>
+          <TextLink
+            label="Done"
+            disabled={date === null || isEmpty}
+            onPress={() =>
+              date &&
+              onDone({
+                ...entry,
+                date,
+                title: title.trim() || null,
+                body: body.trim() || null,
+                links: links.map((link) => ({ ...link, name: link.name.trim() })).filter(({ name }) => name !== ""),
+                ...withTags(entry, tags),
+                details,
+              })
+            }
+          />
+          <WayOut label="Cancel" onPress={onCancel} loses={isChanged} onAsk={() => setLeaving(true)} />
+        </View>
+      )}
     </View>
   );
 }

@@ -50,9 +50,7 @@ say("and there what was typed is there again too", (await box("Some days").input
 await page.getByRole("link", { name: "Edit Dentist", exact: true }).click();
 await box("Title").waitFor();
 await escape();
-await page.goBack();
-await seen("Dentist", true);
-say("a page that is opened over them keeps it from what is under it", await isOpen("Some days"), page.url());
+say("a page that is opened over them keeps it from what is under it", (await at("/log")) && (await seen("Dentist", true)) && (await isOpen("Some days")), page.url());
 
 const toPack = randomUUID();
 await api("PUT", `/api/lists/${toPack}`, { name: "To pack", ticksOff: true });

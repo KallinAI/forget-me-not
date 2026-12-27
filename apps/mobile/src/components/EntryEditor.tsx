@@ -52,6 +52,7 @@ import type { StopAnswers } from "./StopCard";
 import { type DraftValue, TagDetails } from "./TagDetails";
 import { ThingPicker } from "./ThingPicker";
 import { Chip, Field, TextLink } from "./ui";
+import { NotSaved, WayOut } from "./WayOut";
 import { LOOKUPS, useLookupMedia, WorkLookup } from "./WorkLookup";
 
 export interface DraftLink {
@@ -85,26 +86,30 @@ export interface Draft {
   events: EventRef[];
   /** Other entries that became part of it, and go once it is saved. */
   joined: string[];
-  /** What it said when it was opened. Only what you change about that is changed, so nothing gets lost that was added to it meanwhile. */
+  /** What it said when it was opened or begun. Only what you change about that is changed, so nothing gets lost that was added to it meanwhile. */
   opened?: EntryAsOpened;
 }
 
+/** One that nobody has written in yet: whatever is different from now on would be lost without Save. */
+export const begun = (draft: Draft): Draft => ({ ...draft, opened: whatItSays(draft) });
+
 /** A blank entry for a day. */
-export const newDraft = (date: string): Draft => ({
-  id: Crypto.randomUUID(),
-  existing: false,
-  when: typedWhen(date),
-  title: "",
-  body: "",
-  tags: "",
-  values: [],
-  links: [],
-  notes: [],
-  mediaIds: [],
-  photos: [],
-  events: [],
-  joined: [],
-});
+export const newDraft = (date: string): Draft =>
+  begun({
+    id: Crypto.randomUUID(),
+    existing: false,
+    when: typedWhen(date),
+    title: "",
+    body: "",
+    tags: "",
+    values: [],
+    links: [],
+    notes: [],
+    mediaIds: [],
+    photos: [],
+    events: [],
+    joined: [],
+  });
 
 /** An entry started from a stop: its photos, the place if it is known, and everyone who is. */
 export function draftOfStop(date: string, stop: StopDTO, { place, newPeople }: StopAnswers): Draft {
@@ -123,12 +128,12 @@ export function draftOfStop(date: string, stop: StopDTO, { place, newPeople }: S
     ),
   ];
   const names = people.map((link) => link.thing.name);
-  return {
+  return begun({
     ...newDraft(date),
     title: place ? [place.name, ...(names.length > 0 ? [`with ${listed(names)}`] : [])].join(" ") : "",
     links: [...(place ? [{ key: Crypto.randomUUID(), role: "at" as const, detail: {}, thing: place }] : []), ...people],
     photos: stop.photos,
-  };
+  });
 }
 
 export const refOf = ({ id, title, startsAt }: EventRef): EventRef => ({ id, title, startsAt });
@@ -141,7 +146,7 @@ export function draftOfEvent(date: string, event: EventDTO): Draft {
     : known && !another
       ? known
       : null;
-  return {
+  return begun({
     ...newDraft(date),
     title: event.title,
     links: [
@@ -155,11 +160,11 @@ export function draftOfEvent(date: string, event: EventDTO): Draft {
       })),
     ],
     events: [refOf(event)],
-  };
+  });
 }
 
 export function draftOf(entry: EntryDTO): Draft {
-  const draft: Draft = {
+  return begun({
     id: entry.id,
     existing: true,
     when: typedWhen(entry.date),
@@ -173,8 +178,7 @@ export function draftOf(entry: EntryDTO): Draft {
     photos: entry.sources.photos,
     events: entry.sources.events,
     joined: [],
-  };
-  return { ...draft, opened: whatItSays(draft) };
+  });
 }
 
 /** Makes another entry part of the one being written: its words, who and what, and everything it was built from. */
@@ -217,6 +221,9 @@ const whatItSays = (draft: Draft): EntryAsOpened => ({
   events: draft.events,
 });
 
+/** Whether something would be lost without Save. One that the phone wrote down before it was known how it began was written in. */
+const isWrittenIn = (draft: Draft): boolean => draft.joined.length > 0 || JSON.stringify(whatItSays(draft)) !== JSON.stringify(draft.opened);
+
 /** What gets sent when the entry is saved. */
 export function toSave(draft: Draft): EntrySave {
   // A new dish belongs to the place this entry is at.
@@ -227,7 +234,7 @@ export function toSave(draft: Draft): EntrySave {
     ...whatItSays(draft),
     status: "confirmed",
     newThings: [...fresh.values()].map((thing) => toNewThing(thing, place)),
-    ...(draft.opened ? { opened: draft.opened } : {}),
+    ...(draft.existing && draft.opened ? { opened: draft.opened } : {}),
     timezone: thisTimezone(),
     photoPeople: draft.links.flatMap((link) =>
       link.immichId && link.role === "with" ? [{ immichId: link.immichId, personId: link.thing.id }] : [],
@@ -319,7 +326,7 @@ export function EntryEditor(props: {
   const [openLink, setOpenLink] = useState<string | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   const [sameName, setSameName] = useState<SameNameProblem["sameName"]>([]);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [asking, setAsking] = useState<"delete" | "cancel" | null>(null);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -551,7 +558,9 @@ export function EntryEditor(props: {
 
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
 
-      {confirmingDelete ? (
+      {asking === "cancel" ? (
+        <NotSaved what={draft.existing ? "What you changed" : "What you wrote"} onThrowAway={props.onCancel} onKeep={() => setAsking(null)} />
+      ) : asking === "delete" ? (
         <View style={styles.question}>
           <Text style={styles.questionText}>
             {comesBack
@@ -560,7 +569,7 @@ export function EntryEditor(props: {
           </Text>
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />
-            <TextLink label="Keep it" onPress={() => setConfirmingDelete(false)} disabled={busy} />
+            <WayOut label="Keep it" onPress={() => setAsking(null)} disabled={busy} />
           </View>
         </View>
       ) : (
@@ -568,8 +577,8 @@ export function EntryEditor(props: {
           <View style={styles.grow}>
             <BigButton label="Save" onPress={trySave} busy={save.isPending} disabled={busy || sameName.length > 0} />
           </View>
-          <TextLink label="Cancel" onPress={props.onCancel} disabled={busy} />
-          {draft.existing ? <TextLink label="Delete" danger onPress={() => setConfirmingDelete(true)} disabled={busy} /> : null}
+          <WayOut label="Cancel" onPress={() => (typed.current.trim() === "" ? props.onCancel() : setAsking("cancel"))} disabled={busy} loses={isWrittenIn(draft)} onAsk={() => setAsking("cancel")} />
+          {draft.existing ? <TextLink label="Delete" danger onPress={() => setAsking("delete")} disabled={busy} /> : null}
         </View>
       )}
     </View>

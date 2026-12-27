@@ -10,7 +10,7 @@ import { today } from "@/lib/format";
 import { useFollow } from "@/lib/reading";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import type { MakeRoom } from "@/lib/useBringUp";
-import { type Draft, EntryEditor, newDraft } from "./EntryEditor";
+import { begun, type Draft, EntryEditor, newDraft } from "./EntryEditor";
 import { TextLink } from "./ui";
 
 /** Writes an entry that has a tag, on the page of the tag or the list that fills itself from it, or picks some that are there already. That is what puts something there. */
@@ -35,7 +35,7 @@ export function AddTagged({ tag, userId, onGrow }: { tag: TagPageDTO; userId: st
   if (!draft) {
     return (
       <View style={styles.ways}>
-        <BigButton label="Add something" onPress={() => setDraft({ ...newDraft(today()), tags: tag.name })} quiet={tag.entries > 0} />
+        <BigButton label="Add something" onPress={() => setDraft(begun({ ...newDraft(today()), tags: tag.name }))} quiet={tag.entries > 0} />
         <Link href={{ pathname: "/log", params: { for: tag.name } }} style={styles.link} accessibilityLabel={`Pick entries from your log for the tag ${tag.name}`}>
           Pick some from your log ›
         </Link>

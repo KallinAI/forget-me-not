@@ -12,6 +12,7 @@ import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { PhotoToggles } from "./PhotoToggles";
 import { SharedPreview } from "./SharedPreview";
 import { Chip, Field, TextLink } from "./ui";
+import { NotSaved, WayOut } from "./WayOut";
 
 type Chosen = ShareChoices["entries"][number];
 
@@ -26,6 +27,8 @@ const MORE_AT_FIRST = 23;
 export function ShareBuilder(props: {
   look: ShareLookDTO;
   first: PageDraft;
+  /** What it is made of before you change anything. */
+  begun: ShareChoices;
   /** What this is kept as while it is not shared. */
   keptAs: string;
   userId: string;
@@ -46,6 +49,8 @@ export function ShareBuilder(props: {
   const [draft, setDraftHere] = useState(props.first);
   const [looking, setLooking] = useState(isOther);
   const [all, setAll] = useState(false);
+  const [begun] = useState(() => JSON.stringify(props.begun));
+  const [leaving, setLeaving] = useState(false);
   const { choices } = draft;
 
   function setDraft(next: PageDraft) {
@@ -60,6 +65,11 @@ export function ShareBuilder(props: {
   function putOn({ id, photos }: ShareableEntry) {
     const back = draft.aside.find((chosen) => chosen.id === id) ?? { id, text: "", photos: photos.map((photo) => photo.id) };
     setDraft({ ...draft, choices: { ...choices, entries: [...choices.entries, back] }, aside: draft.aside.filter((chosen) => chosen.id !== id) });
+  }
+
+  function leave() {
+    keepPageDraft(props.userId, props.keptAs, null);
+    props.onCancel();
   }
 
   const share = useMutation({
@@ -104,24 +114,21 @@ export function ShareBuilder(props: {
       </Text>
       {problem ? <Text style={styles.problem}>{problem}</Text> : null}
       <BigButton label={isUp ? "Put this up instead" : "Share it"} onPress={() => share.mutate()} busy={share.isPending} disabled={choices.title.trim() === "" || page.days.length === 0} />
-      <View style={styles.links}>
-        <TextLink
-          label={looking ? "Back to choosing" : "See how it looks"}
-          onPress={() => {
-            setLooking(!looking);
-            props.onToTop();
-          }}
-          disabled={page.days.length === 0 && !looking}
-        />
-        <TextLink
-          label="Cancel"
-          onPress={() => {
-            keepPageDraft(props.userId, props.keptAs, null);
-            props.onCancel();
-          }}
-          disabled={share.isPending}
-        />
-      </View>
+      {leaving ? (
+        <NotSaved what={isUp ? "What you changed" : "What you wrote and chose"} onThrowAway={leave} onKeep={() => setLeaving(false)} />
+      ) : (
+        <View style={styles.links}>
+          <TextLink
+            label={looking ? "Back to choosing" : "See how it looks"}
+            onPress={() => {
+              setLooking(!looking);
+              props.onToTop();
+            }}
+            disabled={page.days.length === 0 && !looking}
+          />
+          <WayOut label="Cancel" onPress={leave} disabled={share.isPending} loses={JSON.stringify(choices) !== begun} onAsk={() => setLeaving(true)} />
+        </View>
+      )}
     </View>
   );
 

@@ -1,13 +1,10 @@
 // The calendar in a real browser: connect, see the day's events, make an entry from one, add another to it, and take the calendar away.
 //   node calendar.mjs <base> <email> <stack log> <shots folder>
-import { readFileSync } from "node:fs";
-import { chromium } from "playwright-core";
+import { open } from "./session.mjs";
 const [base, email, logFile, shots] = process.argv.slice(2);
 /** The stand-in calendar listens six ports above the server. */
 const feeds = `http://127.0.0.1:${Number(new URL(base).port) + 6}`;
-const browser = await chromium.launch({ channel: "chrome", headless: true });
-const context = await browser.newContext({ viewport: { width: 1440, height: 1500 }, timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone });
-const page = await context.newPage();
+const { browser, page } = await open({ base, email, logFile, viewport: { width: 1440, height: 1500 }, timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone });
 page.setDefaultTimeout(12000);
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -26,17 +23,6 @@ const now = new Date();
 const two = (v) => String(v).padStart(2, "0");
 const iso = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 const today = iso(now);
-
-await page.goto(base, { waitUntil: "networkidle" });
-await page.getByPlaceholder("you@example.com").fill(email);
-const codes = () => [...readFileSync(logFile, "utf8").matchAll(/login code is (\d{6})/g)].map((m) => m[1]);
-const sentBefore = codes().length;
-await page.getByText("Email me a code").click();
-await page.getByPlaceholder("000000").waitFor();
-for (let i = 0; i < 40 && codes().length === sentBefore; i++) await page.waitForTimeout(250);
-await page.getByPlaceholder("000000").fill(codes().at(-1) ?? "");
-await page.getByText("Log in", { exact: true }).click();
-await page.getByText("Log out").waitFor();
 
 // ---- Connecting
 await page.goto(`${base}/connections`, { waitUntil: "networkidle" });
