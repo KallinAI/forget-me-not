@@ -7,6 +7,7 @@ import {
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { usePreventRemove } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AppState, BackHandler, Linking, StyleSheet, Text, View } from "react-native";
@@ -20,6 +21,12 @@ const SPEECH = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate:
 
 type Phase = "starting" | "recording" | "saving" | "blocked" | "failed";
 
+/** Said when it was not you who stopped it. */
+const NOT_IN_FRONT = "The recording stopped when the app was no longer in front. What you said before that is saved.";
+const BY_ITSELF = "The recording stopped by itself. What there is of it is saved.";
+/** What the phone calls the wish to keep its screen on. */
+const SCREEN_ON = "recording";
+
 function clock(ms: number): string {
   const seconds = Math.floor(ms / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -28,14 +35,18 @@ function clock(ms: number): string {
 /** Recording starts by itself when the screen opens. One tap stops and keeps it. */
 export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined; photos?: AboutPhotos | undefined; onDone: (saved: boolean) => void }) {
   const theme = useTheme();
-  const recorder = useAudioRecorder(SPEECH);
+  const recorder = useAudioRecorder(SPEECH, ({ hasError }) => {
+    if (hasError) void stopAndKeep(BY_ITSELF);
+  });
   const state = useAudioRecorderState(recorder, 250);
   const [phase, setPhase] = useState<Phase>("starting");
   const [canAsk, setCanAsk] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [stopped, setStopped] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const whereAndWhen = useWhereAndWhen(day);
+  /** There is something to stop. */
   const started = useRef(false);
 
   // Runs once per recording: when the screen opens, and again for "Record another".
@@ -81,19 +92,37 @@ export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined
     return () => listener.remove();
   }, [phase]);
 
-  async function stopAndKeep() {
+  // The phone stops listening when its screen goes dark, so that stays on meanwhile, and when
+  // another app comes to the front, so what there is by then is kept right away.
+  useEffect(() => {
     if (phase !== "recording") return;
+    void activateKeepAwakeAsync(SCREEN_ON).catch(() => undefined);
+    const listener = AppState.addEventListener("change", (appState) => {
+      if (appState === "background") void stopAndKeep(NOT_IN_FRONT);
+    });
+    return () => {
+      void deactivateKeepAwake(SCREEN_ON).catch(() => undefined);
+      listener.remove();
+    };
+  }, [phase, day]);
+
+  /** Whatever comes first stops it. `why` says so when that was not you. */
+  async function stopAndKeep(why: string | null = null) {
+    if (!started.current) return;
+    started.current = false;
     setPhase("saving");
     setProblem(null);
+    setStopped(why);
     try {
-      const durationMs = state.durationMillis;
-      await recorder.stop();
+      const { uri } = recorder;
+      const { durationMillis } = recorder.getStatus();
+      // Android names the file only when there is something in it to play.
+      const ended = (await recorder.stop()) as { url?: string } | void;
       // Back to ordinary playback, so a recording played later comes out of the speaker.
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
-      const uri = recorder.uri;
-      if (!uri) throw new Error("The recording was empty. Please try again.");
+      if (!uri || (ended && !ended.url)) throw new Error("The recording was empty. Please try again.");
       const note = await queue.save({
-        files: [{ uri, kind: "audio", mimeType: "audio/mp4", durationMs: Math.round(durationMs) }],
+        files: [{ uri, kind: "audio", mimeType: "audio/mp4", durationMs: Math.round(durationMillis) }],
         ...(await whereAndWhen()),
         ...(photos ? { photos } : {}),
       });
@@ -143,7 +172,7 @@ export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined
   }
 
   if (savedId) {
-    return <SavedPanel clientId={savedId} what="Voice note" onDone={() => onDone(true)} onAnother={again} anotherLabel="Record another" />;
+    return <SavedPanel clientId={savedId} what="Voice note" about={stopped} onDone={() => onDone(true)} onAnother={again} anotherLabel="Record another" />;
   }
 
   return (

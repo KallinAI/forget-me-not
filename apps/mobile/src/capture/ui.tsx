@@ -71,7 +71,7 @@ export function errorMessage(error: unknown): string {
  * Shown once a photo or recording is safely kept. Adding words is optional:
  * the capture is already saved before this appears.
  */
-export function SavedPanel(props: { clientId: string; what: string; onDone: () => void; onAnother?: () => void; anotherLabel?: string }) {
+export function SavedPanel(props: { clientId: string; what: string; about?: string | null; onDone: () => void; onAnother?: () => void; anotherLabel?: string }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const [words, setWords] = useState("");
@@ -119,6 +119,7 @@ export function SavedPanel(props: { clientId: string; what: string; onDone: () =
   return (
     <View style={styles.panel}>
       <Text style={styles.saved}>{props.what} saved</Text>
+      {props.about ? <Text style={styles.about}>{props.about}</Text> : null}
       <TextInput
         style={styles.words}
         value={words}
@@ -144,6 +145,7 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     panel: { flex: 1, justifyContent: "center", padding: space.xl, gap: space.lg, backgroundColor: theme.background },
     saved: { color: theme.text, fontSize: 28, fontWeight: "700", textAlign: "center" },
+    about: { color: theme.muted, fontSize: 15, lineHeight: 21, textAlign: "center" },
     words: {
       borderWidth: 1,
       borderColor: theme.border,
