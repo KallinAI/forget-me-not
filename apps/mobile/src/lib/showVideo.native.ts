@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 import type { FileSource } from "@/components/PictureViewer";
 import { withTimeLimit } from "./api";
+import { lookAtLogin } from "./auth";
 
 /** Loading is given up on when nothing has moved for this long. */
 const QUIET_MS = 30_000;
@@ -40,8 +41,12 @@ async function load({ uri, headers = {} }: FileSource, left: AbortSignal, onPart
  */
 export async function showVideo(source: FileSource, mimeType: string, left: AbortSignal, onPart: (part: number) => void): Promise<string | null> {
   const file = await (source.uri.startsWith("file:") ? new File(source.uri) : load(source, left, onPart).catch(() => null));
-  if (!file) return NOT_LOADED;
   if (left.aborted) return null;
+  if (!file) {
+    // It may be because the login has ended. Then the login page says so.
+    lookAtLogin();
+    return NOT_LOADED;
+  }
   return file.preview({ mimeType }).then(
     () => null,
     () => NO_PLAYER,
