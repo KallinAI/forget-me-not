@@ -1,6 +1,6 @@
 // What a browser adds to the pages: its Back button, and addresses that somebody types. In a real browser.
 //   node browser.mjs <base> <email> <stack log> <shots folder>
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { open } from "./session.mjs";
 const [base, email, logFile, shots] = process.argv.slice(2);
 const { browser, page } = await open({ base, email, logFile, viewport: { width: 1280, height: 900 } });
@@ -82,6 +82,34 @@ await button("Pick several entries").click();
 await line(/^Fish fry/).click();
 await back();
 say("it is the same in a tab that began with the log", new URL(page.url()).pathname === "/log" && !(await picking()) && await seen("Dentist", true), page.url());
+
+// ── Something open over the whole window ──────────────────────────────────
+const picture = await page.screenshot({ type: "jpeg" });
+const file = randomUUID();
+await api("PUT", `/api/notes/${randomUUID()}`, { capturedAt: "2018-11-04T20:00:00.000-06:00", timezone: "America/Chicago", text: "Campfire", attachments: [{ clientId: file, kind: "photo", mimeType: "image/jpeg", byteSize: picture.length, sha256: createHash("sha256").update(picture).digest("hex") }] });
+await page.evaluate(async ({ file, bytes }) => { await fetch(`/api/media/${file}`, { method: "PUT", credentials: "include", headers: { "content-type": "application/octet-stream" }, body: Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0)) }); }, { file, bytes: picture.toString("base64") });
+const photo = page.getByLabel(/^Photo\./).filter({ visible: true });
+const large = button("Close photo");
+/** It hears the keys from the moment it has the focus. */
+const openPhoto = async () => { await photo.click(); await large.and(page.locator(":focus")).waitFor(); };
+await page.goto(`${base}/lists`, { waitUntil: "networkidle" });
+await page.goto(`${base}/day/2018-11-04`, { waitUntil: "networkidle" });
+await openPhoto();
+await back();
+say("Back with a photo open large closes the photo and stays on the day", await at("/day/2018-11-04") && !(await large.count()) && await seen("Campfire", true), page.url());
+for (const [how, close] of [["a tap", () => large.click()], ["Escape", () => page.keyboard.press("Escape")]]) {
+  await openPhoto();
+  await close();
+  say(`${how} closes it too`, await until(async () => !(await page.locator("[aria-modal=true]").count()), 20));
+}
+await back();
+say("and then one press of Back is enough to leave the day", await at("/lists"), page.url());
+await page.goto(base, { waitUntil: "networkidle" });
+await box("Journal entry").fill("Walked home");
+await button("Expand writing area").click();
+await button("Return to journal").waitFor();
+await back();
+say("the large writing area is closed by Back too, with its words still in the box", await at("/") && (await button("Expand writing area").count()) === 1 && (await box("Journal entry").inputValue()) === "Walked home", page.url());
 
 // ── An address that leads nowhere ─────────────────────────────────────────
 const nowhere = "There is no page at this address.";

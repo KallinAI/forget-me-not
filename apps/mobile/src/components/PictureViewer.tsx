@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { space } from "@/lib/theme";
+import { useBackEnds } from "@/lib/useBackEnds";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { Icon } from "./Icon";
 
@@ -12,8 +13,9 @@ export interface FileSource {
   headers?: Record<string, string>;
 }
 
-/** One picture as large as the screen, with a small one in its place until it is there. Tap anywhere to close. */
+/** One picture as large as the screen, with a small one in its place until it is there. Tap anywhere to close, or go back. */
 export function PictureViewer({ source, small, onClose }: { source: FileSource | null; small?: FileSource; onClose: () => void }) {
+  useBackEnds(source !== null, onClose);
   return (
     <Modal visible={source !== null} transparent animationType="fade" onRequestClose={onClose}>
       {source ? <Large key={source.uri} source={source} small={small} onClose={onClose} /> : null}

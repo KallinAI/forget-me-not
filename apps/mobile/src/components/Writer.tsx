@@ -11,6 +11,7 @@ import { captureLabel } from "@/lib/capture";
 import { plural } from "@/lib/format";
 import { keptWords, keepWords } from "@/lib/keep";
 import { heading, prose, space, type Theme, useTheme } from "@/lib/theme";
+import { useBackEnds } from "@/lib/useBackEnds";
 import { Icon } from "./Icon";
 
 /** Both sizes of the editor share one draft, including when the keyboard closes or the window changes size. */
@@ -52,6 +53,7 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
     setRestore(selection.current);
     setExpanded(!expanded);
   }
+  useBackEnds(expanded, resize);
 
   function change(value: string) {
     setProblem(null);
