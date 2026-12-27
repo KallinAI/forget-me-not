@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { AnswerDTO, AskedReading, EntryDTO, EntrySave, FromTag, InShort } from "@forget-me-not/schema";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { askedFor, asksWhen, checkTells, closest, type EntryTold, hasIt, isSettled, leftOver, partAsked, quoteOf, tellsRequest, wasThatDay, whichTell } from "../src/assist/askedWords.ts";
+import { askedBeside, askedFor, asksWhen, checkTells, closest, type EntryTold, hasIt, isSettled, leftOver, partAsked, quoteOf, tellsRequest, wasThatDay, whichTell } from "../src/assist/askedWords.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 import type { Asked } from "../src/assist/question.ts";
 import { readInWords, TOLD, TRIAL_IN_WORDS, wrongInWords } from "../src/assist/wordsTrial.ts";
@@ -9,7 +9,7 @@ import { createUser } from "../src/users.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
 const BLANK: AskedReading = { want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: [] };
-const read = (some: Partial<Asked> = {}): Asked => ({ ...BLANK, unknown: [], best: false, how: false, exercise: false, underWay: false, ofPerson: null, holiday: null, lists: null, ...some });
+const read = (some: Partial<Asked> = {}): Asked => ({ ...BLANK, unknown: [], best: false, how: false, exercise: false, underWay: false, ofPerson: null, holiday: null, ahead: null, lists: null, ...some });
 const told = (text: string, date = "2026-07-18", id = "1"): EntryTold => ({ id, date, text });
 
 describe("which questions are for the words of entries", () => {
@@ -26,8 +26,14 @@ describe("which questions are for the words of entries", () => {
     // "May" is a month here, and none there.
     expect(askedFor("What did we cook in May?")).toEqual(["cook"]);
     expect(askedFor("Who said that we may borrow the tent?")).toEqual(["may", "borrow", "tent"]);
-    // What is still ahead is on no day of the log, but an entry may say which day that is.
-    expect(askedFor("What do we have planned for Thursday?")).toEqual(["thursday"]);
+    // A day that is still ahead is looked for by its date, whatever an entry calls it. A year may well stand there as it is.
+    expect(askedFor("What do we have planned for Thursday?")).toEqual([]);
+    expect(askedFor("Who is bringing the raft next weekend?")).toEqual(["bringing", "raft"]);
+    expect(askedFor("How many beehives do we want in 2027?")).toEqual(["beehives", "2027"]);
+    // With a day beside it, a calendar is only where that would stand.
+    const friday = { from: "2026-12-25", to: "2026-12-25" };
+    for (const question of ["What's on my calendar for Friday?", "What's left to do on Friday?"]) expect([question, askedBeside(question, friday)]).toEqual([question, []]);
+    expect(askedBeside("When is my calendar coming?", { from: "2026-12-22", to: null })).toEqual(["calendar"]);
     // Several words can be one thing.
     expect(askedFor("Who carried the washing machine up on New Year's Eve?")).toEqual(["washing machine", "New Year's Eve", "carried"]);
     expect(askedFor("What did we do on Thursday?")).toEqual([]);
@@ -93,6 +99,13 @@ describe("which questions are for the words of entries", () => {
     expect(isSettled("How much was the oil change?", read({ words: ["oil", "change"] }), answer({ type: "found" }, fromTag({ after: "what", wanted: "Cost", known: [{ detail: "What was done", said: "oil change" }], found })))).toBe(true);
     const gifts = fromTag({ tag: "gift", after: "count", known: [{ detail: "To", said: "me" }] });
     expect(isSettled("How many presents did I get this month?", read({ want: "count", words: ["presents"], from: "2026-12-01", to: "2026-12-22" }), answer({ type: "count", count: 2 }, gifts))).toBe(true);
+    // Whatever is there of a tag so far, it is no answer for next year. For next Friday it may be one.
+    const oil = { want: "list", words: ["oil", "change"] } as const;
+    const nextYear = { from: "2027-01-01", to: "2027-12-31" };
+    const change = answer({ type: "found" }, fromTag({ after: "what", wanted: "Cost", known: [{ detail: "What was done", said: "oil change" }], found }));
+    expect(isSettled("How much do we want to pay for the oil change next year?", read({ ...oil, words: [...oil.words], ahead: nextYear }), change)).toBe(false);
+    expect(isSettled("Which presents do we get next year?", read({ words: ["presents"], ahead: nextYear }), answer({ type: "found" }, fromTag({ tag: "gift", after: "all" })))).toBe(false);
+    expect(isSettled("Which presents do we get on Friday?", read({ words: ["presents"], ahead: { from: "2026-12-25", to: "2026-12-25" } }), answer({ type: "found" }, fromTag({ tag: "gift", after: "all" })))).toBe(true);
     // It has the tag, and nobody filled in what it cost. The words may say it.
     expect(isSettled("How much was the oil change?", read({ words: ["oil", "change"] }), answer({ type: "found" }, fromTag({ after: "what", wanted: "Cost", known: [{ detail: "What was done", said: "oil change" }] })))).toBe(false);
   });
@@ -126,6 +139,11 @@ describe("which entries are read", () => {
     const filler = Array.from({ length: 120 }, (_, at) => `Row number ${at} of the fence is up.`).join(" ");
     const long = `${filler} The varnish took three coats. It was worth it. ${filler}`;
     expect(tellsRequest("How many coats did the varnish take?", ["coats", "varnish"], [told(long)]).text).toContain("Row number 119 of the fence is up. The varnish took three coats.");
+    // What speaks of the days that are asked about counts as well, whether or not it has a word of the question.
+    const quiz = { ...told(`${filler} The quiz is on Friday. ${filler}`), speaksOf: { days: "Friday, December 25, 2026", sentences: ["The quiz is on Friday."] } };
+    const several = tellsRequest("What do I have to bring?", ["bring"], [told(long), told(long), { ...quiz, id: "2" }]).text;
+    expect(several.slice(several.indexOf("(speaks of Friday")).length).toBeLessThan(2_000);
+    expect(several).toContain("The quiz is on Friday.");
     const part = partAsked(long, ["coats", "varnish"]);
     expect(part).toBe("Row number 119 of the fence is up. The varnish took three coats. It was worth it.");
     const eight = Array.from({ length: 8 }, (_, at) => told(long, "2026-07-18", String(at)));
@@ -281,7 +299,7 @@ describe("the made-up questions", () => {
     model: "perfect",
     async extract({ text }) {
       const right = TOLD.find(({ date }) => date === question.from);
-      const at = [...text.matchAll(/^(\d+)\. \w+, (\d{4}-\d\d-\d\d): /gm)].find(([, , date]) => date === question.from)?.[1];
+      const at = [...text.matchAll(/^(\d+)\. \w+, (\d{4}-\d\d-\d\d)(?: \(speaks of [^)]*\))?: /gm)].find(([, , date]) => date === question.from)?.[1];
       const sentence = right?.text.split(/(?<=[.!?])\s/).find((one) => !question.says || one.includes(question.says));
       return { value: { answers: at && sentence ? [{ entry: Number(at), words: sentence, when: question.isDay === false ? "before" : "today" }] : [] }, model: null, usage: null };
     },
@@ -311,7 +329,7 @@ describe("answers in the words of entries", () => {
       if (request.shape === "tagQuestion" && ofTag) return { value: ofTag, model: null, usage: null };
       if (request.shape !== "tells") throw new AssistantProblem("Not now.", { away: true });
       if (problem) throw problem;
-      const lines = [...request.text.matchAll(/^(\d+)\. (?:\w+, )?\S+: (.*)$/gm)];
+      const lines = [...request.text.matchAll(/^(\d+)\. (?:\w+, )?\S+(?: \(speaks of [^)]*\))?: (.*)$/gm)];
       return { value: { answers: picks.flatMap(({ of, words, when = "today" }) => lines.filter(([, , text = ""]) => of.test(text)).map(([, number]) => ({ entry: Number(number), words, when }))) }, model: null, usage: null };
     },
   };
@@ -442,15 +460,6 @@ describe("answers in the words of entries", () => {
     expect(await ask("How late was the ferry last week?", { words: ["ferry"], from: "2026-12-14", to: "2026-12-20" })).toMatchObject({ asked: { from: null, to: null }, said: [{ date: "2026-07-18" }] });
   });
 
-  it("looks for what is still ahead by the day that an entry names", async () => {
-    await save("2026-12-20", "Kiln", "The new kiln comes on Thursday.");
-    picks = [{ of: /new kiln/, words: "The new kiln comes on Thursday", when: "later" }];
-    // A model takes the last Thursday there was.
-    const thursday = await ask("What do we have planned for Thursday?", { from: "2026-12-17", to: "2026-12-17" });
-    expect(thursday).toMatchObject({ inShort: { type: "found" }, asked: { want: "list", from: null, to: null, words: ["thursday"] }, said: [{ date: "2026-12-20" }] });
-    expect(titles(await ask("What did we do on Thursday?", { from: "2026-12-17", to: "2026-12-17" }))).toEqual([]);
-  });
-
   it("keeps what a tag says when no entry has the missing detail in its words", async () => {
     await save("2026-06-12", "Dead Reckoners, so loud", "Third row, right by the drums.", { tags: ["concert"], tagValues: [{ tag: "concert", detail: "Who played", words: "Dead Reckoners" }] });
     ofTag = { asks: "the seats", about: 1, known: [{ detail: "Who played", said: "Dead Reckoners" }], wanted: "Seats" };
@@ -483,5 +492,146 @@ describe("answers in the words of entries", () => {
     asked.length = 0;
     expect((await ask("How much did I get for the kayak?", { words: ["kayak"] })).inShort).toEqual({ type: "nothing" });
     expect(asked.map(({ text }) => text).join()).not.toContain("$300");
+  });
+
+  describe("about what is still ahead", () => {
+    const nextYear = { from: "2027-01-01", to: "2027-12-31" };
+
+    beforeAll(async () => {
+      await save("2026-12-14", "The allotment", "Leeks went in late. We want two beehives next year, and garlic along the fence.");
+      await save("2026-12-19", "Slept in", "Pancakes. The new oven comes on the 29th, between eight and noon.");
+      await save("2026-12-20", "Kiln", "The new kiln comes on Thursday.");
+      await save("2026-12-11", "Rink", "The new rink opens on December 26.");
+      await save("2026-12-22", "Puppets", "Puppets at noon!");
+      await save("2026-04-05", "Pancakes", "Pancakes and candles with Omar.");
+      await createUser(ctx.db, { email: "you@example.com", name: "You" });
+      const yours = await ctx.login("you@example.com");
+      const res = await ctx.app.request(`/api/entries/${randomUUID()}`, { method: "PUT", headers: { "content-type": "application/json", cookie: yours }, body: JSON.stringify({ date: "2026-12-20", title: "Quiz", body: "The quiz is on Thursday.", links: [] }) });
+      expect(res.status).toBe(201);
+      await ctx.settled();
+    });
+
+    it("goes by the days that an entry names, whatever it calls them", async () => {
+      // A model takes the last Thursday there was.
+      const thursday = await ask("What do we have planned for Thursday?", { from: "2026-12-17", to: "2026-12-17" });
+      expect(thursday).toMatchObject({ inShort: { type: "found" }, asked: { want: "list", from: "2026-12-24", to: "2026-12-24", words: [] }, total: 1, said: [{ entryId: saved.get("Kiln"), words: "The new kiln comes on Thursday.", date: "2026-12-20" }] });
+      for (const question of ["What am I doing on Tuesday?", "What's on the 29th?", "What's happening next week?"]) expect([question, (await ask(question, {})).said]).toMatchObject([question, [{ words: "The new oven comes on the 29th, between eight and noon." }]]);
+      // Nobody has to pick from these.
+      expect(shapes()).toEqual(["question", "question", "question", "question"]);
+      expect(titles(await ask("What did we do on Thursday?", { from: "2026-12-17", to: "2026-12-17" }))).toEqual([]);
+    });
+
+    it("says what comes first first", async () => {
+      const coming = await ask("What's coming up?", {});
+      expect(titles(coming)).toEqual(["Kiln", "Rink", "Slept in", "The allotment"]);
+      expect(coming).toMatchObject({ asked: { from: null, to: null, words: [] }, total: 4 });
+      expect(coming.said).toHaveLength(4);
+      // Also when a model has to say which of them are meant.
+      picks = [{ of: /new/, words: "The new", when: "later" }];
+      expect(titles(await ask("What new things are we getting?", { words: ["new"] }))).toEqual(["Kiln", "Rink", "Slept in"]);
+      // A week later, most of them are over.
+      expect(titles(await ask("What's coming up?", {}, "2026-12-30"))).toEqual(["The allotment"]);
+    });
+
+    it("says so when nobody spoke of that day, and has what there is of today", async () => {
+      expect(await ask("What are we doing on Sunday?", { from: "2026-12-20", to: "2026-12-20" })).toMatchObject({ inShort: { type: "nothing" }, asked: { from: "2026-12-27", to: "2026-12-27" }, entries: [], total: 0 });
+      expect(titles(await ask("What am I doing today?", { from: "2026-12-22", to: "2026-12-22" }))).toEqual(["Puppets"]);
+      expect(shapes()).toEqual(["question", "question"]);
+    });
+
+    it("has a model read what speaks of a longer time, and tells it which days those are", async () => {
+      picks = [{ of: /beehives/, words: "garlic along the fence", when: "later" }];
+      const plant = await ask("What do we want to plant next year?", { words: ["plant"] });
+      expect(plant).toMatchObject({ inShort: { type: "found" }, asked: { want: "list", ...nextYear, words: ["plant"] }, total: 1, said: [{ words: "We want two beehives next year, and garlic along the fence.", date: "2026-12-14" }] });
+      const { text } = asked.at(-1) as AssistantRequest;
+      expect(text).toContain("<today>\nTuesday, 2026-12-22\n</today>\n<question>\nWhat do we want to plant next year?\n</question>\n<about>\n2027\n</about>\n");
+      expect(text).toContain("Monday, 2026-12-14 (speaks of 2027): The allotment Leeks went in late.");
+      expect(text).not.toMatch(/kiln|quiz/i);
+      // Hardly anybody writes that these are goals.
+      expect((await ask("What are our goals?", {})).said).toMatchObject([{ words: "We want two beehives next year, and garlic along the fence." }]);
+      // But whoever asks about something that has no day yet is not shown all there is.
+      expect(await ask("When are we planting the garlic?", { words: ["planting", "garlic"] })).toMatchObject({ said: [{ date: "2026-12-14" }] });
+      expect((asked.at(-1) as AssistantRequest).text).not.toMatch(/kiln|oven/i);
+      // Nor what was on that holiday before.
+      await ask("Who is bringing the garlic for Easter?", { words: ["bringing", "garlic"] });
+      expect((asked.at(-1) as AssistantRequest).text).toMatch(/garlic along the fence/);
+      expect((asked.at(-1) as AssistantRequest).text).not.toMatch(/pancakes/i);
+    });
+
+    it("claims nothing about those days when none of them tells of it", async () => {
+      // It has a word of the question, so it is there to look at.
+      expect(await ask("Who builds the beehives next year?", { words: ["builds", "beehives"] })).toMatchObject({ inShort: { type: "found" }, total: 1, said: [] });
+      expect(await ask("What do we want to plant next year?", { words: ["plant"] })).toMatchObject({ inShort: { type: "nothing" }, asked: { ...nextYear, words: ["plant"] }, entries: [] });
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      problem = new AssistantProblem("Not now.", { away: true });
+      const alone = await ask("Who builds the beehives next year?", { words: ["builds", "beehives"] });
+      expect(titles(alone)).toEqual(["The allotment"]);
+      expect(alone.said).toBeUndefined();
+      log.mockRestore();
+    });
+
+    it("answers whoever asks for no more than what there is, in whatever words", async () => {
+      for (const question of ["Am I free on Thursday?", "What does Thursday look like?", "Anything on for Thursday?"]) expect([question, await ask(question, { words: ["free", "look"] })]).toMatchObject([question, { asked: { from: "2026-12-24", words: [] }, said: [{ words: "The new kiln comes on Thursday." }] }]);
+      const week = await ask("What am I doing this week?", { from: "2026-12-21", to: "2026-12-27" });
+      expect(titles(week)).toEqual(["Kiln", "Rink"]);
+      expect(week.asked).toEqual(expect.objectContaining({ from: "2026-12-21", to: "2026-12-27" }));
+      expect(Object.keys(week.asked)).not.toContain("since");
+      expect(shapes()).toEqual(["question", "question", "question", "question"]);
+      // In a week that nobody spoke of before there may be something all the same.
+      await save("2026-12-30", "Hedges", "Raked the hedges.");
+      await ctx.settled();
+      asked.length = 0;
+      expect(titles(await ask("What am I doing this week?", { from: "2026-12-28", to: "2027-01-03" }, "2026-12-31"))).toEqual(["Hedges"]);
+      expect(shapes()).toEqual(["question"]);
+      // But who is coming is only in some of it, and so is how far it is.
+      picks = [{ of: /rink/, words: "The new rink", when: "later" }];
+      for (const question of ["Who is coming on Saturday?", "Is anyone coming on Saturday?", "How far are we going on Saturday?"]) {
+        asked.length = 0;
+        expect([question, titles(await ask(question, {}))]).toEqual([question, ["Rink"]]);
+        expect([question, shapes()]).toEqual([question, ["question", "tells"]]);
+      }
+    });
+
+    it("is not about everybody when it names somebody", async () => {
+      const will = randomUUID();
+      await save("2026-03-03", "Raking", "Raked the yard.", { newThings: [{ id: will, kind: "person", name: "Will" }], links: [{ thingId: will, role: "with", detail: { medium: "in_person" } }] });
+      await ctx.settled();
+      asked.length = 0;
+      const names = [{ name: "Will", kind: "person" as const }];
+      expect(await ask("What are we doing with Will on Thursday?", { names })).toMatchObject({ inShort: { type: "nothing" }, asked: { from: "2026-12-24", to: "2026-12-24", names: [{ name: "will", things: [{ id: will }] }] }, entries: [] });
+      expect(shapes()).toEqual(["question", "tells"]);
+    });
+
+    it("takes an entry that speaks of next year over a list, and otherwise the list", async () => {
+      await save("2026-12-16", "Harbor", "Oiled the oars with Celia. Next year we want to visit Winona by boat.");
+      await save("2026-12-17", "Lighthouse", "The visit to the lighthouse was far too short.");
+      await ctx.settled();
+      const list = randomUUID();
+      const put = (path: string, body: object) => ctx.app.request(path, { method: "PUT", headers: { "content-type": "application/json", cookie }, body: JSON.stringify(body) });
+      expect((await put(`/api/lists/${list}`, { name: "Places to visit", suggests: { kind: "place" }, ticksOff: true })).ok).toBe(true);
+      for (const line of ["Duluth", "Santa Fe"]) expect((await put(`/api/lists/${list}/items/${randomUUID()}`, { line })).ok).toBe(true);
+      const where = () => ask("Which places do we want to visit next year?", { show: "places", did: "went" });
+      expect(await where()).toMatchObject({ inShort: { type: "found" }, fromLists: { total: 2 } });
+      expect((asked.at(-1) as AssistantRequest).text).not.toContain("far too short");
+      picks = [{ of: /Winona/, words: "Winona by boat", when: "later" }];
+      const byBoat = await where();
+      expect(byBoat).toMatchObject({ inShort: { type: "found" }, total: 1, said: [{ words: "Next year we want to visit Winona by boat." }] });
+      expect(byBoat.fromLists).toBeUndefined();
+      // Whoever names the list means that, and for a weekend it is as good as anything.
+      asked.length = 0;
+      for (const question of ["What is on my places to visit list for next year?", "Which places do we want to visit this weekend?"]) expect([question, (await ask(question, { show: "places", did: "went" })).fromLists]).toMatchObject([question, { total: 2 }]);
+      expect(shapes()).toEqual(["question", "question"]);
+    });
+
+    it("tells the next one from those that are over", async () => {
+      await save("2026-06-30", "Choir practice", "The choir sings on Friday.");
+      await save("2026-12-18", "Harbor", "The choir sings on January 9.");
+      await ctx.settled();
+      picks = [{ of: /choir sings/, words: "The choir sings", when: "later" }];
+      const next = await ask("When does the choir sing next?", { want: "last", words: ["choir", "sing"] });
+      expect(next).toMatchObject({ inShort: { type: "found" }, said: [{ words: "The choir sings on January 9.", date: "2026-12-18" }, { date: "2026-06-30" }] });
+      const { text } = asked.at(-1) as AssistantRequest;
+      expect(text).toMatch(/Friday, 2026-12-18 \(speaks of Saturday, January 9, 2027\): .*\n.*Tuesday, 2026-06-30: /);
+    });
   });
 });

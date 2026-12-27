@@ -53,6 +53,7 @@ Being worked on, in this order:
 - [x] Photos from home no longer pass for something you did out. Where you live is worked out from where your photos are in the evening and in the morning, and shown nowhere. And a shop you name is no longer taken for the spot where you used what you bought there
 - [x] Words you add to an entry are read whatever it is: also one that came from Goodreads, and one without a date. "Nell lent it to me" puts Nell on the book. And an entry says that it is being filled in wherever you see it, and shows what was found without loading the page again
 - [x] The same for the last two sorts of entries: one of several that came of the same note, and one that was put together from several notes. The other entries of the note stay as they are, and each note can still be taken out. What you wrote in an entry also stays now when a note that you took out of it is read again
+- [x] Questions about what is still ahead: "What are we doing on Friday?", "Am I free on Saturday?", "What's coming up?" and "What do we want to plant next year?" find what you wrote about those days, whatever you called them. An entry that says "the oven comes on the 29th" is about next Tuesday. Before, the app looked for the word "Tuesday". And the start page says when an entry is being filled in, as the other pages do
 - [x] What a sentence tells in one breath stays one entry: "sanded the shelves, then put up the brackets". A tag goes on every part of a note that it is right for, not only on the first. And in a note without capitals nothing you did passes for a film or a show any more
 - [x] A walk through every page with a private copy of the owner's log, on a wide screen and at phone size. Nothing was broken, and small things are put right: on a phone the ways to the day before and after no longer move from one day to the next, asking for a list that is there already says so, deleting an entry says what stays on your lists, and a server that does not answer is no longer taken for nobody being logged in
 
@@ -174,6 +175,7 @@ Looking back:
 - Picking several entries, a whole month or everything a search finds, and putting one tag on all of them. That is how you make a trip or an album yourself. One tap takes it back
 - Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What did we do on Christmas Eve?", "What am I reading?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on
 - Questions about what a tag says more about: "What did I give Mom last year?", "Who gave me the teapot?", "How much was the last oil change?" This works for tags and details of your own too
+- Questions about what is still ahead, like "What's coming up?" or "What are we doing next Tuesday?", answered from what you wrote about it: "the oven comes on the 29th"
 - What happened on this day in earlier years
 - Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover, and a film in [Wikipedia](https://www.wikipedia.org), for its director and year
 
@@ -361,7 +363,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | A new list | `--new-lists` | 39 of 41 | 28 of 28 |
 | Questions | `--questions` | 63 of 63 | 177 of 178 |
 | Questions with 480 books in the log | `--questions --library` | 108 of 109 | |
-| Questions that only the words of an entry answer | `--in-words` | 54 of 54 | |
+| Questions that only the words of an entry answer, or that ask what is still ahead | `--in-words` | 77 of 77 | |
 | Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 |
 
 </details>

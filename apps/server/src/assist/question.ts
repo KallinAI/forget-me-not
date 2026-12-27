@@ -1,8 +1,9 @@
 import { addDays, type AskedName, type AskedReading, askedReading, daysBetween, type Deed, holidayIn, type HolidaySaid, holidaysIn, holidaysSaid, isDay, MONTH_NAMES, type Progress, type Reaction, type ThingKind, WEEKDAY_NAMES, type WorkMedium } from "@forget-me-not/schema";
-import { A_DAY, daysSaid, isAhead, WHEN, withoutDays } from "./askedDays.ts";
+import { daysSaid, IN_THE_PAST, IS_AHEAD, WHEN, withoutDays } from "./askedDays.ts";
 import { type AskedLists, listsAsked } from "./askedLists.ts";
 import { SMALL, words } from "./match.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
+import { type Ahead, askedAhead, withoutComing } from "./stillAhead.ts";
 import { findTitle, type TitleFound, tokens } from "./titles.ts";
 import type { KnownList } from "./wishes.ts";
 
@@ -252,10 +253,8 @@ const SAYS_THE_TAG = new Set(["work", "worked", "working", "workout", "workouts"
 
 /** "What am I reading?" is what they have begun and not finished, and not all they ever read. */
 const UNDER_WAY = /^(?:what|which)\b.*\b(?:am i|are we)\s+(?:(?:currently|still|now)\s+)?(?:reading|watching|listening to|playing|in the middle of)\b/i;
-/** What is still to come is in what an entry says, and is not its date: "When is my dentist appointment?" */
-export const IS_AHEAD = /^when(?:['’]?s|['’]ll|\s+(?:is|are|am|will|do|does|can|should))\b(?!\s+(?:(?:the|my|our)\s+)?(?:last|first|latest|most recent)\b)/i;
 /** The log knows a birthday by itself, whichever entry told of it. */
-const WHOSE_BIRTHDAY = /^when(?:['’]?s|\s+is|\s+was)\s+(.+?)\s+(?:birthday|bday|b-day)\W*$|^when\s+was\s+(.+?)\s+born\W*$/i;
+const WHOSE_BIRTHDAY = /^(?:when|(?:what|which) (?:day|date))(?:['’]?s|\s+is|\s+was)\s+(.+?)\s+(?:birthday|bday|b-day)\W*$|^when\s+was\s+(.+?)\s+born\W*$/i;
 const WHO_IS = /^who(?:['’]?s|\s+is|\s+was|\s+are)\s+(.+?)(?:\s+again)?\W*$/i;
 
 /** A holiday that a question is about. */
@@ -431,6 +430,8 @@ export interface Asked extends AskedReading {
   ofPerson: "who" | "birthday" | null;
   /** The one holiday it is about. `from` and `to` are as they were read, and may not know which days that is. */
   holiday: AskedHoliday | null;
+  /** Set when it is about what is still to come. `from` and `to` are the days of entries, and none has those. */
+  ahead: Ahead | null;
   /** Set when it is about lists. The rest is then what the log is asked if the lists turn out to have nothing. */
   lists: AskedLists | null;
 }
@@ -466,10 +467,14 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
   // "How was Christmas?" is told by what was written that day, and not by how you liked some dish or film.
   const told = how && names.every(({ kind }) => kind === "person");
   const want = howMany ? "count" : told || IS_AHEAD.test(question) ? "list" : HOW_LONG_AGO.test(question) || ((when || how) && reading.want === "list") ? "last" : AMOUNT.test(question) ? "list" : reading.want;
-  const ahead = isAhead(question);
-  const days = daysSaid(question, material.today);
-  const dated = !ahead && (days !== null || WHEN.test(question));
-  const underWay = !dated && UNDER_WAY.test(question);
+  const coming = askedAhead(question, material.today);
+  // The log has none of these days yet. "What did I want to do on Friday?" may be about the last one.
+  const isYetToBe = coming !== null && coming.from > material.today && !IN_THE_PAST.test(question);
+  const days = isYetToBe ? null : daysSaid(question, material.today);
+  const dated = !isYetToBe && (days !== null || WHEN.test(question));
+  // "What are we watching tomorrow?" is about nothing they have begun.
+  const underWay = !dated && !coming?.to && UNDER_WAY.test(question);
+  const ahead = underWay ? null : coming;
   const show = howMany ? counted(question) : underWay ? "works" : (first(SHOWN_BY, question) ?? reading.show);
   const [, who] = WHO_IS.exec(question) ?? [];
   const [, whose, born] = WHOSE_BIRTHDAY.exec(question) ?? [];
@@ -479,15 +484,14 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
   const { from, to } = days ?? { from: day(reading.from), to: /\bsince\b/i.test(question) ? null : day(reading.to) };
   const span = from !== null && to !== null && from > to ? { from: null, to: null } : { from, to };
 
-  // Not what says when: "Memorial Day" is no memorial. But a day that is still ahead is one that an entry may name.
-  const said = words(ahead ? material.question : withoutDays(material.question).replace(new RegExp(WHEN, "gi"), " "));
-  const named = [...(ahead ? said.filter((word) => A_DAY.test(word)) : []), ...(gym ? ["gym"] : [])];
+  // Not what says when: "Memorial Day" is no memorial.
+  const said = words((ahead ? withoutComing : withoutDays)(material.question).replace(new RegExp(WHEN, "gi"), " "));
   const taken = names.flatMap((name) => words(name.name));
   const asks = new Set([...ONLY_ASKS, ...[...question.matchAll(MEASURED)].map(([, measure = ""]) => measure.toLowerCase())]);
   const had = reading.words.length === 0 ? (HAD_WITH.exec(question)?.[1] ?? "") : "";
-  const extra = [...nobody, ...loose, ...reading.words.flatMap(words).filter((word) => !asks.has(word)), had, ...named].flatMap(words)
+  const extra = [...nobody, ...loose, ...reading.words.flatMap(words).filter((word) => !asks.has(word)), had, gym ? "gym" : ""].flatMap(words)
     // What you liked best is a matter of order, and hardly ever says so.
-    .filter((word) => said.includes(word) && !taken.includes(word) && !NOT_NAMES.has(word) && !(exercise && SAYS_THE_TAG.has(word)) && (ahead || !WHEN.test(word)) && !first(SAID, word) && !first(PROGRESS_SAID, word) && !wantsBest(word));
+    .filter((word) => said.includes(word) && !taken.includes(word) && !NOT_NAMES.has(word) && !(exercise && SAYS_THE_TAG.has(word)) && !WHEN.test(word) && !first(SAID, word) && !first(PROGRESS_SAID, word) && !wantsBest(word));
   return {
     want, show, did, names, workMedium, ...span,
     reaction: reactionAsked(question, best),
@@ -496,6 +500,7 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
     unknown, best, how, exercise, underWay,
     ofPerson: !isOnlyThem ? null : who === undefined ? "birthday" : "who",
     holiday: holidayAsked(question, span, material.today),
+    ahead,
     lists: listsAsked(question, material.lists, { names, unknown, words: extra, dated }),
   };
 }

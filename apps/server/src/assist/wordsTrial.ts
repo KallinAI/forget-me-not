@@ -1,5 +1,6 @@
-import { askedFor, closest, type EntryTold, hasIt, quoteOf, wasThatDay, whichTell } from "./askedWords.ts";
+import { askedBeside, asksOnlyOfDays, closest, type EntryTold, hasIt, quoteOf, saidOfDays, wasThatDay, whichTell } from "./askedWords.ts";
 import type { Assistant } from "./provider.ts";
+import { askedAhead, speakOf } from "./stillAhead.ts";
 
 /**
  * Made-up entries, and questions that only their words can answer: what the
@@ -40,6 +41,16 @@ export const TOLD: EntryTold[] = (
     ["2026-09-19", "The barber took off far too much. It was $30 with the tip, and Tessa laughed for a minute straight."],
     ["2026-10-05", "Sofa day! Two men carried it up four floors, and it fits with an inch to spare."],
     ["2026-10-24", "The paella at Casimir's was far too salty, but the squid on top made up for it."],
+    // What is still ahead, or was when they were written.
+    ["2026-12-03", "Choir at the harbor on Saturday, and I have to bring the folding chairs."],
+    ["2026-12-10", "Renske wants all of us on her raft for Easter."],
+    ["2026-12-12", "We got the cabin at the lake from January 8 to 10. Anselm brings the skis."],
+    ["2026-12-14", "The allotment for 2027: garlic along the fence, leeks where the beans were, and two beehives if Renske gets her way."],
+    ["2026-12-16", "The library card runs out next June, so that has to be renewed."],
+    ["2026-12-19", "The new oven comes on the 29th, between eight and noon."],
+    ["2026-12-20", "The quiz is on Wednesday instead of Tuesday, Ivo has the boathouse until then."],
+    ["2026-11-08", "The quiz is on Thursday this time, and Ivo asks the questions."],
+    ["2026-12-21", "Celia will show me the violin as soon as the choir lets her, probably in February."],
   ] as const
 ).map(([date, text], at) => entry(date, text, at));
 
@@ -112,6 +123,30 @@ export const TRIAL_IN_WORDS: TrialInWords[] = [
   nothing("How much was the couch?"),
   nothing("How old is our fridge?"),
   nothing("What did the doctor say about my shoulder?"),
+  // Asked on a Tuesday, December 22, 2026.
+  { question: "What do we want to plant next year?", from: "2026-12-14", says: "leeks" },
+  { question: "How many beehives do we want next year?", from: "2026-12-14", says: "two beehives" },
+  { question: "what are the plans for 2027", from: "2026-12-14", says: "garlic" },
+  { question: "What's happening on the 29th?", from: "2026-12-19", says: "oven" },
+  { question: "What am I doing next Tuesday?", from: "2026-12-19", says: "oven" },
+  { question: "What's coming up next week?", from: "2026-12-19", says: "oven" },
+  { question: "What are we doing tomorrow?", from: "2026-12-20", says: "quiz" },
+  { question: "do i have anything on wednesday", from: "2026-12-20", says: "quiz" },
+  { question: "Who am I going away with in January?", from: "2026-12-12", says: "Anselm" },
+  { question: "What do I have planned for February?", from: "2026-12-21", says: "violin" },
+  { question: "What do I have to do in April?", from: "2026-10-19", says: "again in April" },
+  { question: "What are we doing for Easter?", from: "2026-12-10", says: "raft" },
+  { question: "What's coming up?", from: "2026-12-20", says: "quiz" },
+  { question: "When does the new oven come?", from: "2026-12-19", says: "29th" },
+  { question: "When is the next quiz?", from: "2026-12-20", says: "Wednesday" },
+  { question: "When do we go to the cabin?", from: "2026-12-12", says: "January 8" },
+  { question: "What does next week look like?", from: "2026-12-19", says: "oven" },
+  { question: "Who is coming to the cabin in January?", from: "2026-12-12", says: "Anselm" },
+  nothing("What am I doing this Saturday?"),
+  nothing("Am I free on Sunday?"),
+  nothing("What do I have planned for Thursday?"),
+  nothing("What are we doing for Halloween?"),
+  nothing("What do we want to do next fall?"),
 ];
 
 /** What is shown of an entry for a question, and whether it says when that was. */
@@ -121,11 +156,21 @@ export interface ShownInWords {
   isDay: boolean;
 }
 
+/** The day these questions are asked on. It only matters for what is still ahead. */
+const ASKED_ON = "2026-12-22";
+
 /** Goes the way of `answerWords.ts`, without a database. */
 export async function readInWords(assistant: Assistant, question: string): Promise<ShownInWords[]> {
-  const having = askedFor(question).map((asked) => new Set(TOLD.filter(({ text }) => hasIt(text, asked)).map(({ id }) => id)));
-  const some = closest(TOLD.filter(({ id }) => having.some((ids) => ids.has(id))), having, TOLD.length);
-  return (await whichTell(assistant, question, some)).flatMap((one) => {
+  const ahead = askedAhead(question, ASKED_ON);
+  const spoken = ahead ? speakOf(TOLD, ahead) : [];
+  const dateOf = (id: string) => TOLD.find((one) => one.id === id)?.date ?? "";
+  if (ahead && asksOnlyOfDays(question, ahead)) return saidOfDays(spoken).map(({ id, words }) => ({ date: dateOf(id), words, isDay: false }));
+  const looks = askedBeside(question, ahead).map((asked) => new Set(TOLD.filter(({ text }) => hasIt(text, asked)).map(({ id }) => id)));
+  const speak = new Set(spoken.map(({ id }) => id));
+  const having = [...looks, speak, new Set(spoken.filter(({ isJustThose }) => isJustThose).map(({ id }) => id))];
+  const read = ahead?.to === null && !ahead.areGoals && looks.length > 0 ? looks : [...looks, speak];
+  const some = closest(TOLD.filter(({ id }) => read.some((ids) => ids.has(id))), having, TOLD.length).map((one) => ({ ...one, speaksOf: spoken.find(({ id }) => id === one.id) }));
+  return (await whichTell(assistant, question, some, ahead && { today: ASKED_ON, ahead })).flatMap((one) => {
     const its = TOLD.find(({ id }) => id === one.id);
     return its ? [{ date: its.date, words: quoteOf(its.text, one.words, question), isDay: wasThatDay(one, its, question, { unknown: [], names: [], did: "anything" }) }] : [];
   });

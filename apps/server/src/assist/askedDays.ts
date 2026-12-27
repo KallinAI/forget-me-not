@@ -30,19 +30,19 @@ const YEAR = "(?:19|20)\\d{2}";
 const DATE = `(?:${MONTH}\\s+${NTH}(?:,?\\s+${YEAR})?|${NTH}\\s+(?:of\\s+)?${MONTH}(?:,?\\s+${YEAR})?|${YEAR}-\\d{1,2}-\\d{1,2}|\\d{1,2}/\\d{1,2}(?:/(?:19|20)?\\d{2})?|${MONTH},?\\s+(?:of\\s+)?${YEAR})`;
 const WEEKDAY = "(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?\\.?,?\\s+";
 /** "Dec 20", "Sunday, Dec 20" and "Dec 20 to the 23rd", but not "ran in March 5 times". */
-const DATES = new RegExp(
+export const DATES = new RegExp(
   `(?<![\\w/.$-])(?:${WEEKDAY})?(?:the\\s+)?(${DATE})(?:\\s*(?:-|–|—|\\b(?:to|through|thru|until|till|and)\\b)\\s*(?:the\\s+)?(${DATE}|${NTH}))?(?![\\d/%:])(?!\\s+(?:times?|miles?|km|k|kilomet\\w+|hours?|minutes?|days?|weeks?|months?|years?|people|books?|dollars?|bucks?|percent)\\b)`,
   "i",
 );
 /** "The 9/11 memorial", "24/7", "gave it 4/5". */
-const NO_DATE = /\b(?:the|a)\s+\d{1,2}\/\d{1,2}\b|\b24\/7\b|\b(?:g[ai]ve|given|rat(?:e|ed|ing)|scored?|stars?)\b.*\d\/\d/i;
+export const NO_DATE = /\b(?:the|a)\s+\d{1,2}\/\d{1,2}\b|\b24\/7\b|\b(?:g[ai]ve|given|rat(?:e|ed|ing)|scored?|stars?)\b.*\d\/\d/i;
 /** "On the 23rd", "from the 20th to the 23rd", and never "on the 2nd floor". */
-const THE_NTH = /\b(?:on|since|before|until|till|by|after|around|from|between|of)\s+(the\s+(\d{1,2})(?:st|nd|rd|th)(?:\s*(?:-|–|—|\b(?:to|through|until|till|and)\b)\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th))?(?:\s+(?:of\s+)?(this|last)\s+month)?)(?=\s*(?:$|[?.,!;:)])|\s+(?:with|at|in|and|or|to|for|from|when|while|after|before|until|did|was|were|that|about|again|i|we|my|our)\b)/i;
+export const THE_NTH = /\b(?:on|since|before|until|till|by|after|around|from|between|of)\s+(the\s+(\d{1,2})(?:st|nd|rd|th)(?:\s*(?:-|–|—|\b(?:to|through|until|till|and)\b)\s*(?:the\s+)?(\d{1,2})(?:st|nd|rd|th))?(?:\s+(?:of\s+)?(this|last)\s+month)?)(?=\s*(?:$|[?.,!;:)])|\s+(?:with|at|in|and|or|to|for|from|when|while|after|before|until|did|was|were|that|about|again|i|we|my|our)\b)/i;
 
 const COUNTS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, couple: 2, three: 3, four: 4, few: 4, five: 5, six: 6, several: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
 /** As few and as many as these can stand for. */
-const VAGUE: Record<string, [few: number, many: number]> = { couple: [1, 3], few: [2, 5], several: [3, 8] };
-const COUNT = `(\\d{1,3}|${Object.keys(COUNTS).join("|")})(?:\\s+of)?`;
+export const VAGUE: Record<string, [few: number, many: number]> = { couple: [1, 3], few: [2, 5], several: [3, 8] };
+export const COUNT = `(\\d{1,3}|${Object.keys(COUNTS).join("|")})(?:\\s+of)?`;
 const UNIT = "(day|night|week|weekend|month|year)s?";
 const PAST = new RegExp(`\\b((?:in|over|during|within|for)\\s+)?(?:the\\s+|these\\s+)?(last|past|previous)\\s+(?:${COUNT}\\s+)?${UNIT}\\b(?!\\s+of\\b)`, "i");
 const AGO = new RegExp(`\\b(?:an?\\s+)?${COUNT}\\s+${UNIT}\\s+ago(\\s+today)?\\b`, "i");
@@ -54,8 +54,8 @@ const BY_NAME: [RegExp, number][] = [
 ];
 
 const two = (value: number) => String(value).padStart(2, "0");
-const countOf = (said: string) => COUNTS[said.toLowerCase()] ?? Number(said);
-const yearOf = (day: string) => Number(day.slice(0, 4));
+export const countOf = (said: string) => COUNTS[said.toLowerCase()] ?? Number(said);
+export const yearOf = (day: string) => Number(day.slice(0, 4));
 
 /** The same day some months before, or the last one that month has. */
 function monthsBefore(day: string, count: number): string {
@@ -63,7 +63,8 @@ function monthsBefore(day: string, count: number): string {
   const same = `${month}-${day.slice(8)}`;
   return isDay(same) ? same : lastOfMonth(month);
 }
-function back(today: string, count: number, unit: string): string {
+/** The day so many days, weeks, months or years before, or after with a negative number. */
+export function back(today: string, count: number, unit: string): string {
   if (unit === "day" || unit === "night") return addDays(today, -count);
   return unit === "year" ? monthsBefore(today, 12 * count) : unit === "month" ? monthsBefore(today, count) : addDays(today, -7 * count);
 }
@@ -88,14 +89,59 @@ function agoOf(today: string, count: string, unit: string, toTheDay: boolean) {
   return { from: addDays(back(today, most, unit), -around), to: addDays(back(today, few, unit), around) };
 }
 
-const AHEAD = /\b(?:will|going to|gonna|planned|planning|plans?|coming up|tomorrow)\b/i;
+/** "Who is Will?", "How often do I see will", and never "Will we go?" or "When will it be?" */
+const WILL_THE_NAME = /(?<=\S\s)Will\b|\bwill['’]s\b|\b(?:with|and|is|was|see|sees|saw|seen|meet|met|call|called|visit|visited|about|to|from|for|by|than) will\b|\bwill(?=\s*[?.!]*$)/g;
+/** A text in which nobody is called Will any more, for a rule that looks for the verb. */
+export const withoutWill = (text: string): string => text.replace(WILL_THE_NAME, " ");
+const AHEAD = /\b(?:will|going to|gonna|planned|planning|plans?|coming up|tomorrow|next time|(?:my|our) next|how (?:long|soon|many (?:more )?(?:days|weeks|months|nights))\b.{0,20}\b(?:until|till?|before))\b/i;
+const PEOPLE = "(?:i|we|you|they|he|she)";
+const SOMEBODY = `(?:${PEOPLE}|(?:(?:the|my|our)\\s+)?[\\w'’]+)`;
 /** With "this month" or "lately" beside them, these mean what has been until now: "How much am I running this month?" */
-const MAYBE_AHEAD =
-  /\bwhat(?:['’]?s| is)\s+(?:happening|going on|on|coming|up|next)\b|\b(?:am|are|is)\s+(?:i|we|you|they|he|she|it|there)\s+\w+ing\b|\b(?:is|are)\s+(?:(?:the|my|our)\s+)?[\w'’]+\s+(?:com|go|leav|arriv|visit|stay|mov|start|open|clos|play|runn|hav|bring|meet|fly|driv)ing\b|\bdo (?:i|we) have\b/i;
+const MAYBE_AHEAD = new RegExp(
+  [
+    `\\b(?:am|are|is)\\s+(?:${PEOPLE}|it|there)\\s+\\w+ing\\b`,
+    "\\b(?:is|are|who(?:['’]?s| is))\\s+(?:(?:the|my|our)\\s+)?(?:[\\w'’]+\\s+)?(?:com|go|leav|arriv|visit|stay|mov|start|open|clos|play|runn|hav|bring|meet|fly|driv)ing\\b",
+  ].join("|"),
+  "i",
+);
+/** Nothing but what there is on some days. */
+const WHATS_ON = new RegExp(`\\bwhat(?:['’]?s| is)\\s+(?:happening|going on|on|coming|up|next)\\b|(?<!\\bhow\\s+)\\b(?:am|are|is)\\s+${PEOPLE}\\s+doing\\b`, "i");
+/** The same, but only with a day beside them: "Am I free on Friday?", and neither "Is the parking free?" nor "Do I have a drill?" */
+const BESIDE_A_DAY = new RegExp(
+  [
+    "\\bdo (?:i|we) have\\b",
+    // "Do I work on Friday?"
+    `\\bdo(?:es)?\\s+${SOMEBODY}\\s+\\w+\\b.*\\bon\\s+(?:(?:this|the)\\s+)?(?:\\w+day\\b|\\d|${MONTH}\\s+\\d)`,
+    "\\bhave (?:i|we) got (?:on|coming|planned|to|this|next)\\b",
+    "\\banything (?:on|going on|happening|planned|scheduled|to do|left)\\b",
+    "\\bwhat(?:['’]?s| is) (?:for|left)\\b",
+    "\\bwhat(?:['’]?s| is)\\b.*\\blike\\b",
+    "\\bhow (?:busy|full|free)\\b",
+    `\\b(?:am|are|is)\\s+${SOMEBODY}\\s+(?:up to|free|busy|available|off|away|around|home|back|here|there|open|closed|due)\\b`,
+    "\\bwhat happens\\b",
+    "\\blooks?(?:ing)?\\b",
+  ].join("|"),
+  "i",
+);
+/** What the log has of days that are over is asked for in the same words: "What do I have from March 3?", "How many entries do I have in November?" */
+const OF_THE_LOG = /\b(?:last|past|previous|yesterday|ago|from(?!.*\b(?:to|until|till?|through)\b)|(?:19|20)\d\d)\b|\bhow (?:many|much)\b.*\bdo (?:i|we) have\b(?! to\b)/i;
+/** Beside this week or this month as well: "Is anyone coming this week?" */
+const COMES = /\b(?:am|are|is|who(?:['’]?s)?)\b(?:\s+[\w'’]+){0,3}?\s+(?:com|visit|arriv|leav|land|fly|mov|open|start|stay)ing\b/i;
 const UNTIL_NOW = /\b(?:this (?:week|month|year|season|spring|summer|fall|autumn|winter)|these days|today|tonight|now|currently|lately|recently|so far|still|since|already|ever|always|usually|often)\b/i;
-const IN_THE_PAST = /\b(?:did|was|were|had|went|been)\b/i;
-/** Whether they ask about what is still to come. That is on no day of the log: "What are we doing on the 31st?" */
-export const isAhead = (question: string): boolean => !IN_THE_PAST.test(question) && (AHEAD.test(question) || (MAYBE_AHEAD.test(question) && !UNTIL_NOW.test(question)));
+export const IN_THE_PAST = /\b(?:did|was|were|had|went|been)\b/i;
+/** What is still to come is in what an entry says, and is not its date: "When is my dentist appointment?", "What time does the ferry leave?" */
+export const IS_AHEAD = /^(?:when|(?:what|which) (?:day|date|time))(?:['’]?s|['’]ll|\s+(?:is|are|am|will|do|does|can|should))\b(?!\s+(?:(?:the|my|our)\s+)?(?:last|first|latest|most recent)\b)/i;
+const isBesideADay = (question: string) => BESIDE_A_DAY.test(question) && !IN_THE_PAST.test(question) && !OF_THE_LOG.test(question);
+/** Whether they ask about what is still to come. That is on no day of the log: "What are we doing on the 31st?" Which days it is about is in `stillAhead.ts`. */
+export const isAhead = (question: string): boolean => isAheadAnyDay(question) || (isBesideADay(question) && !UNTIL_NOW.test(question));
+/** The same without any day in it: "What's coming up?", "When is the concert?" */
+export const isAheadAnyDay = (question: string): boolean =>
+  !IN_THE_PAST.test(question) && (AHEAD.test(withoutWill(question)) || ((MAYBE_AHEAD.test(question) || WHATS_ON.test(question) || IS_AHEAD.test(question.trim())) && !UNTIL_NOW.test(question)));
+const NOW = /\b(?:today|tonight|(?:this|my|our) (?:week|month|year|season|spring|summer|fall|autumn|winter))\b/i;
+/** "What am I doing this week?" is after what is still ahead, if there is anything, and "How much am I running this week?" is not. */
+export const isForNow = (question: string): boolean =>
+  !IN_THE_PAST.test(question) &&
+  ((/\b(?:today|tonight)\b/i.test(question) && MAYBE_AHEAD.test(question)) || (NOW.test(question) && (WHATS_ON.test(question) || COMES.test(question) || IS_AHEAD.test(question.trim()) || isBesideADay(question))));
 
 function named(question: string): Named | null {
   if (isAhead(question)) return null;
@@ -134,9 +180,6 @@ export function withoutDays(question: string): string {
   return its ? `${question.slice(0, its.at)} ${question.slice(its.at + its.length)}` : question;
 }
 
-/** A day by its name or number, the way an entry speaks of one that is still to come: "The kiln comes on Thursday." */
-export const A_DAY = /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d{1,2}(?:st|nd|rd|th)|tomorrow)$/i;
-
 /** Whether a text says when. */
 export const saysWhen = (text: string): boolean => WHEN.test(text) || named(text) !== null;
 
@@ -145,7 +188,7 @@ const OPEN = /\b(since|before|until|till|by|after|around|about|(?:the\s+)?week(?
 const ANY_YEAR = new RegExp(`\\b(?:(?:in\\s+)?(${YEAR})|(last|this)\\s+year)\\b`, "i");
 
 /** The Monday and the Sunday around a day, or its Saturday and Sunday. */
-function weekOf(day: string, weekend: boolean) {
+export function weekOf(day: string, weekend: boolean) {
   const sinceMonday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
   const monday = addDays(day, -sinceMonday);
   return { from: weekend ? addDays(monday, 5) : monday, to: addDays(monday, 6) };

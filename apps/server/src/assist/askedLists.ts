@@ -37,7 +37,7 @@ export interface AskedLists {
 /** They want one made, and not one of theirs: "List everything I ate", "a list of the books I read". */
 const MAKES_ONE = /^\s*(?:please |can you |could you )*(?:(?:give|show|make|get) (?:me |us )?)?(?:a )?list\s+(?:of\s+)?(?=\w)|\ba list of\b/i;
 const ONE = "(?:lists?|pile|queue|backlog)";
-const SPEAKS_OF_ONE = new RegExp(`\\b\\w*lists?\\b|\\b${ONE}\\b`, "i");
+export const SPEAKS_OF_ONE = new RegExp(`\\b\\w*lists?\\b|\\b${ONE}\\b`, "i");
 /** What they call it: "to read" in "my to read list", "watch" in "the watchlist". */
 const CALLED = new RegExp(`.*\\b(?:my|our|the)\\s+((?:[\\w'’-]+\\s+){0,4}?\\w*?)${ONE}\\b`, "i");
 const CALLED_LOOSELY = new RegExp(`\\b((?:[\\w'’-]+\\s+){1,3}?\\w*?)${ONE}\\b`, "i");
@@ -106,11 +106,13 @@ const SORTS: [RegExp, ListSuggests][] = [
 
 const NUMBERS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const SO_MANY = `(\\d{1,2}|${NUMBERS.slice(1).join("|")})`;
+/** "For the next two weeks" and "for next year" say when, and not how many. */
+const NO_TIME = "(?!\\s+(?:(?:\\w+|couple of)\\s+)?(?:days?|weeks?|weekends?|months?|years?|time|spring|summer|fall|autumn|winter|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)\\b)";
 const FIRST_FEW = [
-  new RegExp(`\\b(?:top|first|best|next|favou?rite)\\s+${SO_MANY}\\b`, "i"),
+  new RegExp(`\\b(?:top|first|best|next|favou?rite)\\s+${SO_MANY}\\b${NO_TIME}`, "i"),
   new RegExp(`\\b${SO_MANY}\\s+(?:[\\w'’-]+\\s+)?(?:best|favou?rites?|top|next|first)\\b`, "i"),
 ];
-const THE_FIRST = /^(?:what|which|who)\b.*\b(?:next|first|top|number one)\b/i;
+const THE_FIRST = new RegExp(`^(?:what|which|who)\\b.*\\b(?:next|first|top|number one)\\b${NO_TIME}`, "i");
 const IS_FIRST = /\bis (?:the |my )?(?:best|first|top|number one|highest)\b/i;
 
 const FAVORITES = new Set(["best", "top", "favorite", "favorites", "favourite", "favourites"]);

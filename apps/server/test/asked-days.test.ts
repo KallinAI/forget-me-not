@@ -39,6 +39,7 @@ describe("the days a question names", () => {
   it("knows a day of the month by itself", () => {
     all({
       "What did I do on the 23rd?": "2026-12-23",
+      "Was there anything on the 19th?": "2026-12-19",
       "what did i do on the 23rd with Priya": "2026-12-23",
       // December has not come to it yet, and November has none.
       "What did I do on the 31st?": "2026-10-31",
@@ -117,11 +118,14 @@ describe("the days a question names", () => {
 
   it("knows nothing of what is still ahead", () => {
     all({ "What are we doing on the 31st?": null, "What's happening on Dec 31?": null, "Will the ferry run on Jan 2?": null });
-    const ahead = ["What do I have to do on Monday?", "What are we doing next weekend?", "Is Priya coming on Friday?", "When am I seeing Priya next?", "What's on tomorrow?", "What do we have planned for Thursday?", "What's the plan for Friday?"];
+    const ahead = ["What do I have to do on Wednesday?", "What are we doing next weekend?", "Is Priya coming on Friday?", "When am I seeing Priya next?", "What's on tomorrow?", "What do we have planned for Thursday?", "Am I free on Saturday?", "What does next week look like?", "Is Priya home on Sunday?", "Anything going on this weekend?", "When is the quiz?", "What's the plan for Friday?", "Who is coming for Easter?", "who's bringing the kite on friday", "Which of us are going on Friday?"];
     expect(ahead.filter((question) => !isAhead(question))).toEqual([]);
     // Some of these say "am" and "are" as well, and mean what was until now.
-    const past = ["What did I do on Monday?", "What were we doing on Friday?", "How much am I running this month?", "What am I reading these days?", "What have we been doing since Monday?", "Who is Priya?", "What was planned for Thursday?"];
+    const past = ["What did I do on Monday?", "What were we doing on Friday?", "How much am I running this month?", "What am I reading these days?", "What have we been doing since Monday?", "Who is Priya?", "Who is Will?", "How often have I seen Will?", "What did Will say on Friday?", "Who was coming on Friday?", "What was planned for Thursday?"];
     expect(past.filter((question) => isAhead(question))).toEqual([]);
+    // What there is in the log is asked for in the same words.
+    const inTheLog = ["What do I have from March 3?", "How many entries do I have in November?", "Do I have photos of last Friday?", "What do I have for 2025?"];
+    expect(inTheLog.filter((question) => isAhead(question))).toEqual([]);
   });
 
   it("leaves the days out of what a question looks for", () => {

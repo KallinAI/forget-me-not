@@ -259,22 +259,32 @@ describe("putting a reading right", () => {
     expect(tidy("Who paid for the gym shoes?", { words: ["gym", "shoes"] }).exercise).toBe(false);
   });
 
-  it("looks for a day that is still ahead by its name", () => {
+  it("knows the days that are still ahead", () => {
+    const on = (date: string) => ({ from: date, to: date });
     // The dates that a model knows are all in the past.
-    expect(tidy("What do I have to do on Monday?", { from: "2026-12-21", to: "2026-12-21" })).toMatchObject({ from: null, to: null, words: ["monday"] });
-    expect(tidy("Is Sam coming on the 31st?", { names: [person("Sam")], from: "2025-12-31", to: "2025-12-31" })).toMatchObject({ from: null, to: null, names: [person("sam")], words: ["31st"] });
-    expect(tidy("What did I do on Monday?", { from: "2026-12-21", to: "2026-12-21" })).toMatchObject({ from: "2026-12-21", to: "2026-12-21", words: [] });
+    expect(tidy("What do I have to do on Wednesday?", { from: "2026-12-16", to: "2026-12-16" })).toMatchObject({ from: null, to: null, words: [], ahead: on("2026-12-23") });
+    expect(tidy("Is Sam coming on the 31st?", { names: [person("Sam")], from: "2025-12-31", to: "2025-12-31", words: ["31st"] })).toMatchObject({ from: null, to: null, names: [person("sam")], words: [], ahead: on("2026-12-31") });
+    expect(tidy("What did I do on Monday?", { from: "2026-12-21", to: "2026-12-21" })).toMatchObject({ from: "2026-12-21", to: "2026-12-21", words: [], ahead: null });
+    // What there was on the last Friday is no answer to that. It may be to what they wanted to do.
+    const friday = { from: "2026-12-18", to: "2026-12-18" };
+    expect(tidy("What should I do on Friday?", friday)).toMatchObject({ from: null, to: null, ahead: on("2026-12-25") });
+    expect(tidy("What should I do on the 29th?", {})).toMatchObject({ from: null, to: null, ahead: on("2026-12-29") });
+    expect(tidy("What did I want to do on Friday?", friday)).toMatchObject({ ...friday, ahead: on("2026-12-25") });
+    const november = { from: "2026-11-01", to: "2026-11-30" };
+    expect(tidy("How many entries do I have in November?", november)).toMatchObject({ ...november, ahead: null });
+    // Of today there may be something in the log as well.
+    expect(tidy("What do I have to do today?", { from: "2026-12-22", to: "2026-12-22" })).toMatchObject({ from: "2026-12-22", to: "2026-12-22", ahead: on("2026-12-22") });
   });
 
   it("knows what somebody is in the middle of from what they read once", () => {
-    for (const question of ["What am I reading?", "what book am i currently reading", "Which shows are we watching right now?", "What am I in the middle of reading?"]) expect([question, tidy(question, { show: "works", did: "read" }).underWay]).toEqual([question, true]);
-    for (const question of ["What was I reading last year?", "What are we watching tonight?", "What did I read?", "What am I doing on Friday?"]) expect([question, tidy(question, { show: "works", did: "read", from: "2026-12-22", to: "2026-12-22" }).underWay]).toEqual([question, false]);
+    for (const question of ["What am I reading?", "what book am i currently reading", "Which shows are we watching right now?", "What am I in the middle of reading?"]) expect([question, tidy(question, { show: "works", did: "read" })]).toMatchObject([question, { underWay: true, ahead: null }]);
+    for (const question of ["What was I reading last year?", "What are we watching tonight?", "What are we watching tomorrow?", "What did I read?", "What am I doing on Friday?"]) expect([question, tidy(question, { show: "works", did: "read", from: "2026-12-22", to: "2026-12-22" }).underWay]).toEqual([question, false]);
   });
 
   it("knows a question for somebody from one for who was there", () => {
     const ofPerson = (question: string) => tidy(question, { show: "people", did: "saw", names: [person("Sam")] }).ofPerson;
     for (const question of ["Who is Sam?", "who's grandma jo", "Who is Sam Rivera again?"]) expect([question, ofPerson(question)]).toEqual([question, "who"]);
-    for (const question of ["When is Sam's birthday?", "when's grandma jo's bday", "When was Sam born?"]) expect([question, ofPerson(question)]).toEqual([question, "birthday"]);
+    for (const question of ["When is Sam's birthday?", "when's grandma jo's bday", "What day is Sam's birthday?", "When was Sam born?"]) expect([question, ofPerson(question)]).toEqual([question, "birthday"]);
     for (const question of ["Who is Sam's doctor?", "Who was at Joe's?", "Who is Sam with?", "Who did I see?", "Who is Uncle Bob?", "When is Sam's birthday party?", "When is my birthday?", "What did we do for Sam's birthday?"]) expect([question, ofPerson(question)]).toEqual([question, null]);
   });
 

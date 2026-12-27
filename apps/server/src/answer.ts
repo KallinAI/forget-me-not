@@ -286,7 +286,7 @@ export async function answerAsked(db: Db, assistant: Assistant, ownerId: string,
   const reading = await readQuestion(assistant, { question, today, log, lists });
   const usual = await answerFound(db, assistant, ownerId, question, reading, log, today);
   if (isSettled(question, reading, usual)) return usual;
-  return answerFromWords(db, assistant, ownerId, question, { reading, usual, linked: (ids) => withEveryone(db, ownerId, reading, log, today, ids) });
+  return answerFromWords(db, assistant, ownerId, question, { reading, usual, today, linked: (ids) => withEveryone(db, ownerId, reading, log, today, ids) });
 }
 
 /** Those of some entries that have whoever and whatever a question names on them, the way it asks for them: seen, called, eaten. */

@@ -61,6 +61,8 @@ describe("what a question about lists is after", () => {
     expect(read("What's my favorite restaurant?")?.top).toBe(1);
     expect(read("What are my favorite restaurants?")?.top).toBeNull();
     expect(read("What's next on my watch list?")?.top).toBe(1);
+    expect(read("What are the next two on my watch list?")?.top).toBe(2);
+    for (const day of ["for next year", "for next Saturday", "for the next two weeks", "for the next couple of days"]) expect([day, read(`What is on my watch list ${day}?`)?.top]).toEqual([day, null]);
   });
 
   it("leaves what is about the log alone", () => {

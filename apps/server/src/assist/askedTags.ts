@@ -1,10 +1,10 @@
 import { addDays, type AskedName, askedOfTag, type FromTag, TAG_STARTERS } from "@forget-me-not/schema";
 import type { z } from "zod";
-import { saysWhen, WHEN, withoutDays } from "./askedDays.ts";
+import { IS_AHEAD, saysWhen, WHEN, withoutDays } from "./askedDays.ts";
 import { endOf, heldAgainst, KIND_OF_ANSWER, type TagWithDetails } from "./held.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
-import { type Asked, IS_AHEAD } from "./question.ts";
+import type { Asked } from "./question.ts";
 import { asker } from "./read.ts";
 
 /**

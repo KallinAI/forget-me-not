@@ -137,6 +137,19 @@ await ask("When did we fire the bowls?");
 await visible("“We want to fire the bowls next week.”").waitFor();
 say("what was still to come then gives no day as the answer", (await visible(/^\w+ \d+, \d{4}, 7 weeks ago$/).count()) === 1 && (await page.getByRole("heading", { name: /^\w+day, / }).filter({ visible: true }).count()) === 0);
 
+const weekday = (n) => new Date(`${daysAgo(-n)}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long" });
+await api("PUT", `/api/entries/${randomUUID()}`, { date: daysAgo(4), title: "Rowed to the jetty", body: `Rowed to the jetty. The new oven comes on ${weekday(2)}, between eight and noon.` });
+await ask(`What's happening on ${weekday(2)}?`);
+await visible(`“The new oven comes on ${weekday(2)}, between eight and noon.”`).waitFor();
+say("what is still ahead is found by its day, with when you wrote it", (await visible(/^\w+ \d+, \d{4}, 4 days ago$/).count()) === 1 && (await visible(/^Looked for: \w+ \d+, \d{4}$/).count()) === 1 && !(await has("Pottery", true)));
+await shot("138b-ahead");
+await ask("What's coming up?");
+await visible(`“The new oven comes on ${weekday(2)}, between eight and noon.”`).waitFor();
+say("or without one, and then what was ahead and is over is not there", !(await has("At the workshop", true)));
+await ask(`What are we doing on ${weekday(3)}?`);
+await visible("Nothing in your log fits that").waitFor();
+say("and a day that nothing speaks of has nothing", !(await has("Rowed to the jetty")));
+
 await ask("When did we paint the kiln?");
 await visible("Your log doesn't seem to say").waitFor();
 say("nothing is claimed when no entry tells of it, and the ones with some of the words are there", (await has("These 2 entries have some of the words in them.", true)) && (await has("Pottery", true)) && (await has("At the workshop", true)) && !(await has("Last time", true)));

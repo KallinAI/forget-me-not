@@ -1,13 +1,15 @@
-import { type AnswerDTO, type Deed, entriesThatTell, type FromTag, holidaysSaid, isDay, UNKNOWN_DATE, valueText, weekdayOf } from "@forget-me-not/schema";
+import { type AnswerDTO, daysBetween, daysInWords, type Deed, entriesThatTell, type FromTag, holidaysSaid, isDay, UNKNOWN_DATE, valueText, weekdayOf } from "@forget-me-not/schema";
 import type { z } from "zod";
-import { isAhead, WHEN, withoutDays } from "./askedDays.ts";
+import { IS_AHEAD, isAhead, WHEN, withoutDays } from "./askedDays.ts";
+import { SPEAKS_OF_ONE } from "./askedLists.ts";
 import { alike } from "./askedTags.ts";
 import { literally, SMALL, words } from "./match.ts";
 import { sentencesOf } from "./oldNoteRules.ts";
 import { cut, namesOfSeveral, piecesOf, waysToSay } from "./otherWords.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
-import { AMOUNT, type Asked, HOW_LONG_AGO, IS_AHEAD } from "./question.ts";
+import { AMOUNT, type Asked, HOW_LONG_AGO } from "./question.ts";
 import { asker } from "./read.ts";
+import { type Ahead, isAgenda, type SpeaksOf, withoutComing } from "./stillAhead.ts";
 import { speaksOfAnotherDay } from "./thatDay.ts";
 
 /**
@@ -24,6 +26,8 @@ export interface EntryTold {
   /** Its day, or as much as is known of it. */
   date: string;
   text: string;
+  /** Which days still ahead it speaks of, where a question is about some, and in which sentences. */
+  speaksOf?: Pick<SpeaksOf, "days" | "sentences">;
 }
 
 /** An entry that answers a question, in its own words. */
@@ -46,13 +50,13 @@ const ASKS = new Set([
   ...SMALL,
   ...list("what when how why whose whom did do does done doing is are am be been being will would can could should if than not no never ever any all every each other another same both else you your yours mine ours these those there here just also too very really actually exactly again together"),
   ...list("pm a.m p.m m s t d re ve ll dont wont cant didnt doesnt isnt arent aint wasnt werent havent hasnt hadnt wouldnt couldnt shouldnt"),
-  ...list("last first next latest recent recently time times ago since until till now currently still yet already usually always often once twice day days date week weeks weekend month months year years"),
+  ...list("last first next latest recent recently time times ago since until till now currently still yet already usually always often once twice day days date week weeks weekend month months year years tomorrow tmrw"),
   ...list("many much long far late early old fast big small tall high heavy deep expensive cheap cold hot warm"),
-  ...list("people person anyone anybody someone somebody everyone everybody friend friends place places somewhere anywhere thing things something anything everything kind kinds sort sorts name names called"),
+  ...list("people person anyone anybody someone somebody everyone everybody friend friends place places somewhere anywhere thing things something anything everything kind kinds sort sorts name names called remind"),
 ]);
 
 /** Nearly every entry has one of these, so they are not worth looking for. A question may still turn on one: "What did I get for the raffle?" */
-const SAYS_LITTLE = new Set(list("go goes going gone went see sees seeing saw seen come comes coming came get gets getting got gotten make makes making made say says saying said tell tells telling told think thinking thought want wanted know knew happen happened take took taken give gave given use used plan plans planned planning"));
+const SAYS_LITTLE = new Set(list("go goes going gone went see sees seeing saw seen come comes coming came over get gets getting got gotten make makes making made say says saying said tell tells telling told think thinking thought want wanted need needs needed know knew happen happens happening happened take took taken give gave given use used plan plans planned planning"));
 
 /** What a reading makes of these: what you did. */
 const DEED_SAID: Record<Deed, string[]> = {
@@ -82,8 +86,8 @@ const OF_GIVING = list("give gives gave given giving get gets got gotten getting
 const without = (question: string, those: readonly { said: string; at: number }[]) => those.toReversed().reduce((text, { at, said }) => `${text.slice(0, at)} ${text.slice(at + said.length)}`, question);
 const isAYear = (word: string) => /^(?:19|20)\d\d$/.test(word);
 const WHENS = new RegExp(WHEN.source, "gi");
-/** What a text says besides when it was, and besides asking. A day that is still ahead stays, since an entry may speak of it. */
-const telling = (text: string) => cut(isAhead(text) ? text : withoutDays(text).replace(WHENS, (said) => (isAYear(said) ? said : " "))).filter((word) => !ASKS.has(word));
+/** What a text says besides when it was or will be, and besides asking. */
+const telling = (text: string) => cut((isAhead(text) ? withoutComing : withoutDays)(text).replace(WHENS, (said) => (isAYear(said) ? said : " "))).filter((word) => !ASKS.has(word));
 
 /** What to look for in the words of entries. A holiday is one thing, and so is a washing machine. */
 export function askedFor(question: string): string[] {
@@ -128,12 +132,20 @@ const wantsWords = (question: string, { want, show }: Asked, fromTag: FromTag | 
 /** Whether the detail that they want is filled in on any of what was found. */
 export const saysWanted = ({ found, wanted }: FromTag): boolean => found.some(({ values }) => values.some((value) => value.name === wanted && valueText(value) !== ""));
 
+/** A month or more. For a weekend a list is as good as anything: "What do I want to watch on Saturday?" */
+const isFarReaching = (ahead: Ahead | null) => ahead !== null && ahead.to !== null && daysBetween(ahead.from, ahead.to) >= 27;
+
 /** Whether what was found without a model is the answer, and not only what has the words of the question in it. */
 export function isSettled(question: string, reading: Asked, { inShort, asked, thingTotal, fromLists, fromTag, who, entries }: AnswerDTO): boolean {
-  if (who || fromLists) return true;
-  if (fromTag?.unsaid.length === 0 && fromTag.after === "what" && saysWanted(fromTag)) return true;
+  if (who) return true;
+  const isFar = isFarReaching(reading.ahead);
+  // What somebody wants of a whole year may be on a list or have a tag, but it is what they wrote of it that says so: "Where do we want to go next year?"
+  if (fromLists) return !isFar || SPEAKS_OF_ONE.test(question);
+  if (!isFar && fromTag?.unsaid.length === 0 && fromTag.after === "what" && saysWanted(fromTag)) return true;
   if (inShort.type === "nothing" || (fromTag?.unsaid.length ?? 0) > 0 || reading.unknown.length > 0 || wantsWords(question, reading, fromTag) || leftOver(question, reading, fromTag).length > 0) return false;
-  if (fromTag) return true;
+  if (fromTag) return !isFar;
+  // What is still ahead is on no day of the log, and in no count.
+  if (reading.ahead) return false;
   if (inShort.type === "how") return inShort.reaction !== null;
   if (asked.show !== "entries") return thingTotal > 0;
   // A run of yours has its tag, and that says more than its words.
@@ -187,14 +199,14 @@ const MOST_OF_ONE = 1_500;
 /** And so much of all of them together: what a small model takes in at once, with room to spare. */
 const MOST_IN_ALL = 18_000;
 
-/** The sentences of a long entry that share a word with the question, with the ones beside them. */
-export function partAsked(text: string, asked: readonly string[]): string {
+/** The sentences of a long entry that share a word with the question, with the ones beside them. `those` count as well. */
+export function partAsked(text: string, asked: readonly string[], those: readonly string[] = []): string {
   const all = sentencesOf(text);
-  const shared = (sentence: string) => asked.filter((one) => hasIt(sentence, one)).length;
-  const those = all.map((sentence, at) => ({ at, shares: shared(sentence) })).filter(({ shares }) => shares > 0).sort((a, b) => b.shares - a.shares || a.at - b.at);
+  const shared = (sentence: string) => asked.filter((one) => hasIt(sentence, one)).length + Number(those.some((one) => sentence.includes(one) || one.includes(sentence)));
+  const inOrder = all.map((sentence, at) => ({ at, shares: shared(sentence) })).filter(({ shares }) => shares > 0).sort((a, b) => b.shares - a.shares || a.at - b.at);
   const taken = new Set<number>();
   let length = 0;
-  for (const { at } of those) {
+  for (const { at } of inOrder) {
     for (const near of [at, at + 1, at - 1]) {
       const sentence = all[near];
       if (sentence === undefined || taken.has(near) || length + sentence.length > MOST_OF_ONE) continue;
@@ -212,10 +224,10 @@ export function partAsked(text: string, asked: readonly string[]): string {
 /** The answer to "how much" often stands far from the words of the question, so a long entry is only cut down when there is no room for all of it. */
 function shown(entries: readonly EntryTold[], asked: readonly string[]): string[] {
   let room = MOST_IN_ALL - entries.reduce((sum, { text }) => sum + Math.min(text.length, MOST_OF_ONE), 0);
-  return entries.map(({ text }) => {
+  return entries.map(({ text, speaksOf }) => {
     const more = text.length - MOST_OF_ONE;
     if (more <= 0) return text;
-    if (more > room) return partAsked(text, asked);
+    if (more > room) return partAsked(text, asked, speaksOf?.sentences);
     room -= more;
     return text;
   });
@@ -225,9 +237,18 @@ const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 /** A model does not know by itself that 2026-12-23 was a Wednesday. */
 const withWeekday = (date: string) => (isDay(date) ? `${weekdayOf(date)}, ${date}` : date);
 
-export function tellsRequest(question: string, asked: readonly string[], entries: readonly EntryTold[]): AssistantRequest {
+/** For a question about what is still ahead: the day it is asked on, and which days it is about. */
+export interface AskedOn {
+  today: string;
+  ahead: Ahead;
+}
+
+/** A small model does not work out which day "next Tuesday" is, neither for the question nor for an entry, so it is told. */
+export function tellsRequest(question: string, asked: readonly string[], entries: readonly EntryTold[], on: AskedOn | null = null): AssistantRequest {
   const texts = shown(entries, asked).map(flat);
-  return { shape: "tells", instructions: INSTRUCTIONS, text: `<question>\n${flat(question)}\n</question>\n<entries>\n${entries.map(({ date }, at) => `${at + 1}. ${withWeekday(date)}: ${texts[at]}`).join("\n")}\n</entries>` };
+  const { from, to } = on?.ahead ?? { from: "", to: null };
+  const about = to === null ? "" : `<about>\n${daysInWords({ from, to })}\n</about>\n`;
+  return { shape: "tells", instructions: INSTRUCTIONS, text: `${on ? `<today>\n${withWeekday(on.today)}\n</today>\n` : ""}<question>\n${flat(question)}\n</question>\n${about}<entries>\n${entries.map(({ date, speaksOf }, at) => `${at + 1}. ${withWeekday(date)}${speaksOf ? ` (speaks of ${speaksOf.days})` : ""}: ${texts[at]}`).join("\n")}\n</entries>` };
 }
 
 // ---------------------------------------------------------------------------
@@ -281,13 +302,13 @@ export function checkTells({ answers }: z.infer<typeof entriesThatTell>, entries
   return found.filter(({ id }, at) => found.findIndex((other) => other.id === id) === at);
 }
 
-/** Has a model say which of some entries answer a question. Fails with an AssistantProblem. */
-export async function whichTell(assistant: Assistant, question: string, entries: readonly EntryTold[]): Promise<Telling[]> {
+/** Has a model say which of some entries answer a question. `on` is for one about what is still ahead. Fails with an AssistantProblem. */
+export async function whichTell(assistant: Assistant, question: string, entries: readonly EntryTold[], on: AskedOn | null = null): Promise<Telling[]> {
   if (entries.length === 0) return [];
   const { ask } = asker(assistant, []);
   // Now and then a small one reads past the entry that does, and seldom does so again with them the other way round.
   for (const inOrder of entries.length > 1 ? [entries, entries.toReversed()] : [entries]) {
-    const { reply } = await ask(tellsRequest(question, askedFor(question), inOrder), entriesThatTell);
+    const { reply } = await ask(tellsRequest(question, askedFor(question), inOrder, on), entriesThatTell);
     const tells = checkTells(reply, inOrder, question);
     if (tells.length > 0) return tells;
   }
@@ -336,6 +357,23 @@ export function quoteOf(text: string, own: string, question: string): string {
   if (its.length <= SHORT && isMore) return its;
   if (!isMore) return cutAround(flat(YES_OR_NO.test(question.trim()) ? its : `${its} ${next}`), own);
   return cutAround(withoutHalfBrackets(own), own);
+}
+
+/** Beside days, these ask for no more than what there is: "Am I free on Friday?", "What does next week look like?" */
+const OF_DAYS = new Set(list("free busy available off away around home back left calendar schedule scheduled agenda look looks looking like supposed rest special important interesting exciting fun big"));
+/** What to look for besides the days, for a question about what is still ahead. */
+export const askedBeside = (question: string, ahead: Ahead | null): string[] => askedFor(question).filter((word) => !ahead?.to || !OF_DAYS.has(word));
+
+/** "Who is coming on Friday?" */
+const OF_MORE = /\b(?:who|whose|whom|(?:any|some)(?:one|body)|why|which|how (?:much|many|long|far|often|late|early))\b/i;
+
+/** Whether they only want to know what there is on some days still ahead: "What are we doing on Friday?" Which days Easter has is known. */
+export const asksOnlyOfDays = (question: string, ahead: Ahead): boolean => isAgenda(ahead) && !OF_MORE.test(question) && askedBeside(question, ahead).every((word) => ahead.to !== null && holidaysSaid(word).length > 0);
+
+/** Then this is the answer, and no model has to pick. "Next month" says something of a Friday in it only as long as nothing else does. */
+export function saidOfDays(spoken: readonly SpeaksOf[]): { id: string; words: string }[] {
+  const close = spoken.filter(({ isLoose }) => !isLoose);
+  return (close.length > 0 ? close : spoken).map(({ id, sentences, said }) => ({ id, words: cutAround(sentences.map(flat).join(" "), said) }));
 }
 
 // ---------------------------------------------------------------------------
