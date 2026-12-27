@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { MAX_NOTE_CHARS, MAX_NOTE_FILES, MAX_UPLOAD_BYTES, type NoteDTO } from "@forget-me-not/schema";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUser, findUserByEmail } from "../src/users.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 import { aPhone, type Phone } from "./phone.ts";
@@ -344,6 +344,36 @@ describe("a note that the server will not have", () => {
     };
     expect(await phone.queue.sync()).toMatchObject({ sent: 0, waiting: 5, stoppedBecause: expect.stringContaining("Could not reach the server") });
     expect(tries).toBe(2);
+  });
+
+  it("goes out once the connection is back, also when a try from before still hangs", async () => {
+    await phone.logIn(ANA);
+    phone.state.online = false;
+    await save("Lunch with Dana");
+    phone.state.before = () => {
+      // The phone says that there is a connection again. What is under way does not get through any more.
+      phone.state.before = null;
+      phone.state.online = true;
+      void phone.queue.sync();
+      throw new TypeError("Network request failed");
+    };
+    expect(await phone.queue.sync()).toEqual({ sent: 1, waiting: 0, stoppedBecause: null });
+    expect(await saidBy(ANA)).toEqual(["Lunch with Dana"]);
+  });
+
+  it("is tried less and less often by itself, until something else asks for it", async () => {
+    await phone.logIn(ANA);
+    phone.state.online = false;
+    await save("Lunch with Dana");
+    const next = () => phone.state.later.at(-1);
+    for (const seconds of [15, 60, 300, 300]) {
+      await vi.waitFor(() => expect(next()?.ms).toBe(seconds * 1000));
+      next()?.work();
+    }
+    await vi.waitFor(() => expect(next()?.ms).toBe(300_000));
+    // A connection that is back may need a moment more until the server can be reached.
+    await phone.queue.sync();
+    expect(next()?.ms).toBe(15_000);
   });
 
   it("can be taken off the phone, with its files", async () => {

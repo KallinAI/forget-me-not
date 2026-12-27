@@ -643,29 +643,35 @@ function planNextTry(outcome: SyncOutcome): void {
   failedTries += 1;
   tryAgain = setTimeout(() => {
     tryAgain = null;
-    void sync().catch(() => undefined);
+    void run().catch(() => undefined);
   }, wait);
 }
 
-function sync(): Promise<SyncOutcome> {
+function run(): Promise<SyncOutcome> {
   if (running) {
-    // Something new was saved mid-run, or somebody else logged in; go round once more when this run ends.
+    // Something new was saved mid-run, somebody else logged in, or the connection is back
+    // while a try from before still hangs; go round once more when this run ends.
     again = true;
     return running;
   }
   running = (async () => {
     let outcome = await runSync();
-    while (again && (!outcome.stoppedBecause || outcome.stoppedBecause === LOGGED_OUT)) {
+    while (again) {
       again = false;
       outcome = await runSync();
     }
-    again = false;
     planNextTry(outcome);
     return outcome;
   })().finally(() => {
     running = null;
   });
   return running;
+}
+
+/** For whenever something happened. It may get through now, so the waits begin with the short ones again. */
+function sync(): Promise<SyncOutcome> {
+  failedTries = 0;
+  return run();
 }
 
 export const queue: CaptureQueue = {

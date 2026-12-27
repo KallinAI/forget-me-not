@@ -51,6 +51,8 @@ export async function aPhone(ctx: TestContext) {
     asked: [] as { path: string; account: string | null; cookie: string | null; status: number }[],
     /** Happens before a request goes out. What it throws or answers is what the phone gets. */
     before: null as ((path: string) => Promise<Response | void> | Response | void) | null,
+    /** What the app put off until later, and for how long. After a try that failed, the last is the next one. */
+    later: [] as { work: () => void; ms: number }[],
   };
 
   const inOrder = (values: unknown[]) => values as SQLInputValue[];
@@ -137,7 +139,10 @@ export async function aPhone(ctx: TestContext) {
   function start(): { queue: CaptureQueue; ONE_NOTE: { characters: number; files: number; fileBytes: number } } {
     const module = { exports: {} as { queue: CaptureQueue; ONE_NOTE: { characters: number; files: number; fileBytes: number } } };
     // Nothing here waits for the next try, and none may keep the tests from ending.
-    const later = (work: () => void, ms: number) => setTimeout(work, ms).unref();
+    const later = (work: () => void, ms: number) => {
+      state.later.push({ work, ms });
+      return setTimeout(work, ms).unref();
+    };
     new Function("require", "module", "exports", "fetch", "setTimeout", text)((name: string) => its[name] ?? elsewhere(name), module, module.exports, reach, later);
     return module.exports;
   }
