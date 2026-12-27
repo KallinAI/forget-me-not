@@ -5,6 +5,7 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
+import { ShowMore } from "@/components/ShowMore";
 import { AnsweredTripCard, TripCard } from "@/components/TripCard";
 import { TextLink } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -138,7 +139,7 @@ export default function TripsScreen() {
         {open.length > now.length ? (
           <View style={styles.section}>
             <Text style={styles.muted}>{plural(open.length - now.length, "earlier one", "earlier ones")} after these.</Text>
-            <TextLink label="Show more" onPress={() => setMost(most + AT_ONCE)} accessibilityLabel="Show earlier trips" />
+            <ShowMore onPress={() => setMost(most + AT_ONCE)} accessibilityLabel="Show earlier trips" />
           </View>
         ) : null}
       </ScrollView>

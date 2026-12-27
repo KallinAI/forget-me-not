@@ -219,7 +219,7 @@ export function Navigation({ loggedIn, children }: { loggedIn: boolean; children
     <View style={styles.layout}>
       {desktop && loggedIn ? <Sidebar /> : null}
       <View style={styles.page}>
-        {children}
+        <View role="main" style={styles.fill}>{children}</View>
         {!desktop && loggedIn && tabs ? <Tabs /> : null}
       </View>
     </View>
@@ -229,6 +229,7 @@ export function Navigation({ loggedIn, children }: { loggedIn: boolean; children
 const styles = StyleSheet.create({
   layout: { flex: 1, flexDirection: "row", backgroundColor: walnut.base },
   page: { flex: 1, minWidth: 0 },
+  fill: { flex: 1 },
   sidebar: { width: 224, flexGrow: 0, flexShrink: 0, backgroundColor: walnut.base, borderRightWidth: 1, borderRightColor: walnut.edge },
   rail: { flexGrow: 1, paddingHorizontal: 15, gap: 22 },
   logo: { paddingLeft: 11, paddingBottom: 18, borderBottomColor: walnut.edge, borderBottomWidth: 1 },

@@ -131,6 +131,37 @@ say("on a photo it opens the large one, like Enter", await until(async () => (aw
 await escape();
 await page.setViewportSize({ width: 1280, height: 900 });
 
+// ── You go on where you were ──────────────────────────────────────────────
+const focused = () => page.evaluate(() => { const its = document.activeElement; return its === document.body ? "nothing" : (its.getAttribute("aria-label") ?? its.textContent); });
+const isAt = (name) => until(async () => (await focused()) === name, 20);
+const enter = async (what) => { await what.focus(); await page.keyboard.press("Enter"); };
+const link = (name) => page.getByRole("link", { name, exact: true }).filter({ visible: true });
+const edits = page.getByRole("link", { name: /^Edit / }).filter({ visible: true });
+/** How many entries stand before whatever has the focus. */
+const behind = () => edits.evaluateAll((all) => all.filter((one) => one.compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING).length);
+for (let day = 11; day <= 28; day++) await save("Rowing", `2017-06-${day}`);
+await page.goto(`${base}/log`, { waitUntil: "networkidle" });
+const atFirst = await edits.count();
+await enter(button("Show more"));
+await until(async () => (await edits.count()) > atFirst);
+say("after “Show more” you are at the first entry that came in", await until(async () => (await behind()) === atFirst, 20), `at ${await focused()}, behind ${await behind()} of ${atFirst}`);
+await enter(link("Edit Dentist"));
+await box("Title").waitFor();
+await enter(button("Cancel"));
+say("back from an entry without a change you are at that entry again", await isAt("Edit Dentist"), await focused());
+await page.keyboard.press("Enter");
+await box("Title").fill("Dentist, for the second time");
+await enter(button("Save"));
+say("and with one, too", await isAt("Edit Dentist, for the second time"), await focused());
+await enter(link("Open Nov 9, 2018"));
+await enter(link("Your log, back"));
+say("the arrow at the top of a page brings you back to what you opened it with", await isAt("Open Nov 9, 2018"), await focused());
+await link("Edit Fish fry").click();
+await button("Cancel").click();
+await seen("Fish fry", true);
+await page.waitForTimeout(300);
+say("for a mouse nothing gets the focus by itself", (await focused()) === "nothing", await focused());
+
 say(`no errors in the browser${errors.length ? ": " + errors[0] : ""}`, errors.length === 0);
 await browser.close();
 console.log(failed ? `${failed} failed` : "all ok");

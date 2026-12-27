@@ -8,6 +8,7 @@ import { Cover } from "@/components/Cover";
 import { EntryCard } from "@/components/EntryCard";
 import { NamedOnLists } from "@/components/NamedOnLists";
 import { OnLists } from "@/components/OnLists";
+import { ShowMore } from "@/components/ShowMore";
 import { ThingForm } from "@/components/ThingForm";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
@@ -226,7 +227,7 @@ function InLog({ page: { thing, entries: last, more }, theme }: { page: ThingPag
       {more && (before.data === undefined || before.hasNextPage) ? (
         <View style={styles.more}>
           {before.error && !isLoading ? <Text style={styles.problem}>{before.error.message}</Text> : null}
-          <TextLink label={isLoading ? "Loading…" : "Show more"} disabled={isLoading} onPress={() => (asked ? void before.fetchNextPage() : setAsked(true))} />
+          <ShowMore isLoading={isLoading} onPress={() => (asked ? void before.fetchNextPage() : setAsked(true))} />
         </View>
       ) : null}
     </View>

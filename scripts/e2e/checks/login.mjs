@@ -35,9 +35,9 @@ async function askForCode(who) {
   await until(() => codes().length > before);
   return codes().at(-1) ?? "";
 }
-async function logIn(who) {
+async function logIn(who, press = () => button("Log in").click()) {
   await page.getByPlaceholder("000000").fill(await askForCode(who));
-  await button("Log in").click();
+  await press();
   await until(async () => (await page.getByPlaceholder("000000").count()) === 0);
 }
 /** The login ends on its own, as after ninety days, or when a browser forgets its cookies. */
@@ -58,12 +58,15 @@ await page.clock.install();
 await page.goto(base, { waitUntil: "networkidle" });
 await box("Journal entry").fill(words);
 await loseLogin();
-await button("Save entry").click();
+const enter = () => page.keyboard.press("Enter");
+await button("Save entry").focus();
+await enter();
 say("saving something after the login ended leads to the login page", await loginIsUp() && await seen(ENDED));
 await shot("login-ended");
-await logIn(email);
+await logIn(email, enter);
 say("after logging in it is still there, with what became of it", await until(async () => (await emailBox.count()) === 0 && (await box("Journal entry").inputValue().catch(() => "")) === words) && await has(DID_NOT_GO));
 await shot("login-back");
+say("with the keyboard you are where you were", await until(() => button("Save entry").evaluate((its) => its === document.activeElement), 20));
 await button("Save entry").click();
 say("and can be saved", await seen("Saved", true) && (await box("Journal entry").inputValue()) === "");
 
@@ -111,6 +114,14 @@ await comeBack();
 say("a half-written change is still open afterwards, and the page has no complaint", await until(async () => (await emailBox.count()) === 0 && (await box("Notes").inputValue().catch(() => "")) === "Likes rye bread, and walks everywhere") && !(await has(DID_NOT_GO)));
 await button("Save").click();
 say("and can be saved", await until(async () => (await box("Notes").count()) === 0) && await seen("Likes rye bread, and walks everywhere"));
+
+login = await loseLogin();
+await page.getByRole("link", { name: "Open Nov 4, 2025", exact: true }).filter({ visible: true }).focus();
+await enter();
+await loginIsUp();
+await context.addCookies(login);
+await comeBack();
+say("on a page that was opened under the login page the keyboard begins at the top of it", await until(() => page.evaluate(() => document.activeElement.getAttribute("aria-label")?.endsWith(", back") === true), 30) && new URL(page.url()).pathname === "/day/2025-11-04", page.url());
 
 // ── A day ──────────────────────────────────────────────────────────────────
 await page.goto(`${base}/day/2025-11-04`, { waitUntil: "networkidle" });

@@ -21,6 +21,7 @@ import { restoreQuickAdd } from "@/notify/quickAdd";
 import { useNotificationTaps } from "@/notify/taps";
 import { display, ReadingLight, useReadingLight, walnut } from "@/lib/theme";
 import "@/lib/useBackEnds"; // Before the router listens to the browser's Back.
+import { useYourPlace } from "@/lib/useYourPlace";
 import LoginScreen from "./login";
 
 SplashScreen.preventAutoHideAsync();
@@ -69,6 +70,7 @@ function App() {
 
   useSyncTriggers(session ? { account: session.user.id, token: session.session.token } : null);
   useNotificationTaps();
+  useYourPlace(path, underLogin);
 
   useEffect(() => {
     void restoreQuickAdd();

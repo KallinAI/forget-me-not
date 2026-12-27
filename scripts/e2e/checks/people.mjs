@@ -134,14 +134,22 @@ await more().scrollIntoViewIfNeeded();
 await shot("people-more");
 // The app asks twice before it gives up.
 await page.route("**/api/log?*", (route) => route.abort(), { times: 2 });
-await more().click();
+/** How many of them stand before whatever has the focus. */
+const behind = () => page.getByRole("link", { name: /^Edit Rowing / }).filter({ visible: true }).evaluateAll((all) => all.filter((one) => one.compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING).length);
+await more().focus();
+await page.keyboard.press("Enter");
 say("when that does not work it says so, right where you pressed", await seen("Could not reach the server.") && await count() === 200 && await more().count() === 1);
+say("and with the keyboard you are still at the button", await until(() => more().evaluate((its) => its === document.activeElement), 20));
 await more().scrollIntoViewIfNeeded();
 await shot("people-more-failed");
-await more().click();
+await more().focus();
+await page.keyboard.press("Enter");
 say("they come a page at a time", await until(async () => await count() === 230) && await more().count() === 1 && !(await has("Could not reach the server.")), `${await count()}`);
-await more().click();
+say("and then you are at the first that came in", await until(async () => (await behind()) === 200, 20), `behind ${await behind()}`);
+await more().focus();
+await page.keyboard.press("Enter");
 say("down to the first one, and then there is no more to show", await until(async () => await count() === TIMES) && (await rowed()).at(-1) === "Rowing 1" && await more().count() === 0, `${await count()}`);
+say("also where the button is gone by then", await until(async () => (await behind()) === 230, 20), `behind ${await behind()}`);
 await link("Edit Rowing 1").click();
 await box("Title").fill("Rowing for the first time");
 await button("Save").click();

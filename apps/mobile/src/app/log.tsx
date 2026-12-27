@@ -13,6 +13,7 @@ import { ListRows } from "@/components/ListRows";
 import { PickedBar } from "@/components/PickedBar";
 import { PickEntries } from "@/components/PickEntries";
 import { ShareLink } from "@/components/ShareLink";
+import { ShowMore } from "@/components/ShowMore";
 import { ThingRows } from "@/components/ThingRow";
 import { Chip, TextLink } from "@/components/ui";
 import { looksLikeQuestion } from "@/lib/answerText";
@@ -263,7 +264,7 @@ export default function LogScreen() {
               )}
               {log.hasNextPage ? (
                 <View style={styles.more}>
-                  <TextLink label={log.isFetchingNextPage ? "Loading…" : "Show more"} disabled={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()} />
+                  <ShowMore isLoading={log.isFetchingNextPage} onPress={() => void log.fetchNextPage()} />
                 </View>
               ) : null}
             </View>
