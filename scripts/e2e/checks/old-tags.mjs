@@ -62,6 +62,11 @@ await button("Correct Omar").click();
 await box("Name of this person").fill("Susan Park");
 await button("Change it everywhere").click();
 say("a name put right is right on a present too", await seen("What it is: kettle · From: me · To: Susan Park · Occasion: Christmas"));
+await button("Back to the note").click();
+await box("Your note").fill(NOTE.replace("Holidays 2018", "Family visit 2018"));
+await button("Read it").click();
+say("under another title the days get that one's tag, and what was put right stays", await seen("#family visit 2018 ×3", true) && !(await has("#holidays 2018")) && await has("What it is: kettle · From: me · To: Susan Park · Occasion: Christmas"), (await pageText()).slice(300, 1500));
+await button("#family visit 2018").click();
 
 // ── One of them ────────────────────────────────────────────────────────────
 await page.getByRole("button", { name: /^Change / }).filter({ visible: true }).first().click();
@@ -96,7 +101,7 @@ const gifts = (await api("GET", "/api/tags/gift")).json;
 const lines = gifts.items.map(({ date, values }) => `${date} ${values.map(({ name, thing, words }) => `${name}: ${thing ? `[${thing.name}]` : words}`).join(", ")}`);
 say("the presents are in the log, and people are people", JSON.stringify(lines) === JSON.stringify(["2018-12-25 What it is: kettle, From: me, To: [Susan Park], Occasion: Christmas", "2018-12-24 What it is: wool blanket, the green one, From: me, From: [Susan Park], To: [Tessa]"]), JSON.stringify(lines));
 const tags = (await api("GET", "/api/entries?limit=200")).json.filter(({ date }) => date.startsWith("2018-12")).map(({ tags }) => [...tags].sort().join(" ")).sort();
-say("each entry has its tags, and none that was taken off", tags.some((one) => one === "gift health wrapped" || one === "gift wrapped") && tags.includes("walk") && !tags.some((one) => one.includes("holidays")), JSON.stringify(tags));
+say("each entry has its tags, and none that was taken off", tags.some((one) => one === "gift health wrapped" || one === "gift wrapped") && tags.includes("walk") && !tags.some((one) => /holidays|visit/.test(one)), JSON.stringify(tags));
 await page.goto(`${base}/tag/gift`, { waitUntil: "networkidle" });
 say("the page of the tag has them", await seen("Kettle", true) && await has("Wool blanket, the green one", true));
 await shot("old-tags-page");

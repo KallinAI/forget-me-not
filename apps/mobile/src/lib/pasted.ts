@@ -1,14 +1,8 @@
-import { deedOf, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, type PastedUse, sameSuggests, type WorkMedium } from "@forget-me-not/schema";
+import { deedOf, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, type PastedUse, type ReviewedList, sameSuggests, type WorkMedium } from "@forget-me-not/schema";
 import { norm } from "./draftThing";
 import { formatBirthday, formatDate, listed, PLACE_WORDS, plural, REACTION_WORDS, WORK_MEDIUM_WORDS } from "./format";
 
 /** Putting what was read out of a pasted note into words. */
-
-/** A pasted list as you look it over. */
-export interface ReviewedList extends PastedList {
-  /** It is not to come in. */
-  skip: boolean;
-}
 
 const work = (medium: WorkMedium): PastedSort => ({ kind: "work", medium });
 /** What can be on a list, the most likely first. */
@@ -73,10 +67,11 @@ export function fittingLists(list: PastedList, mine: readonly ListDTO[]): ListDT
 }
 
 /** A list the first time you see it. What is still to do goes on the list you have for that, when there is just one. */
-export function firstLook(list: PastedList, mine: readonly ListDTO[]): ReviewedList {
+export function firstLook(list: PastedList, mine: readonly ListDTO[], skip: boolean): ReviewedList {
   const named = mine.some((one) => norm(one.name) === norm(list.name));
   const fitting = list.use === "todo" && !named ? fittingLists(list, mine).filter(({ name }) => !UNDER_WAY.test(name)) : [];
-  return { ...list, name: (fitting.length === 1 ? fitting[0]?.name : undefined) ?? (list.name || usualName(list.sort, list.use)), skip: false };
+  const first = { ...list, name: (fitting.length === 1 ? fitting[0]?.name : undefined) ?? (list.name || usualName(list.sort, list.use)), skip };
+  return { ...first, first };
 }
 
 /** What a line says besides the name, in a few words: "by Frank Herbert · 1965 · suggested by Sam". */

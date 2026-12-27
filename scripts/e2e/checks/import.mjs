@@ -157,6 +157,18 @@ await phone.waitForTimeout(400);
 await shot("214-narrow-look", phone);
 say("and so does the look", (await phone.evaluate(() => document.documentElement.scrollWidth)) <= 390);
 
+// ── Closing the tab while it goes in ───────────────────────────
+await phone.route("**/api/imports/*", () => {}, { times: 1 });
+await phone.getByRole("button", { name: "Kitchen is a different one", exact: true }).click();
+const sent = phone.waitForRequest((request) => request.method() === "PUT" && request.url().includes("/api/imports/"));
+await phone.getByRole("button", { name: "Import", exact: true }).click();
+await sent;
+let asked = false;
+phone.on("dialog", async (dialog) => { asked = dialog.type() === "beforeunload"; await dialog.dismiss(); });
+await phone.close({ runBeforeUnload: true });
+await until(async () => asked, 15);
+say("closing the tab while an import is on its way asks first", asked);
+
 say("no errors on the page", errors.length === 0, errors.slice(0, 3).join(" | "));
 console.log(failed === 0 ? "all ok" : `${failed} failed`);
 await browser.close();

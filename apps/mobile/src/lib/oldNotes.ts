@@ -22,9 +22,12 @@ export interface ReviewedNote extends DatedNote {
 
 export const hasYear = ({ date }: Pick<DatedNote, "date">) => /^\d{4}/.test(date);
 
+/** Tags with that of the title they are under. */
+const withTitle = (tags: string[], title: string | null) => (title && !hasTag(tags, title) ? [title, ...tags] : tags);
+
 export function withEntries(note: ReviewedNote, entries: readonly ReadEntry[], state: "read" | "plain"): ReviewedNote {
   const title = tagOf(note.under);
-  return { ...note, state, entries: entries.map((entry) => ({ ...entry, tags: title && !hasTag(entry.tags, title) ? [title, ...entry.tags] : entry.tags, date: note.date, out: false, off: [] })) };
+  return { ...note, state, entries: entries.map((entry) => ({ ...entry, tags: withTitle(entry.tags, title), date: note.date, out: false, off: [] })) };
 }
 /** Goes in the way it is written, without a model having read it. */
 export const plainly = (note: ReviewedNote): ReviewedNote => withEntries(note, [asWritten(note.text)], "plain");
@@ -34,6 +37,27 @@ export function toReview(dated: readonly DatedNote[], known: readonly string[]):
   const there = new Set(known);
   const notes = new Map(dated.map((note) => [noteKey(note), note]));
   return [...notes].map(([key, note]) => ({ ...note, key, state: there.has(key) ? "known" : "waiting", entries: [] }));
+}
+
+/**
+ * The parts of a note that is read again, after you went back to it and changed
+ * something. What you made of a part stays as long as it says the same. A title
+ * that is another one now takes its tag along.
+ */
+export function partsAsBefore(notes: readonly ReviewedNote[], before: readonly ReviewedNote[]): ReviewedNote[] {
+  const its = new Map(before.map((note) => [note.key, note]));
+  return notes.map((note) => {
+    const { state, entries, under } = its.get(note.key) ?? note;
+    if (entries.length === 0) return note;
+    const [old, title] = [tagOf(under), tagOf(note.under)];
+    const isOld = (tag: string) => old !== null && norm(tag) === norm(old);
+    const retitled = (entry: ReviewedEntry): ReviewedEntry => {
+      const tags = entry.tags.filter((tag) => !isOld(tag));
+      // One that you took off a single entry is not put back under another name.
+      return { ...entry, tags: old === null || tags.length < entry.tags.length ? withTitle(tags, title) : tags, off: entry.off.filter((tag) => !isOld(tag)) };
+    };
+    return { ...note, state, entries: old === title ? entries : entries.map(retitled) };
+  });
 }
 
 export const isOut = ({ entries }: ReviewedNote) => entries.length > 0 && entries.every(({ out }) => out);

@@ -1,8 +1,8 @@
-import { type DatedNote, type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, pastedFile, PHOTOS_SOURCE, readPasted, readTimeline, splitDated, type Timeline, TIMELINE_SOURCE } from "@forget-me-not/schema";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, listsAsBefore, pastedFile, PHOTOS_SOURCE, readPasted, readTimeline, splitDated, type Timeline, TIMELINE_SOURCE } from "@forget-me-not/schema";
+import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
-import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { DatedNotes, WhichYear } from "@/components/DatedNotes";
@@ -13,11 +13,14 @@ import { choicesOf, PhotoHistory, PhotosCard } from "@/components/PhotoHistory";
 import { type SpotNames, TimelineCard, timelineChoicesOf, TimelineFound } from "@/components/TimelineFound";
 import { TripsFound } from "@/components/TripsFound";
 import { Field, TextLink } from "@/components/ui";
-import { api, ApiError } from "@/lib/api";
+import { api } from "@/lib/api";
+import { authClient } from "@/lib/auth";
+import { askUntilDone } from "@/lib/drafts";
 import { dateOf, formatDate, today } from "@/lib/format";
 import { calledBy, comesIn, counts, importName, sourceName } from "@/lib/importText";
-import { daysName, entriesOf, hasYear, plainly, type ReviewedNote, toReview, withEntries } from "@/lib/oldNotes";
-import { firstLook, pastedName, type ReviewedList } from "@/lib/pasted";
+import { daysName, entriesOf, hasYear, partsAsBefore, toReview } from "@/lib/oldNotes";
+import { firstLook, pastedName } from "@/lib/pasted";
+import { backToText, changeDays, changePastedNote, type Pasted, pastedNoteIsIn, readDays, usePastedNote } from "@/lib/pastedNote";
 import { canPickFile, download, pickFile, type PickedFile, pickTimeline } from "@/lib/pickFile";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -31,14 +34,6 @@ interface Picked {
   id: string;
   format: ImportFormat;
   file: PickedFile;
-}
-/** A pasted note, as the lists and the days that were read out of it and what you put right about them. */
-interface Pasted {
-  id: string;
-  lists: ReviewedList[];
-  /** Days whose year is still to be asked for. */
-  undated: DatedNote[];
-  notes: ReviewedNote[];
 }
 
 /** Your years of photos, and what you want from them. */
@@ -68,8 +63,8 @@ function fileOf({ id, lists, undated, notes }: Pasted): Picked | null {
 /** How often to look how far reading the photos is. */
 const PROGRESS_MS = 1000;
 
-/** How long what was read out of a note is kept, for when you go back to the note and read it again. */
-const HOUR_MS = 3_600_000;
+/** One import at a time, whichever page of this sort it was started on. */
+const IMPORTING = ["import"];
 
 /**
  * Bringing in old records, from a file, a pasted note, your photos or your
@@ -84,23 +79,22 @@ export default function ImportScreen() {
   const hasBack = useHasBack();
   const client = useQueryClient();
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
+  const userId = authClient.useSession().data?.user.id ?? "";
+  /** What you paste stays when you leave this page. The rest is only here. */
+  const note = usePastedNote(userId);
   const [fromFile, setFromFile] = useState<Picked | null>(null);
-  const [note, setNote] = useState("");
-  const [pasted, setPasted] = useState<Pasted | null>(null);
   const [photos, setPhotos] = useState<FromPhotos | null>(null);
   const [timeline, setTimeline] = useState<FromTimeline | null>(null);
   /** While a large file is being read on this page. */
   const [opening, setOpening] = useState(false);
-  /** The run that is reading days right now. Another one, or none, and it stops. */
-  const run = useRef<object | null>(null);
-  const [reading, setReading] = useState(false);
-  const [stuck, setStuck] = useState<string | null>(null);
-  /** Set when nothing on this server can read them. */
-  const [unread, setUnread] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  /** What you said about names and entries that may be in the log already. */
-  const [said, setSaid] = useState<Record<string, string>>({});
+  /** What you said about names and entries that may be in the log already, when they are not from a note. */
+  const [saidHere, setSaidHere] = useState<Record<string, string>>({});
   const [done, setDone] = useState<ImportReport | null>(null);
+  /** The note once it is read, as long as nothing else is open here. */
+  const pasted = fromFile || photos || timeline || done ? null : note.read;
+  const said = pasted ? note.said : saidHere;
+  const say = (what: Record<string, string>) => (pasted ? changePastedNote(userId, (now) => ({ said: { ...now.said, ...what } })) : setSaidHere((now) => ({ ...now, ...what })));
 
   // Nothing can be put on a list that fills itself.
   const mine = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists, enabled: canPickFile, select: (lists) => lists.filter(({ tag }) => tag === null) });
@@ -151,16 +145,19 @@ export default function ImportScreen() {
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
   });
+  const isBringing = useIsMutating({ mutationKey: IMPORTING }) > 0;
   const bring = useMutation({
-    mutationFn: ({ id, decisions }: { id: string; decisions: Record<string, string> }) => (sent ? api.importFile(id, { ...sent, decisions }) : Promise.reject(new Error("Pick a file first."))),
-    onSuccess: (report, { decisions }) => {
+    mutationKey: IMPORTING,
+    mutationFn: ({ id, decisions }: { id: string; decisions: Record<string, string> }) => (sent ? askUntilDone(api.importFile(id, { ...sent, decisions })) : Promise.reject(new Error("Pick a file first."))),
+    onSuccess: (report, { id, decisions }) => {
       if (report.ok) {
         setDone(report);
+        pastedNoteIsIn(userId, id);
         // Nearly everything on every page may be different now.
         void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "import" });
       } else {
         // Something got into the log in the meantime, and there is a question about it now.
-        setSaid(decisions);
+        say(decisions);
         client.setQueryData(["import", id, decisions, version], report);
       }
     },
@@ -172,7 +169,7 @@ export default function ImportScreen() {
       const file = await pickFile(ACCEPTS[format]);
       if (!file) return;
       bring.reset();
-      setSaid({});
+      setSaidHere({});
       setDone(null);
       setFromFile({ id: Crypto.randomUUID(), format, file });
     } catch (error) {
@@ -187,7 +184,7 @@ export default function ImportScreen() {
       const read = readTimeline(files.texts);
       if ("problem" in read) throw new Error(read.problem);
       bring.reset();
-      setSaid({});
+      setSaidHere({});
       setDone(null);
       setTimeline({ id: Crypto.randomUUID(), name: files.name.slice(0, 200), its: read.timeline, from: null, turned: {}, names: {} });
       page.current?.scrollTo({ y: 0, animated: false });
@@ -197,47 +194,9 @@ export default function ImportScreen() {
       setOpening(false);
     }
   }
-  useEffect(
-    () => () => {
-      run.current = null;
-    },
-    [],
-  );
-
-  const changeNotes = (id: string, change: (notes: ReviewedNote[]) => ReviewedNote[]) => setPasted((now) => (now?.id === id ? { ...now, notes: change(now.notes) } : now));
-  function stopReading() {
-    run.current = null;
-    setReading(false);
-  }
-  /** Has the days read one after the other, except for the ones that came in before. */
-  async function readDays(id: string, notes: readonly ReviewedNote[]) {
-    const mine = {};
-    run.current = mine;
-    const goesOn = () => run.current === mine;
-    setReading(true);
-    setStuck(null);
-    try {
-      const { known } = await api.knownNotes(notes.map(({ key }) => key));
-      if (!goesOn()) return;
-      changeNotes(id, (all) => all.map((one) => (one.state === "waiting" && known.includes(one.key) ? { ...one, state: "known" } : one)));
-      for (const { key, date, text, state } of notes) {
-        if (state !== "waiting" || known.includes(key)) continue;
-        const { entries } = await client.fetchQuery({ queryKey: ["import", "note", key], queryFn: () => api.readOldNote({ date, text }), staleTime: Number.POSITIVE_INFINITY, gcTime: HOUR_MS, retry: false });
-        if (!goesOn()) return;
-        changeNotes(id, (all) => all.map((one) => (one.key === key && one.state === "waiting" ? withEntries(one, entries, "read") : one)));
-      }
-    } catch (error) {
-      if (!goesOn()) return;
-      if (error instanceof ApiError && error.status === 409) {
-        setUnread(error.message);
-        changeNotes(id, (all) => all.map((one) => (one.state === "waiting" ? plainly(one) : one)));
-      } else setStuck(error instanceof Error ? error.message : "That did not work.");
-    }
-    stopReading();
-  }
 
   function read() {
-    const { dated, rest } = splitDated(note);
+    const { dated, rest } = splitDated(note.text);
     const lists = readPasted(rest);
     const isEmpty = ({ items }: { items: readonly { out: boolean }[] }) => items.every(({ out }) => out);
     if (dated.length === 0 && lists.every(isEmpty)) {
@@ -246,35 +205,34 @@ export default function ImportScreen() {
     }
     bring.reset();
     setProblem(null);
-    setSaid({});
-    setUnread(null);
     const isClear = dated.every(hasYear);
-    const next: Pasted = {
-      id: Crypto.randomUUID(),
+    changePastedNote(userId, ({ before, unread }) => {
+      const notes = isClear ? partsAsBefore(toReview(dated, []), before?.notes ?? []) : [];
       // Between days, a few lines without a date are most likely titles and remarks.
-      lists: lists.map((list) => ({ ...firstLook(list, mine.data ?? []), skip: dated.length > 0 && isEmpty(list) })),
-      undated: isClear ? [] : dated,
-      notes: isClear ? toReview(dated, []) : [],
-    };
-    setPasted(next);
-    if (next.notes.length > 0) void readDays(next.id, next.notes);
+      const first = lists.map((list) => firstLook(list, mine.data ?? [], dated.length > 0 && isEmpty(list)));
+      return {
+        read: { id: Crypto.randomUUID(), lists: listsAsBefore(first, before?.lists ?? []), undated: isClear ? [] : dated, year: before?.year ?? null, notes },
+        stuck: null,
+        unread: notes.some(({ state }) => state === "plain") ? unread : null,
+      };
+    });
+    if (isClear && dated.length > 0) void readDays(client, userId);
     // The button is under a long note, and what was read begins at the top.
     page.current?.scrollTo({ y: 0, animated: false });
   }
   function lookAtPhotos() {
     bring.reset();
     setProblem(null);
-    setSaid({});
+    setSaidHere({});
     setDone(null);
     setPhotos({ id: Crypto.randomUUID(), from: null, turned: {} });
     readPhotos.mutate(false);
     page.current?.scrollTo({ y: 0, animated: false });
   }
   function startOver() {
-    stopReading();
     bring.reset();
+    if (pasted) changePastedNote(userId, backToText);
     setFromFile(null);
-    setPasted(null);
     setPhotos(null);
     setTimeline(null);
     setDone(null);
@@ -287,7 +245,12 @@ export default function ImportScreen() {
       <Stack.Screen options={{ title: "Import and export" }} />
       {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
 
-      {picked === null && pasted === null && photos === null && timeline === null ? (
+      {done ? (
+        <>
+          <Done report={done} ofPhotos={photos !== null} onAnother={startOver} theme={theme} />
+          <TripsFound />
+        </>
+      ) : picked === null && pasted === null && photos === null && timeline === null ? (
         <>
           <Text style={styles.muted}>Bring in what you kept somewhere else. You see what would come in before anything is saved, and an import can be undone.</Text>
           {canPickFile ? (
@@ -316,13 +279,14 @@ export default function ImportScreen() {
                 </Text>
                 <Field
                   label="Your note"
-                  value={note}
-                  onChangeText={setNote}
+                  value={note.text}
+                  onChangeText={(text) => changePastedNote(userId, () => ({ text }))}
                   grow
                   minHeight={160}
                   placeholder={"Restaurants to try\n- Kasama (get the longanisa)\n- Avec, West Loop\n\n5/12/19 - dinner w/ Sam at Joe's, short rib was amazing\n6/2/19 - called Grandma"}
                 />
-                <BigButton label="Read it" onPress={read} disabled={note.trim() === "" || mine.isPending} />
+                {note.before ? <Text style={styles.muted}>Change what you like and have it read again. What you put right stays, except where the note says something else now.</Text> : null}
+                <BigButton label="Read it" onPress={read} disabled={note.text.trim() === "" || mine.isPending} />
               </View>
               {connections.data?.immich.available ? <PhotosCard isConnected={connections.data.immich.connected} onStart={lookAtPhotos} /> : null}
               <TimelineCard onPick={() => void pickFromTimeline()} isReading={opening} />
@@ -338,19 +302,6 @@ export default function ImportScreen() {
           )}
           {problem ? <Text style={styles.problem}>{problem}</Text> : null}
         </>
-      ) : done ? (
-        <>
-          <Done
-            report={done}
-            ofPhotos={photos !== null}
-            onAnother={() => {
-              setNote("");
-              startOver();
-            }}
-            theme={theme}
-          />
-          <TripsFound />
-        </>
       ) : (
         <>
           <View style={styles.row}>
@@ -361,11 +312,11 @@ export default function ImportScreen() {
                   ? "Pick what counts. The rest stays in the file, and can come in another time."
                   : !pasted
                   ? picked?.file.name
-                  : reading
+                  : note.run
                     ? "Your note is being read. You can put things right already."
                     : "This is how your note was read. Put right what is not, then import it below."}
             </Text>
-            <TextLink label={photos || timeline ? "Back" : pasted ? "Back to the note" : "Pick another file"} onPress={startOver} disabled={bring.isPending} />
+            <TextLink label={photos || timeline ? "Back" : pasted ? "Back to the note" : "Pick another file"} onPress={startOver} disabled={isBringing} />
           </View>
           {photos ? (
             <PhotoHistory
@@ -390,30 +341,30 @@ export default function ImportScreen() {
             />
           ) : null}
           {(photos && history.data?.found && !choices) || (timeline && visits.data && !chosen) ? <Text style={styles.text}>Nothing is picked, so there is nothing to import.</Text> : null}
-          {pasted && pasted.lists.length > 0 ? <PastedLists lists={pasted.lists} mine={mine.data ?? []} onChange={(lists) => setPasted((now) => now && { ...now, lists })} /> : null}
+          {pasted && pasted.lists.length > 0 ? <PastedLists lists={pasted.lists} mine={mine.data ?? []} onChange={(lists) => changePastedNote(userId, ({ read }) => ({ read: read && { ...read, lists } }))} /> : null}
           {pasted?.undated[0] ? (
             <WhichYear
               first={pasted.undated[0].date}
               count={pasted.undated.length}
+              said={pasted.year}
               onYear={(year) => {
-                const notes = toReview(inYear(pasted.undated, year), []);
-                setPasted({ ...pasted, undated: [], notes });
-                void readDays(pasted.id, notes);
+                changePastedNote(userId, ({ before }) => ({ read: { ...pasted, undated: [], year, notes: partsAsBefore(toReview(inYear(pasted.undated, year), []), before?.notes ?? []) } }));
+                void readDays(client, userId);
               }}
             />
           ) : null}
           {pasted && pasted.notes.length > 0 ? (
             <DatedNotes
               notes={pasted.notes}
-              onChange={(change) => changeNotes(pasted.id, change)}
-              reading={reading}
-              onRead={() => void readDays(pasted.id, pasted.notes)}
-              onStop={stopReading}
-              problem={stuck}
-              unread={unread}
+              onChange={(change) => changeDays(userId, change)}
+              reading={note.run !== null}
+              onRead={() => void readDays(client, userId)}
+              onStop={() => changePastedNote(userId, () => ({ run: null }))}
+              problem={note.stuck}
+              unread={note.unread}
             />
           ) : null}
-          {pasted && !picked && !reading ? <Text style={styles.text}>{unclear(pasted)}</Text> : null}
+          {pasted && !picked && !note.run ? <Text style={styles.text}>{unclear(pasted)}</Text> : null}
           {sent && look.isPending ? <ActivityIndicator color={theme.muted} accessibilityLabel="Looking through the file" /> : null}
           {look.error ? (
             <View style={styles.card}>
@@ -426,9 +377,9 @@ export default function ImportScreen() {
             <ImportLook
               report={report}
               said={said}
-              onSay={(what) => setSaid({ ...said, ...what })}
+              onSay={say}
               onImport={(decisions) => bring.mutate({ id, decisions })}
-              busy={bring.isPending}
+              busy={isBringing}
               problem={bring.error?.message ?? null}
             />
           ) : null}

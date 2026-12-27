@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import type { Draft } from "@/components/EntryEditor";
 import { forgetWords, keepWords, keptWords } from "./keep";
+import { forgetPastedNotes, isNotePasted } from "./pastedNote";
 import type { PageDraft } from "./shares";
 
 /**
@@ -62,12 +63,25 @@ export function keepPageDraft(userId: string, page: string, draft: PageDraft | n
 export function clearDrafts(): void {
   drafts.clear();
   pages.clear();
+  forgetPastedNotes();
   forgetWords();
+}
+
+/** How much is on its way that nobody would hear the end of if the tab closed now. */
+let underWay = 0;
+/** Has the tab ask before it closes for as long as something takes, like an import. */
+export async function askUntilDone<T>(work: Promise<T>): Promise<T> {
+  underWay++;
+  try {
+    return await work;
+  } finally {
+    underWay--;
+  }
 }
 
 // A browser tab closed by accident would take a half-written entry with it. Ask first.
 if (Platform.OS === "web" && typeof window !== "undefined") {
   window.addEventListener("beforeunload", (event) => {
-    if (drafts.size > 0 || pages.size > 0) event.preventDefault();
+    if (drafts.size > 0 || pages.size > 0 || isNotePasted() || underWay > 0) event.preventDefault();
   });
 }

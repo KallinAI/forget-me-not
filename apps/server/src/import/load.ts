@@ -648,6 +648,8 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     const mayBeShort = (isPlaceByHand || ((byHand || fromPhotos) && record.kind === "person")) && !exact.some(({ name }) => norm(name) === norm(record.name));
     const namesakes = mayBeShort ? [...exact, ...nearNames(log.things, { kind: record.kind, name: record.name, placeId, isPublic: data.public === true || undefined }).filter((thing) => !exact.includes(thing) && !isItself(thing))] : exact;
     let decided = options.decisions?.[record.id] ?? null;
+    // Whoever was picked can be gone from the log by now. Then it is as open as before.
+    if (decided && decided !== "new" && !log.byId.has(decided)) decided = null;
     if (decided && decided !== "new" && log.byId.get(decided)?.kind !== record.kind) {
       errors.push({ line, message: `"${record.name}" was said to be something that is not a ${KIND_WORDS[record.kind]} in your log` });
       continue;

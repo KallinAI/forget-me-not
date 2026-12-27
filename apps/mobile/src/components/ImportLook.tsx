@@ -42,7 +42,13 @@ export function ImportLook(props: {
   }
 
   const { doubles } = report;
-  const answers = Object.fromEntries([...report.candidates, ...doubles].flatMap(({ id, likely }) => (said[id] ?? likely ? [[id, said[id] ?? (likely as string)]] : [])));
+  // Whoever you picked can be gone from the log by now, and then it is a question again.
+  const isThere = ({ id, existing }: ImportCandidate) => said[id] === "new" || existing.some((one) => one.id === said[id]);
+  const answers: Record<string, string> = Object.fromEntries(doubles.map(({ id, likely }) => [id, said[id] ?? likely]));
+  for (const one of report.candidates) {
+    const answer = isThere(one) ? said[one.id] : one.likely;
+    if (answer) answers[one.id] = answer;
+  }
   const sayOfAll = (what: ImportDouble["likely"]) => props.onSay(Object.fromEntries(doubles.map(({ id }) => [id, what])));
   const open = report.candidates.filter(({ id }) => !(id in answers)).length;
   const lines = comesIn(report);

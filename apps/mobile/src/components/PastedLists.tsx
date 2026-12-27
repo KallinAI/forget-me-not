@@ -1,9 +1,9 @@
-import { asSort, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, takeDate } from "@forget-me-not/schema";
+import { asSort, isDeed, type ListDTO, type PastedItem, type PastedList, type PastedSort, type ReviewedList, takeDate } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { norm } from "@/lib/draftThing";
 import { formatBirthday, formatDate, plural, readBirthday } from "@/lib/format";
-import { aboutLine, fittingLists, type ReviewedList, sameSort, sortLabel, SORTS, usesOf, usualName, whatBecomes } from "@/lib/pasted";
+import { aboutLine, fittingLists, sameSort, sortLabel, SORTS, usesOf, usualName, whatBecomes } from "@/lib/pasted";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, Field, TextLink } from "./ui";
 

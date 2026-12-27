@@ -2,7 +2,7 @@
 //   node paste.mjs <base> <email> <stack log> <shots folder>
 import { open } from "./session.mjs";
 const [base, email, logFile, shots] = process.argv.slice(2);
-const { browser, page } = await open({ base, email, logFile });
+const { browser, context, page } = await open({ base, email, logFile });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -160,6 +160,107 @@ await button("Import something else").click();
 await button("Undo the import of Your notes, Birthdays").click();
 await button("Yes, undo it").click();
 say("an undo takes them off again", (await seen("Taken out: 2 birthdays.", true)) && (await born()) === "none, 10-03, 03-14", await born());
+
+// ── Left half done ─────────────────────────────────────────────
+const HALF = `Books to read
+- The Overstory by Richard Powers
+- Piranesi
+
+Stuff
+- Heat
+
+6/2 - lunch with Dana at Joe's
+6/3 - long walk with Theo`;
+await box("Your note").fill(HALF);
+await button("Read it").click();
+await button("Leave out The Overstory").click();
+await button("Change Piranesi").click();
+await box("By").fill("Susanna Clarke");
+await button("Done").click();
+await button("Films").last().click();
+await box("Makes a list called").last().fill("Best films");
+await box("Makes a list called").last().blur();
+await box("Jun 2 of the year").fill("2019");
+await button("Go on").click();
+await button("Correct Theo").click();
+await box("Name of this person").fill("Theodore");
+await button("Change it everywhere").click();
+await button("Leave out Jun 2, 2019").click();
+/** What of all that is not on the page. */
+const lost = async () => {
+  const names = await box("Makes a list called").all();
+  const there = {
+    "the line left out": (await button("Change Piranesi").count()) === 1 && (await button("Change The Overstory").count()) === 0,
+    "who made it": await has("by Susanna Clarke", true),
+    "what is on a list, and its name": names.length > 0 && (await names.at(-1).inputValue()) === "Best films",
+    "the name": await has("with Theodore · in person", true),
+    "the day left out": await has("Jun 2, 2019 is left out"),
+  };
+  return Object.entries(there).filter(([, is]) => !is).map(([what]) => what).join(", ");
+};
+const nothingLost = async () => { await until(async () => (await lost()) === "", 40); return lost(); };
+say("a note is put right", (await nothingLost()) === "", await lost());
+const spoken = (name) => page.getByRole("link", { name, exact: true }).filter({ visible: true });
+await spoken("Open connections").click();
+await spoken("Open import and export").click();
+say("after another page all of that is still there", (await nothingLost()) === "", await lost());
+await shot("kept");
+if (await button("Back to the note").count()) await button("Back to the note").click();
+say("so is the note", (await box("Your note").inputValue()) === HALF);
+await shot("back-at-the-note");
+await box("Your note").fill(HALF.replace("- Heat", "- Heat\n- Ran"));
+await button("Read it").click();
+say("the year that was said is in its box when the note is read again", (await box("Jun 2 of the year").inputValue()) === "2019", await box("Jun 2 of the year").inputValue());
+await box("Jun 2 of the year").fill("2019");
+await button("Go on").click();
+say("only what was changed in the note is read anew", (await nothingLost()) === "" && (await seen("2 on a new list, “Best films”")), await lost());
+// Somebody can be gone from the log by the time you come back to the question about them.
+await button("Correct Theodore").click();
+await box("Name of this person").fill("Theo");
+await button("Change it everywhere").click();
+await button("Theo is the same as Theo (October 3)").click();
+await spoken("Open connections").click();
+await api("DELETE", `/api/entries/${(await api("GET", "/api/entries?limit=100")).json.find((one) => one.title === "Dinner with Dana and Theo").id}`);
+say("Theo is taken out of the log", (await api("DELETE", `/api/things/${people.Theo.id}`)).status < 300);
+await spoken("Open import and export").click();
+say("and the note can still come in", (await seen("What would come in", true)) && !(await has("This file cannot come in as it is")) && !(await button("Import").isDisabled()));
+await button("Import").click();
+await seen("It's in", true);
+await button("Import something else").click();
+say("what came in is not kept any longer", (await box("Your note").inputValue()) === "");
+let letGo = () => {};
+await page.route("**/api/imports/notes/read", async (route) => { await new Promise((go) => { letGo = go; }); await route.continue(); }, { times: 1 });
+await box("Your note").fill("6/5/2019 - lunch with Omar at Joe's\n6/6/2019 - coffee with Nell");
+await button("Read it").click();
+await seen("Reading 1 of 2");
+await spoken("Open connections").click();
+letGo();
+await spoken("Open import and export").click();
+say("a note goes on being read while you are on another page", (await seen("with Nell · in person", true)) && (await gone("Reading ")) && !(await has("not read yet")));
+await button("Back to the note").click();
+
+/** Whether another tab asks before it closes, after some steps in it. */
+const asksFirst = async (steps) => {
+  const other = await context.newPage();
+  other.setDefaultTimeout(8000);
+  await other.goto(`${base}/import`, { waitUntil: "networkidle" });
+  await steps(other);
+  let asked = false;
+  other.on("dialog", async (dialog) => { asked = dialog.type() === "beforeunload"; await dialog.dismiss(); });
+  await other.close({ runBeforeUnload: true });
+  for (let i = 0; i < 15 && !asked && !other.isClosed(); i++) await page.waitForTimeout(100);
+  if (!other.isClosed()) await other.close();
+  return asked;
+};
+const press = (other, name) => other.getByRole("button", { name, exact: true }).click();
+const paste = (other) => other.getByLabel("Your note", { exact: true }).fill("Films to see\n- Tampopo");
+say("closing the tab with a note in it asks first", await asksFirst(paste));
+say("and does not once it is in", !(await asksFirst(async (other) => {
+  await paste(other);
+  await press(other, "Read it");
+  await press(other, "Import");
+  await other.getByText("It's in", { exact: true }).waitFor();
+})));
 
 await page.setViewportSize({ width: 390, height: 844 });
 await box("Your note").fill(NOTE);

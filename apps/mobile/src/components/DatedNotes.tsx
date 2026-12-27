@@ -90,11 +90,11 @@ export function DatedNotes(props: {
   );
 }
 
-/** Asks for the year when a note never says it. The days after the first follow from it. */
-export function WhichYear({ first, count, onYear }: { first: string; count: number; onYear: (year: number) => void }) {
+/** Asks for the year when a note never says it. The days after the first follow from it. `said` is what you answered before. */
+export function WhichYear({ first, count, said, onYear }: { first: string; count: number; said: number | null; onYear: (year: number) => void }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const [year, setYear] = useState("");
+  const [year, setYear] = useState(said ? String(said) : "");
   const isYear = /^(?:19|20)\d{2}$/.test(year.trim());
   // Any year does to put the day into words. This one has a February 29.
   const day = formatDate(`2024-${first}`).replace(/,? 2024$/, "");

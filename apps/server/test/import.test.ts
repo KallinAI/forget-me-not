@@ -356,6 +356,10 @@ describe("names that are in the log already", () => {
     expect(report.candidates.map(({ decided }) => decided)).toEqual([await idOf("Dune", "book"), "new", "new", null]);
     const wrong = await importText(t.db, mine, file("asks"), { decisions: { b1: await idOf("Sam Rivera") } });
     expect(wrong.errors[0]?.message).toContain("is not a book, film or show in your log");
+    // Somebody or something can be gone from the log by the time you import. Then it is asked again.
+    const gone = await importText(t.db, mine, file("asks"), { decisions: { b1: randomUUID(), b2: "new", p1: "new", b3: await idOf("Medium Raw") } });
+    expect(gone).toMatchObject({ ok: false, errors: [], batchId: null });
+    expect(gone.candidates.map(({ decided }) => decided)).toEqual([null, "new", "new", await idOf("Medium Raw")]);
   });
 
   it("are not asked about again, and what you wrote down by hand is not doubled", async () => {
