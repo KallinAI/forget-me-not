@@ -89,6 +89,8 @@ describe("an entry you wrote anew", () => {
   it("goes no further in its old words while it is held against a tag", async () => {
     const id = randomUUID();
     await send("PUT", `/api/entries/${id}`, { date: "2026-06-05", body: "Mended the kite. The doctor said it is nothing." }, 201);
+    // What is written by hand is read as well. With the tag there already, that would put it on, and there would be nothing to look at.
+    await ctx.settled();
     lined.tags.set("Mended the kite", ["repairs"]);
     await send("PUT", "/api/tags/repairs", { about: "things I mended", details: [{ id: randomUUID(), name: "What it is", kind: "words" }] });
     await ctx.settled();
