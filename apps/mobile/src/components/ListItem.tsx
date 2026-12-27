@@ -1,14 +1,15 @@
-import { isDay, type ListItemDTO, type ListPageDTO, type PlaceData, type ThingDTO, UNKNOWN_DATE } from "@forget-me-not/schema";
+import { isDay, type ListDTO, type ListItemDTO, type ListPageDTO, type PlaceData, type ThingDTO, UNKNOWN_DATE } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { toNewThing } from "@/lib/draftThing";
 import { formatDate, lastTime, onceWithoutDate } from "@/lib/format";
-import { aboutItem } from "@/lib/lists";
+import { aboutItem, isFor } from "@/lib/lists";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { Cover } from "./Cover";
+import { ListChips } from "./ListChips";
 import { ThingPicker } from "./ThingPicker";
 import { describeHit } from "./ThingRow";
 import { Field, TextLink } from "./ui";
@@ -32,6 +33,10 @@ interface Props {
   /** Ticks it off, or puts it back. Left out on a list that does not do that. */
   onTick: (() => void) | undefined;
   moves: Move[];
+  /** The other lists that things are put on. */
+  lists: ListDTO[];
+  /** Moves it to one of those. */
+  onMove: (to: ListDTO) => void;
   things: readonly ThingDTO[];
   /** Its choices are showing. */
   open: boolean;
@@ -140,7 +145,7 @@ export function ListItem(props: Props) {
 }
 
 /** What can be said about something on a list, and where it can go. */
-function Choices({ listId, item, things, moves, run, busy, theme, ...props }: Props & { theme: Theme }) {
+function Choices({ listId, item, things, moves, lists, run, busy, theme, ...props }: Props & { theme: Theme }) {
   const styles = makeStyles(theme);
   const { thing, suggestedBy } = item;
   const known = thing.kind === "place" ? things.find(({ id }) => id === thing.id) : undefined;
@@ -164,6 +169,14 @@ function Choices({ listId, item, things, moves, run, busy, theme, ...props }: Pr
 
   return (
     <View ref={room.part} style={styles.choices}>
+      {lists.length > 0 ? (
+        <View style={styles.part}>
+          <Text style={styles.label}>Move to another list</Text>
+          <View style={styles.chips}>
+            <ListChips lists={lists} fits={(list) => isFor(list, item)} says={(name) => `Move ${thing.name} to the list ${name}`} onPick={(list) => (busy ? undefined : props.onMove(list))} />
+          </View>
+        </View>
+      ) : null}
       {item.line === null ? null : <Field label="What it says" value={line} onChangeText={setLine} maxLength={300} {...room.box} />}
       <Field label="Note" value={note} onChangeText={setNote} placeholder={item.line === null ? "Why it is on here, what to order" : "Anything to remember about it"} grow minHeight={46} maxLength={2000} {...room.box} />
       {known ? <Field label="City or town" value={city} onChangeText={setCity} maxLength={100} {...room.box} /> : null}
@@ -232,6 +245,9 @@ function makeStyles(theme: Theme) {
     links: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.lg },
     link: { color: theme.accent, fontSize: 14, fontWeight: "600" },
     asked: { color: theme.text, fontSize: 14, lineHeight: 20 },
+    part: { gap: 7 },
+    label: { color: theme.muted, fontSize: 14, lineHeight: 19, fontWeight: "600" },
+    chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
     choices: { gap: space.md, borderRadius: 12, backgroundColor: theme.background, padding: space.md },
     problem: { color: theme.danger, fontSize: 14, lineHeight: 20 },
   });

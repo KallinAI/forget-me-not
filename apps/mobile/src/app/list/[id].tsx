@@ -9,6 +9,7 @@ import { BigButton } from "@/capture/ui";
 import { AddTagged } from "@/components/AddTagged";
 import { ListForm } from "@/components/ListForm";
 import { ListItem, type Move } from "@/components/ListItem";
+import { MovedTo } from "@/components/MovedTo";
 import { Narrow } from "@/components/Narrow";
 import { Placing } from "@/components/Placing";
 import { SameName } from "@/components/SameName";
@@ -21,6 +22,7 @@ import { type DraftThing, toNewThing } from "@/lib/draftThing";
 import { type Facet, toggled } from "@/lib/facets";
 import { today } from "@/lib/format";
 import { facetGroups, fitsIn, howMany, pickerFor, ranksByAsking } from "@/lib/lists";
+import { type Moved, moveItem, putBack } from "@/lib/moving";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBringUp } from "@/lib/useBringUp";
@@ -123,6 +125,7 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
   const styles = makeStyles(theme);
   const client = useQueryClient();
   const things = useQuery({ queryKey: ["things"], queryFn: api.things });
+  const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists });
   const [adding, setAdding] = useState(list.items.length === 0);
   /** What was added last, to take back, and how many so far: each one starts the box for a name afresh. */
   const [added, setAdded] = useState<{ item: string; name: string; count: number } | null>(null);
@@ -133,6 +136,8 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
   const [placing, setPlacing] = useState<{ item: ListItemDTO; start: "found" | "compare"; added: boolean } | null>(null);
   /** Ticked off since this page was opened. They stay where they are, so that a slip of the finger is easy to put right. */
   const [justDone, setJustDone] = useState<string[]>([]);
+  /** What was moved to another list last. It is said where it was: among what is left or what is done, before the one that came next. */
+  const [moved, setMoved] = useState<(Moved & { movable: boolean; next: string | null }) | null>(null);
   const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<Facet[]>([]);
   const [showDone, setShowDone] = useState(false);
@@ -192,6 +197,24 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
     change.mutate({ item: item.id, send: () => api.changeListItem(list.id, item.id, { done }) }, { onSuccess: () => setJustDone(done ? [...justDone, item.id] : justDone.filter((id) => id !== item.id)) });
   }
 
+  function move(item: ListItemDTO, to: string, where: { movable: boolean; next: string | null }) {
+    let its: Moved | null = null;
+    const send = async () => {
+      const { from, moved } = await moveItem(client, list, item, to);
+      its = moved;
+      return from;
+    };
+    change.mutate(
+      { item: item.id, send },
+      {
+        onSuccess: () => {
+          setMoved(its && { ...its, ...where });
+          if (placing?.item.id === item.id) setPlacing(null);
+        },
+      },
+    );
+  }
+
   const isDone = (item: ListItemDTO) => list.ticksOff && item.done !== null && !justDone.includes(item.id);
   const left = list.items.filter((item) => !isDone(item));
   const done = list.items.filter(isDone).sort((a, b) => (b.done?.date ?? "").localeCompare(a.done?.date ?? ""));
@@ -215,30 +238,48 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
   }
 
   const covers = list.items.some(({ thing }) => thing.cover);
-  const rows = (items: ListItemDTO[], movable: boolean) => (
-    <View style={styles.card}>
-      {items.map((item, index) => (
-        <ListItem
-          key={item.id}
-          listId={list.id}
-          item={item}
-          first={index === 0}
-          rank={list.ranked && movable ? left.indexOf(item) + 1 : null}
-          covers={covers}
-          onTick={list.ticksOff ? () => tick(item) : undefined}
-          onPlace={canBePlaced(list, item) ? () => place(item) : undefined}
-          moves={movable ? movesOf(index) : []}
-          things={things.data ?? []}
-          open={openItem === item.id}
-          onOpen={(open) => setOpenItem(open ? item.id : null)}
-          run={(send, then) => change.mutate({ item: item.id, send }, then ? { onSuccess: then } : undefined)}
-          busy={change.isPending}
-          problem={problemOf(item.id)}
-          onGrow={onGrow}
-        />
-      ))}
-    </View>
-  );
+  const others = (lists.data ?? []).filter(({ id, tag }) => id !== list.id && tag === null);
+  // Once it is back there is nothing to say, whichever way it came.
+  const gone = moved && !list.items.some(({ id }) => id === moved.item.id) ? moved : null;
+  /** Part of the list, line by line, and in its old place what is said about the one that was moved away. */
+  const rows = (items: ListItemDTO[], movable: boolean) => {
+    const its = gone?.movable === movable ? gone : null;
+    const next = its ? items.findIndex(({ id }) => id === its.next) : -1;
+    const at = next < 0 ? items.length : next;
+    const all = items.map((item, index) => (
+      <ListItem
+        key={item.id}
+        listId={list.id}
+        item={item}
+        first={index === 0 && !(its && at === 0)}
+        rank={list.ranked && movable ? left.indexOf(item) + 1 : null}
+        covers={covers}
+        onTick={list.ticksOff ? () => tick(item) : undefined}
+        onPlace={canBePlaced(list, item) ? () => place(item) : undefined}
+        moves={movable ? movesOf(index) : []}
+        lists={others}
+        onMove={(to) => move(item, to.id, { movable, next: items[index + 1]?.id ?? null })}
+        things={things.data ?? []}
+        open={openItem === item.id}
+        onOpen={(open) => setOpenItem(open ? item.id : null)}
+        run={(send, then) => change.mutate({ item: item.id, send }, then ? { onSuccess: then } : undefined)}
+        busy={change.isPending}
+        problem={problemOf(item.id)}
+        onGrow={onGrow}
+      />
+    ));
+    if (its) {
+      const undo = () => change.mutate({ item: its.item.id, send: () => putBack(client, its) }, { onSuccess: () => setMoved(null) });
+      all.splice(
+        at,
+        0,
+        <View key={its.item.id} style={at === 0 ? styles.moved : styles.movedDivided}>
+          <MovedTo moved={its} busy={change.isPending} problem={problemOf(its.item.id)} onUndo={undo} />
+        </View>,
+      );
+    }
+    return all.length > 0 ? <View style={styles.card}>{all}</View> : null;
+  };
 
   const addProblem = problemOf(undefined);
   return (
@@ -301,11 +342,11 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
 
       {long ? <Narrow typed={typed} onType={setTyped} groups={groups} picked={picked} onPick={(facet) => setPicked(toggled(picked, facet))} /> : null}
 
-      {shown.length > 0 ? rows(shown, true) : null}
+      {rows(shown, true)}
       {shown.length === 0 && narrowed ? <Text style={styles.muted}>{shownDone.length > 0 ? "Only among what is done." : "Nothing on this list fits that."}</Text> : null}
       {shown.length === 0 && !narrowed && done.length > 0 ? <Text style={styles.muted}>Everything on it is done.</Text> : null}
 
-      {shownDone.length > 0 ? (
+      {shownDone.length > 0 || (showDone && gone?.movable === false) ? (
         <View style={styles.section}>
           <TextLink label={showDone ? "Hide what is done" : `Done: ${shownDone.length}`} onPress={() => setShowDone(!showDone)} accessibilityLabel={showDone ? "Hide what is done" : `Show what is done, ${shownDone.length}`} />
           {showDone ? rows(shownDone, false) : null}
@@ -316,6 +357,7 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
 }
 
 function makeStyles(theme: Theme) {
+  const moved = { paddingVertical: space.md } as const;
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: theme.background },
     content: { width: "100%", maxWidth: MAX_WIDTH, alignSelf: "center", padding: space.lg, gap: space.lg },
@@ -330,6 +372,8 @@ function makeStyles(theme: Theme) {
     added: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md, backgroundColor: theme.chip, borderRadius: 14, padding: space.md },
     addedText: { color: theme.text, fontSize: 15, lineHeight: 21, flexShrink: 1 },
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: space.md, paddingVertical: space.xs },
+    moved,
+    movedDivided: { ...moved, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
     problem: { color: theme.danger, fontSize: 15, lineHeight: 21 },
   });
 }

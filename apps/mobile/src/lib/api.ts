@@ -22,6 +22,8 @@ import type {
   ListDTO,
   ListItemAdd,
   ListItemChange,
+  ListItemMove,
+  ListMoveDTO,
   ListPageDTO,
   ListSave,
   LogAllDTO,
@@ -189,6 +191,8 @@ export const api = {
   addToList: (list: string, item: string, what: ListItemAdd) => request<ListPageDTO>("PUT", `/api/lists/${list}/items/${item}`, what),
   changeListItem: (list: string, item: string, change: ListItemChange) => request<ListPageDTO>("PATCH", `/api/lists/${list}/items/${item}`, change),
   takeOffList: (list: string, item: string) => request<ListPageDTO>("DELETE", `/api/lists/${list}/items/${item}`),
+  /** Puts something on another list, with all that is said about it. Answers with both lists. */
+  moveToList: (list: string, item: string, where: ListItemMove) => request<ListMoveDTO>("POST", `/api/lists/${list}/items/${item}/move`, where),
   /** What kinds of titles can be looked up. */
   lookupMedia: () => request<WorkMedium[]>("GET", "/api/lookup/media"),
   /** Asks the server to look a title up in a public catalog. Only the words are sent there. */

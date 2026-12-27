@@ -1,4 +1,4 @@
-import { type DayNoteDTO, type EntryDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PersonData, type PlaceData, type ThingKind, type WorkData } from "@forget-me-not/schema";
+import { belongsOn, type DayNoteDTO, type EntryDTO, likelyWith, type ListDTO, type ListItemDTO, type ListSuggests, type PersonData, type PlaceData, type ThingKind, type WorkData } from "@forget-me-not/schema";
 import { norm } from "./draftThing";
 import { type Facet, groupFacets, hasAll, saysAll, type Trait } from "./facets";
 import { KIND_HEADINGS, KIND_WORDS, listed, PLACE_WORDS, plural, WORK_MEDIUM_WORDS, workWord } from "./format";
@@ -36,6 +36,9 @@ export function pickerFor(suggests: ListSuggests | null): { first?: ThingKind; l
 
 /** On these a few questions can find out where something goes. With things still to do, there is nothing to compare yet. */
 export const ranksByAsking = ({ ranked, ticksOff }: { ranked: boolean; ticksOff: boolean }): boolean => ranked && !ticksOff;
+
+/** Whether a list is mostly for something that is on another one. Plain words go with a list for anything. */
+export const isFor = ({ suggests }: ListDTO, { line, thing, data, tags }: ListItemDTO): boolean => (line === null ? belongsOn(suggests, { ...thing, data, tags }) : suggests === null);
 
 /** The few facts that tell something on a list apart: "Book, 1965 · Frank Herbert", "at Joe's Diner", "Restaurant · Chicago". Null for plain words. */
 export function aboutItem({ line, thing, data }: ListItemDTO): string | null {

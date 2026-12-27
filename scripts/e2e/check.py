@@ -31,7 +31,7 @@ if not (here.parent.parent / "apps/mobile/dist/index.html").exists():
     sys.exit("There is no browser build to look at yet. Make it with: pnpm --filter @forget-me-not/mobile build:web")
 
 # The slow ones first, so that nothing long is left for the end.
-SLOW = ["shares", "tell-lists", "notes", "ask-lists", "ranking", "lists", "ask", "search", "paste", "undated", "days"]
+SLOW = ["shares", "tell-lists", "notes", "ask-lists", "ranking", "moving", "lists", "ask", "search", "paste", "undated", "days"]
 names = sorted(sys.argv[1:] or there, key=lambda name: SLOW.index(name) if name in SLOW else len(SLOW))
 into = pathlib.Path(os.environ.get("CHECKS_OUT", tempfile.gettempdir())).resolve()
 todo: queue.Queue[str] = queue.Queue()
