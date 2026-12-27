@@ -231,6 +231,24 @@ const whoGetsWhat = (text: string): string | undefined => (FOR_WHICH.test(text) 
 const A_DAY =
   /\b(?:christmas|xmas|boxing day|hanukkah|(?:birth|b-?)days?|(?:mother|father)s?['’]?s? day|valentine['’]?s?(?: day)?|anniversary|wedding|(?:baby|bridal) shower|graduation|turn(?:s|ed) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:-\p{L}+)?)|\p{L}+['’]s \d+(?:st|nd|rd|th)(?! (?:st|street|ave|avenue|floor|grade)(?!\p{L}))|under the tree)(?!\p{L})/iu;
 
+/** Where it can hurt. A "back" can be a door or a yard, and feet hurt after every wedding. */
+const BODY =
+  "(?:back(?! (?:yard|door|porch|seat|gate|room|pocket|pack|burner|row))|neck|shoulders?|knees?|ankles?|hips?|wrists?|elbows?|chest|stomach|belly|tummy|throat|ears?|eyes?|tooth|teeth|gums|jaw|foot|toes?|heels?|legs?|cal(?:f|ves)|shins?|thighs?|hamstrings?|arms?|hands?|fingers?|thumbs?|ribs?|sinus(?:es)?|muscles?|joints|head)(?!\\p{L})";
+const WHOSE = "(?:my|his|her|their|\\p{L}+['’]s)";
+/** "My left knee has been acting up again", "Dad's hip hurts". */
+const HURTS = new RegExp(
+  `(?<!\\p{L})${WHOSE} (?:\\p{Ll}+ )?${BODY}(?:['’]s)?,? (?:(?!(?:and|but|or|so|then|while|when|because)(?!\\p{L}))[\\p{L}'’]+ ){0,5}?(?:hurt(?:s|ing)?|sore|ach(?:es?|ed|ing|y)|pain(?:s|ful)?|stiff|swollen|cramp(?:s|ed|ing|y)?|throb(?:s|bed|bing)|pounding|tender|numb|cranky|iffy|act(?:s|ed|ing) up|bother(?:s|ed|ing)|killing|gave out|(?:seized|locked) up)(?!\\p{L})`,
+  "iu",
+);
+/** "A sore shoulder", "twisted my ankle", but not "pulled my leg" or "pulled back the curtain". */
+const HURT = new RegExp(
+  `(?<!\\p{L})(?:(?:sore|stiff|swollen|ach(?:y|ing)|sprained|upset) (?:\\p{Ll}+ )?${BODY}|(?:hurt|twisted|sprained|broke|tweaked|injured|strained|tore|dislocated|bruised|burn(?:ed|t)|cut|hit|bumped|threw out|pulled(?! ${WHOSE} legs?(?!\\p{L}))) ${WHOSE} (?:\\p{Ll}+ )?${BODY}|(?:pulled|tore|strained) a muscle)`,
+  "iu",
+);
+
+/** "Caught a cold", "Omar gave me his cold", but not "had a cold beer" or "it got cold". */
+const A_COLD = /\b(?:caught|have|has|had|got|getting|with|gave (?:me|us|everybody)) (?:a|another|the same|his|her|their|that) (?:(?:bad|nasty|head|awful|terrible|summer) )?cold(?=\s*(?:$|[.!?;:,)\n]|(?:but|so|from|since|again|too|that|which|now|for|all|on|in|at|after|this|last|right)\b))/iu;
+
 type Hint = RegExp | ((text: string) => string | undefined);
 /**
  * Words that a tag may be meant by. The model reads past some of them, so the
@@ -239,7 +257,12 @@ type Hint = RegExp | ((text: string) => string | undefined);
  */
 const HINTS: Record<string, Hint | Hint[]> = {
   work: /\b(?:my (?:boss|manager)|meetings|colleagues?|co-?workers?|promotion|the job in|job offer|deadline|(?:got|was|been) (?:laid off|fired)|gave (?:my )?notice|(?:night|graveyard|late|early|double|closing|opening) shift)\b/i,
-  health: /\b(?:doctor|dentist|clinic|surgery|fever|flu|migraine|headache|prescription|antibiotics|stitches|sprained|sore throat)\b/i,
+  health: [
+    /\b(?:doctor|dentist|clinic|surgery|fever|flu|migraine|(?:head|stomach|tummy|belly|tooth|back|ear)[- ]?aches?|prescription|antibiotics|stitches|sprained|sore throat|threw up|food poisoning|emergency room|urgent care|physical therap(?:y|ist)|physio|chiropractor)\b/i,
+    HURTS,
+    HURT,
+    A_COLD,
+  ],
   exercise: /\b(?:(?:to|at) the gym|swam|laps|yoga|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis)\b/iu,
   travel: [
     /\b(?:our flight|my flight|flew|hotel|airbnb|landed|(?:road|weekend|friends?|family|girls['’]?|guys['’]?|ski|beach|camping|fishing) trip|unpacked)\b/i,

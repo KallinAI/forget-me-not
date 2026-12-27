@@ -236,6 +236,42 @@ describe("what a note is tagged with", () => {
       expect(signs(text), text).toBe(false);
   });
 
+  it("asks whenever somebody says that something hurts", () => {
+    const signs = (text: string) => hinted(text).some(({ tag }) => tag === "health");
+    for (const text of [
+      "My back is killing me after all those boxes",
+      "Dad's hip was acting up again",
+      "my left shoulder still aches",
+      "Her knee has been a bit stiff since the stairs",
+      "Odette's wrist, still sore from the move",
+      "Woke up with a stiff neck",
+      "An upset stomach all night",
+      "Twisted my ankle on the curb",
+      "Leo hit his head on the table",
+      "Pulled a muscle reaching for the kettle",
+      "Burned my thumb on the kiln",
+      "Toothache since Monday",
+      "Ronan threw up in the car",
+      "Omar gave me his cold, thanks a lot",
+      "I caught a nasty cold on the ferry",
+    ])
+      expect(signs(text), text).toBe(true);
+    for (const text of [
+      "Pulled back the curtain and it was snowing",
+      "Omar pulled my leg about it all evening",
+      "Came back and my phone was acting up",
+      "My back yard is a pain to mow",
+      "The back door is stiff",
+      "She held my hand the whole time",
+      "Danced until my feet hurt",
+      "Hands down the best kite of the day",
+      "Kept an eye on the soup",
+      "We had a cold beer on the porch",
+      "It got cold, so we went in",
+    ])
+      expect(signs(text), text).toBe(false);
+  });
+
   it("has no sign of a present in what is for a thing of yours", () => {
     const gifts = (text: string) => hinted(text).some(({ tag }) => tag === "gift");
     for (const text of ["Ordered a new belt for my old Volvo", "Bought two shelves for my office", "Found a buyer for my bike", "Got the parts for my radio"]) expect(gifts(text), text).toBe(false);
