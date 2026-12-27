@@ -8,6 +8,7 @@ import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, 
 import { BigButton } from "@/capture/ui";
 import { ShareBuilder } from "@/components/ShareBuilder";
 import { TextLink } from "@/components/ui";
+import { WayOut } from "@/components/WayOut";
 import { api } from "@/lib/api";
 import { pageDraftFor } from "@/lib/drafts";
 import { dateOf, formatDate, plural } from "@/lib/format";
@@ -233,7 +234,7 @@ function OnePage({ id, userId, onGrow, onToTop }: { id: string; userId: string; 
           <Text style={styles.body}>The link stops working right away, for everyone who has it. What somebody has seen or saved already stays with them.</Text>
           <View style={styles.links}>
             <TextLink label="Yes, take it down" danger onPress={() => stop.mutate()} disabled={busy} />
-            <TextLink label="Leave it up" onPress={() => setAsking(null)} disabled={busy} />
+            <WayOut label="Leave it up" onPress={() => setAsking(null)} disabled={busy} />
           </View>
         </View>
       ) : asking === "forget" ? (
@@ -241,7 +242,7 @@ function OnePage({ id, userId, onGrow, onToTop }: { id: string; userId: string; 
           <Text style={styles.body}>What you chose and wrote for this page goes. Your log stays the way it is.</Text>
           <View style={styles.links}>
             <TextLink label="Yes, delete it" danger onPress={() => forget.mutate()} disabled={busy} />
-            <TextLink label="Keep it" onPress={() => setAsking(null)} disabled={busy} />
+            <WayOut label="Keep it" onPress={() => setAsking(null)} disabled={busy} />
           </View>
         </View>
       ) : (

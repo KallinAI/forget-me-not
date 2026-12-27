@@ -12,6 +12,7 @@ import { isInUse, typedTags } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useBackEnds } from "@/lib/useBackEnds";
 import { useBarBelow } from "@/lib/useBarBelow";
+import { useEscape } from "@/lib/useEscape";
 import { Chip, Field, TextLink } from "./ui";
 
 /** How many of your tags to offer. Typing finds the others. */
@@ -64,6 +65,7 @@ export function PickedBar(props: {
       void refreshLog(client);
     },
   });
+  useEscape(naming ? !put.isPending : undefined, () => setNaming(false));
   const count = picks.size;
   const tooMany = count > MOST_PICKED;
   const problem = put.error?.message ?? undo.error?.message;

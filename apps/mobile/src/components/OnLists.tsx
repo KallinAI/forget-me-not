@@ -9,10 +9,12 @@ import { formatDate } from "@/lib/format";
 import { ranksByAsking } from "@/lib/lists";
 import { type Moved, moveItem, putBack } from "@/lib/moving";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useEscape } from "@/lib/useEscape";
 import { ListChips } from "./ListChips";
 import { MovedTo } from "./MovedTo";
 import { Placing } from "./Placing";
 import { TextLink } from "./ui";
+import { WayOut } from "./WayOut";
 
 /** The lists something is on, each a way there, moving it from one of them to another, and putting it on one more. */
 export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) {
@@ -24,6 +26,7 @@ export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) 
   const [moved, setMoved] = useState<Moved | null>(null);
   /** The ranked list it was just put on, to find its place there. */
   const [placing, setPlacing] = useState<{ list: ListPageDTO; item: string } | null>(null);
+  useEscape(placing ? true : undefined, () => setPlacing(null));
   const lists = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists, enabled: picking !== null });
 
   const add = useMutation({
@@ -94,7 +97,7 @@ export function OnLists({ page: { thing, lists: on } }: { page: ThingPageDTO }) 
         <View style={styles.card}>
           <View style={styles.head}>
             <Text style={styles.muted}>{lists.data && others.length === 0 ? none : from ? `Move it from “${from.name}” to which list?` : "Put it on which list?"}</Text>
-            <TextLink label="Cancel" onPress={() => pick(null)} />
+            <WayOut label="Cancel" onPress={() => pick(null)} />
           </View>
           <View style={styles.chips}>
             <ListChips

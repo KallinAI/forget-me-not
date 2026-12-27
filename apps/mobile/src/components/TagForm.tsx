@@ -10,7 +10,9 @@ import { KIND_CHIPS, plural } from "@/lib/format";
 import { refreshLog } from "@/lib/refresh";
 import { starterCalled, typedTags } from "@/lib/tags";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
+import { WayOut } from "./WayOut";
 
 const KIND_LABELS: Record<DetailKind, string> = { words: "Words", ...KIND_CHIPS };
 /** More than this on one tag is a form to fill in, and not a note. */
@@ -30,6 +32,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
   const [byHand, setByHand] = useState(tag?.byHand ?? false);
   const [details, setDetails] = useState(() => tag?.details ?? []);
   const [confirming, setConfirming] = useState<"details" | "delete" | null>(null);
+  const isChanged = useIsChanged([name, about, byHand, details]);
 
   const typed = typedTags(name);
   const called = typed[0] ?? "";
@@ -145,7 +148,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
           ))}
           <View style={styles.actions}>
             <TextLink label="Yes, take it out" danger onPress={() => save.mutate()} disabled={busy} />
-            <TextLink label="Keep it" onPress={() => setConfirming(null)} disabled={busy} />
+            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} />
           </View>
         </View>
       ) : confirming === "delete" && tag ? (
@@ -157,7 +160,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
           ))}
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />
-            <TextLink label="Keep it" onPress={() => setConfirming(null)} disabled={busy} />
+            <WayOut label="Keep it" onPress={() => setConfirming(null)} disabled={busy} />
           </View>
         </View>
       ) : (
@@ -171,7 +174,7 @@ export function TagForm(props: { tag?: TagPageDTO; onSaved: (tag: TagPageDTO) =>
                 disabled={busy || called === "" || typed.length > 1 || other !== undefined || twice !== undefined}
               />
             </View>
-            <TextLink label="Cancel" onPress={props.onCancel} disabled={busy} />
+            <WayOut label="Cancel" onPress={props.onCancel} disabled={busy} loses={isChanged} />
           </View>
           {tag && props.onDeleted ? <TextLink label="Delete this tag" danger onPress={() => setConfirming("delete")} disabled={busy} accessibilityLabel={`Delete the tag ${tag.name}`} /> : null}
         </>

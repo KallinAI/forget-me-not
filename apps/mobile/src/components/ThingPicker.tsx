@@ -6,7 +6,8 @@ import { type DraftThing, mediaInOrder, norm, thingOf } from "@/lib/draftThing";
 import { KIND_CHIPS, KIND_WORDS, WORK_MEDIUM_WORDS, whatItIs, workWord } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
-import { Chip, TextLink } from "./ui";
+import { Chip } from "./ui";
+import { WayOut } from "./WayOut";
 import { LOOKUPS, useLookupMedia, WorkLookup } from "./WorkLookup";
 
 /**
@@ -106,7 +107,7 @@ export function ThingPicker(props: {
     <View ref={room.part} style={styles.picker} onLayout={room.makeRoom}>
       <View style={styles.head}>
         <Text style={styles.prompt}>{props.prompt}</Text>
-        <TextLink label={props.cancelLabel ?? "Cancel"} onPress={props.onCancel} />
+        <WayOut label={props.cancelLabel ?? "Cancel"} onPress={props.onCancel} loses={q !== ""} />
       </View>
       <TextInput
         style={styles.search}

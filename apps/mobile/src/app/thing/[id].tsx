@@ -11,6 +11,7 @@ import { OnLists } from "@/components/OnLists";
 import { ThingForm } from "@/components/ThingForm";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
+import { WayOut } from "@/components/WayOut";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api, isGone } from "@/lib/api";
 import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
@@ -277,7 +278,7 @@ function InCatalog({ page: { thing, catalog }, theme }: { page: ThingPageDTO; th
           {change.error ? <Text style={styles.problem}>{change.error.message}</Text> : null}
           <View style={styles.links}>
             {catalog ? <TextLink label="It is none of these" onPress={() => change.mutate(null)} disabled={change.isPending} accessibilityLabel={`It is none of these. Take its ${LOOKUPS[medium]?.brings} off again.`} /> : null}
-            <TextLink label="Close" onPress={() => setOpen(false)} disabled={change.isPending} />
+            <WayOut label="Close" onPress={() => setOpen(false)} disabled={change.isPending} />
           </View>
         </>
       ) : null}

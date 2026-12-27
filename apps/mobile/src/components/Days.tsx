@@ -9,6 +9,7 @@ import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { useToday } from "@/lib/useToday";
 import { Field, TextLink } from "./ui";
+import { WayOut } from "./WayOut";
 
 /** How many past days the start screen lists, and from how far back. Any other is reached by its date, or from the log. */
 const SHOWN = 6;
@@ -123,7 +124,7 @@ function AnotherDay({ styles, onGrow }: { styles: ReturnType<typeof makeStyles>;
       {missed ? <Text style={styles.muted}>Write a day up to today, like Dec 12, Dec 12, 2025 or 12/12/2025.</Text> : null}
       <View style={styles.actions}>
         <TextLink label="Open" onPress={open} disabled={text.trim() === ""} accessibilityLabel="Open that day" />
-        <TextLink label="Never mind" onPress={() => setText(null)} />
+        <WayOut label="Never mind" onPress={() => setText(null)} loses={text.trim() !== ""} />
       </View>
     </View>
   );

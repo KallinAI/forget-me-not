@@ -6,6 +6,7 @@ import { space, type Theme, useTheme } from "@/lib/theme";
 import { photoSource } from "./Photos";
 import { PhotoToggles } from "./PhotoToggles";
 import { TextLink } from "./ui";
+import { WayOut } from "./WayOut";
 
 /** How many to show before "+12". */
 const AT_FIRST = 39;
@@ -38,7 +39,7 @@ export function PickPhotos(props: {
       <View style={styles.actions}>
         <TextLink label={picked.length > 0 ? `${does} ${countOf(picked)}` : does} onPress={() => props.onDone(picked)} disabled={busy || picked.length === 0} />
         {photos.length > 1 ? <TextLink label={isFull ? "None of them" : "All of them"} onPress={() => setOn(isFull ? [] : photos.map(({ id }) => id))} disabled={busy} /> : null}
-        <TextLink label={props.leave} quiet onPress={props.onLeave} disabled={busy} />
+        <WayOut label={props.leave} quiet onPress={props.onLeave} disabled={busy} loses={picked.length > 0} />
       </View>
     </View>
   );

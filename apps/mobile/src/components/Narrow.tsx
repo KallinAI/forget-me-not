@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { Facet, FacetGroup } from "@/lib/facets";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useEscape } from "@/lib/useEscape";
 import { Chip, TextLink } from "./ui";
 
 /** How many choices of one group to show before "More". */
@@ -20,6 +21,7 @@ export function Narrow(props: {
   const styles = makeStyles(theme);
   const [open, setOpen] = useState(false);
   const [allOf, setAllOf] = useState<string | null>(null);
+  useEscape(open || undefined, () => setOpen(false));
   const isPicked = (facet: Facet) => picked.some(({ group, value }) => group === facet.group && value === facet.value);
 
   return (

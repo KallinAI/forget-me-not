@@ -6,6 +6,7 @@ import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { Field, TextLink } from "@/components/ui";
+import { WayOut } from "@/components/WayOut";
 import { api } from "@/lib/api";
 import { listed, thisTimezone } from "@/lib/format";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
@@ -107,7 +108,7 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
               <Text style={styles.text}>Disconnect Immich? Entries keep pointing at their photos, but the pictures stop showing until you connect again.</Text>
               <View style={styles.actions}>
                 <TextLink label="Yes, disconnect" danger onPress={() => disconnect.mutate()} disabled={disconnect.isPending} />
-                <TextLink label="Keep it" onPress={() => setLeaving(false)} disabled={disconnect.isPending} />
+                <WayOut label="Keep it" onPress={() => setLeaving(false)} disabled={disconnect.isPending} />
               </View>
             </View>
           ) : replacing ? null : (
@@ -137,7 +138,7 @@ function Immich({ immich, theme }: { immich: ConnectionsDTO["immich"]; theme: Th
           />
           {connect.error ? <Text style={styles.problem}>{connect.error.message}</Text> : null}
           <BigButton label="Connect" onPress={() => connect.mutate()} busy={connect.isPending} disabled={!key.trim()} />
-          {replacing ? <TextLink label="Keep the key I have" onPress={() => setReplacing(false)} disabled={connect.isPending} /> : null}
+          {replacing ? <WayOut label="Keep the key I have" onPress={() => setReplacing(false)} disabled={connect.isPending} /> : null}
           <Text style={styles.small}>The key is stored encrypted on your own server and is never shown again.</Text>
         </View>
       ) : null}
@@ -219,7 +220,7 @@ function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"
             <Text style={styles.text}>Remove {name}? Entries you made from its events stay as they are.</Text>
             <View style={styles.actions}>
               <TextLink label="Yes, remove" danger onPress={() => disconnect.mutate(calendar.id)} disabled={disconnect.isPending} />
-              <TextLink label="Keep it" onPress={() => setLeaving(null)} disabled={disconnect.isPending} />
+              <WayOut label="Keep it" onPress={() => setLeaving(null)} disabled={disconnect.isPending} />
             </View>
           </View>
         ) : (
@@ -248,7 +249,7 @@ function Calendars({ calendars, theme }: { calendars: ConnectionsDTO["calendars"
           />
           {connect.error ? <Text style={styles.problem}>{connect.error.message}</Text> : null}
           <BigButton label="Connect" onPress={() => connect.mutate()} busy={connect.isPending} disabled={!address.trim()} />
-          {adding ? <TextLink label="Never mind" onPress={() => setAdding(false)} disabled={connect.isPending} /> : null}
+          {adding ? <WayOut label="Never mind" onPress={() => setAdding(false)} disabled={connect.isPending} /> : null}
           <Text style={styles.small}>
             Whoever has that address can read your calendar, so treat it like a password. It is stored encrypted on your own server and is never shown
             again. If it is missing from your settings, whoever runs your work or school account has turned it off.

@@ -25,6 +25,7 @@ import { type Moved, moveItem, putBack } from "@/lib/moving";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
+import { useEscape } from "@/lib/useEscape";
 import { useHasBack } from "@/lib/useHasBack";
 import { useUserId } from "@/lib/whosePages";
 
@@ -136,6 +137,7 @@ function List({ list, theme, onGrow }: Omit<Props, "onDeleted">) {
   const [openItem, setOpenItem] = useState<string | null>(null);
   /** What is being given its place, on a ranked list. */
   const [placing, setPlacing] = useState<{ item: ListItemDTO; start: "found" | "compare"; added: boolean } | null>(null);
+  useEscape(placing ? true : undefined, () => setPlacing(null));
   /** Ticked off since this page was opened. They stay where they are, so that a slip of the finger is easy to put right. */
   const [justDone, setJustDone] = useState<string[]>([]);
   /** What was moved to another list last. It is said where it was: among what is left or what is done, before the one that came next. */

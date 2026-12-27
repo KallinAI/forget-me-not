@@ -16,7 +16,9 @@ import { BigButton } from "@/capture/ui";
 import { ApiError, api } from "@/lib/api";
 import { formatBirthday, PLACE_WORDS, readBirthday, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useIsChanged } from "@/lib/useIsChanged";
 import { Chip, Field, TextLink } from "./ui";
+import { WayOut } from "./WayOut";
 
 /** "Jo, Granny" as two names. */
 const several = (text: string) =>
@@ -54,6 +56,7 @@ export function ThingForm({ page: { thing, tags }, onSaved, onCancel }: { page: 
   const [aliases, setAliases] = useState(thing.aliases.join(", "));
   const [tagged, setTagged] = useState(tags.join(", "));
   const [facts, setFacts] = useState(() => asTyped(thing.data));
+  const isChanged = useIsChanged([name, aliases, tagged, facts]);
   /** What is wrong with what was typed, found before anything is sent. */
   const [wrong, setWrong] = useState<string | null>(null);
   const put = (more: Facts) => {
@@ -101,7 +104,7 @@ export function ThingForm({ page: { thing, tags }, onSaved, onCancel }: { page: 
           <BigButton label="Save" onPress={() => send()} busy={save.isPending} disabled={save.isPending || name.trim() === ""} />
         </View>
         {taken ? <TextLink label="Save it anyway" onPress={() => send(true)} disabled={save.isPending} /> : null}
-        <TextLink label="Cancel" onPress={onCancel} disabled={save.isPending} />
+        <WayOut label="Cancel" onPress={onCancel} disabled={save.isPending} loses={isChanged} />
       </View>
     </View>
   );

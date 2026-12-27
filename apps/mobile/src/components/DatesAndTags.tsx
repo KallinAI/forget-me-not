@@ -7,10 +7,18 @@ import { space, type Theme, useTheme } from "@/lib/theme";
 import { Chip, Field, TextLink } from "./ui";
 
 /** What the log can be narrowed down by: some days, written the way people write them, a year, or a tag. */
-export function DatesAndTags(props: { filters: LogFiltersDTO; days: Span | null; tag: string | undefined; onDays: (days: Span | null) => void; onTag: (tag: string) => void }) {
-  const { filters, days, tag } = props;
+export function DatesAndTags(props: {
+  filters: LogFiltersDTO;
+  /** What is in the box for some days. It is still there when all of this was closed in between. */
+  typed: string;
+  onType: (text: string) => void;
+  days: Span | null;
+  tag: string | undefined;
+  onDays: (days: Span | null) => void;
+  onTag: (tag: string) => void;
+}) {
+  const { filters, typed, days, tag } = props;
   const styles = makeStyles(useTheme());
-  const [typed, setTyped] = useState("");
   const [unread, setUnread] = useState(false);
 
   function show() {
@@ -18,7 +26,7 @@ export function DatesAndTags(props: { filters: LogFiltersDTO; days: Span | null;
     setUnread(read === null);
     if (!read) return;
     Keyboard.dismiss();
-    setTyped("");
+    props.onType("");
     props.onDays(read);
   }
 
@@ -30,7 +38,7 @@ export function DatesAndTags(props: { filters: LogFiltersDTO; days: Span | null;
             label="Some days"
             value={typed}
             onChangeText={(text) => {
-              setTyped(text);
+              props.onType(text);
               setUnread(false);
             }}
             onSubmitEditing={show}

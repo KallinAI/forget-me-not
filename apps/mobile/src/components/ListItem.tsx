@@ -8,6 +8,7 @@ import { formatDate, lastTime, onceWithoutDate } from "@/lib/format";
 import { aboutItem, isFor } from "@/lib/lists";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
+import { useEscape } from "@/lib/useEscape";
 import { useKeptWords } from "@/lib/useKeptWords";
 import { Cover } from "./Cover";
 import { ListChips } from "./ListChips";
@@ -54,6 +55,7 @@ export function ListItem(props: Props) {
   const { item, rank, onTick, open, run, busy } = props;
   const theme = useTheme();
   const styles = makeStyles(theme);
+  useEscape(open || undefined, () => props.onOpen(false));
   const { line, thing, maybeDone } = item;
   const done = onTick ? item.done : null;
   const provisional = item.against.length > 0;

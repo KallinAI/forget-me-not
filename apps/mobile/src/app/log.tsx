@@ -21,6 +21,7 @@ import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER } from "@/lib/format"
 import { byMonth } from "@/lib/picking";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useBackEnds } from "@/lib/useBackEnds";
+import { useEscape } from "@/lib/useEscape";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -60,6 +61,7 @@ export default function LogScreen() {
   const [asked, setAsked] = useState(one(params.ask) ?? null);
   const [typing, setTyping] = useState(false);
   const [narrowing, setNarrowing] = useState(false);
+  const [typedDays, setTypedDays] = useState("");
   const kind = KIND_ORDER.find((known) => known === one(params.kind));
   const tag = one(params.tag);
   const days = daysOf(params);
@@ -138,6 +140,8 @@ export default function LogScreen() {
     router.setParams({ for: undefined });
   }
   useBackEnds(picking, stopPicking);
+  useEscape(picking || undefined, stopPicking);
+  useEscape(narrowing || undefined, () => setNarrowing(false));
   const shown = all.data && !all.data.more ? new Set(all.data.entries.map(({ id }) => id)) : null;
   const elsewhere = shown ? [...picks].filter((id) => !shown.has(id)).length : 0;
 
@@ -204,7 +208,7 @@ export default function LogScreen() {
               {hasFilters ? <TextLink label={narrowing ? "Hide dates and tags" : "Dates and tags"} onPress={() => setNarrowing(!narrowing)} /> : null}
               {entries.length > 0 && !picking ? <TextLink label="Pick several" onPress={() => setIsPicking(true)} accessibilityLabel="Pick several entries" /> : null}
             </View>
-            {narrowing && filters.data ? <DatesAndTags filters={filters.data} days={days} tag={tag} onDays={narrowToDays} onTag={narrowToTag} /> : null}
+            {narrowing && filters.data ? <DatesAndTags filters={filters.data} typed={typedDays} onType={setTypedDays} days={days} tag={tag} onDays={narrowToDays} onTag={narrowToTag} /> : null}
 
             {log.isPending ? <ActivityIndicator color={theme.muted} style={styles.spinner} /> : null}
             {log.error ? (
