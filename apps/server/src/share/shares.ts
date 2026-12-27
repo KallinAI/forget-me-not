@@ -3,7 +3,7 @@ import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { pageOf, type ShareDTO, type SharedPage, type ShareLookDTO, type ShareOf, type SharePageDTO, type SharePhoto, type ShareSave, type SharesDTO, versionOf } from "@forget-me-not/schema";
-import { and, desc, eq, isNotNull, lte } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Connect } from "../connect/connections.ts";
 import { ImmichProblem } from "../connect/immich.ts";
 import type { Db } from "../db/client.ts";
@@ -223,7 +223,8 @@ export function createShares({
               entries: written.days.reduce((count, { parts }) => parts.reduce((sum, part) => sum + part.entries, count), 0),
               photos: pictures.size,
               leftOut: photos.length - pictures.size,
-              makingSince: null,
+              // Shared again at this very moment, it is still to be made, or you would be told that something is up that is not.
+              makingSince: sql`nullif(${shares.makingSince}, ${since.toISOString()}::timestamptz)`,
               problem: null,
               ended: null,
             })

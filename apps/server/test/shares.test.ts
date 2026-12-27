@@ -21,9 +21,11 @@ import {
   type SharesDTO,
   versionOf,
 } from "@forget-me-not/schema";
+import type { SQL } from "drizzle-orm";
 import sharp from "sharp";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookAround } from "../src/assist/around.ts";
+import { shares } from "../src/db/schema.ts";
 import { whereOf } from "../src/share/entries.ts";
 import { rowsOf } from "../src/share/page.ts";
 import { createShares } from "../src/share/shares.ts";
@@ -537,6 +539,33 @@ describe("sharing it", () => {
     const share = (await list()).find((it) => it.id === id);
     expect(share).toMatchObject({ title: "Two", making: null, problem: null });
     expect(words(await page(share!))).toMatch(/^Two /);
+  });
+
+  it("makes it anew when you press once more at the very moment the last one goes up", async () => {
+    const id = randomUUID();
+    const its = await look();
+    // The files of the first are there already, and its row is about to say so.
+    let again: (() => Promise<unknown>) | null = null;
+    const update = (table: typeof shares) => ({
+      set: (values: Partial<typeof shares.$inferInsert>) => ({
+        where: async (which: SQL) => {
+          const next = values.publishedAt ? again : null;
+          again = next ? null : again;
+          await next?.();
+          return ctx.db.update(table).set(values).where(which);
+        },
+      }),
+    });
+    const held = createShares({ db: new Proxy(ctx.db, { get: (db, name) => (name === "update" ? update : Reflect.get(db, name)) }), connect: ctx.connect, env: ctx.env });
+    const press = (title: string) => held.share(me.id, id, asSeen(TRIP, { ...firstChoices(its), title }, its));
+    again = () => press("Two");
+    await press("One");
+    await held.idle();
+    await held.idle();
+    const share = (await list()).find((one) => one.id === id);
+    expect(share).toMatchObject({ title: "Two", making: null, problem: null });
+    expect(words(await page(share!))).toMatch(/^Two /);
+    await held.close();
   });
 
   it("puts up only the page you saw, whatever changed in your log since", async () => {
