@@ -134,6 +134,30 @@ say("it can be undone", await seen("Taken out:"));
 const after = { things: (await api("GET", "/api/things")).json.length, lists: (await lists()).length };
 say("and then all is as before", after.things === before.things && after.lists === before.lists, JSON.stringify({ before, after }));
 
+// ── Birthdays of people who are in the log already ─────────────
+const people = { Dana: { id: uuid(), data: {} }, Theo: { id: uuid(), data: { birthday: "10-03" } } };
+await api("PUT", `/api/entries/${uuid()}`, {
+  date: "2026-12-04",
+  title: "Dinner with Dana and Theo",
+  newThings: Object.entries(people).map(([name, { id, data }]) => ({ id, kind: "person", name, data })),
+  links: Object.values(people).map(({ id }) => ({ thingId: id, role: "with", detail: { medium: "in_person" } })),
+});
+const birthday = async (name) => (await api("GET", "/api/things")).json.find((one) => one.id === people[name].id)?.data.birthday ?? "none";
+await box("Your note").fill("Birthdays\nDana: May 6, 1988\nTheo - Oct 2");
+await button("Read it").click();
+say("an empty birthday is filled in, and it says whose", await seen("1 birthday for somebody you have already: Dana (May 6, 1988)", true));
+say("two of one name are told apart by their birthdays", (await has("Theo (October 2)", true)) && (await has("The same as Theo (October 3)", true)));
+await button("Theo is the same as Theo (October 3)").click();
+say("another birthday than the one there is shown", (await seen("Different in your log", true)) && (await has("Birthday: October 3 → October 2", true)));
+await shot("birthdays");
+await button("Import").click();
+await seen("It's in", true);
+say("one is on her page, and his stays as it was", (await birthday("Dana")) === "1988-05-06" && (await birthday("Theo")) === "10-03", `${await birthday("Dana")}, ${await birthday("Theo")}`);
+await button("Import something else").click();
+await button("Undo the import of Your notes, Birthdays").click();
+await button("Yes, undo it").click();
+say("an undo takes it off again", (await seen("Taken out: 1 birthday.", true)) && (await birthday("Dana")) === "none" && (await birthday("Theo")) === "10-03");
+
 await page.setViewportSize({ width: 390, height: 844 });
 await box("Your note").fill(NOTE);
 await button("Read it").click();

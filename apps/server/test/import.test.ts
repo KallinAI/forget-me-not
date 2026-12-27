@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { type EntryDTO, type ImportBatchDTO, type ImportReport, type ImportUndoneDTO, type ListDTO, type ListPageDTO, pastedFile, readPasted, type ThingDTO } from "@forget-me-not/schema";
 import { count, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { entries, entryLinks, things } from "../src/db/schema.ts";
+import { entries, entryLinks, importBatches, things } from "../src/db/schema.ts";
 import { importText } from "../src/import/load.ts";
+import { mergePeople } from "../src/people.ts";
 import { createUser } from "../src/users.ts";
 import { goodreadsFile } from "./goodreads-file.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
@@ -365,6 +366,128 @@ describe("names that are in the log already", () => {
   });
 });
 
+describe("birthdays of people who are in the log already", () => {
+  const NOTE = "Birthdays\nDana: May 6, 1988\nTheo - Oct 2";
+  let count = 0;
+  /** Somebody with these people in their log, who pastes notes the way the page does it, with what it picks beforehand. */
+  async function knowing(people: Record<string, string | null>) {
+    const me = await person(t, `birthdays-${(count += 1)}@example.com`);
+    const ids = new Map(Object.keys(people).map((name) => [name, randomUUID()]));
+    await me.entry({
+      date: "2026-12-01",
+      title: "Dinner with everybody",
+      newThings: Object.entries(people).map(([name, birthday]) => ({ id: ids.get(name) ?? "", kind: "person" as const, name, data: birthday ? { birthday } : {} })),
+      links: [...ids.values()].map((thingId) => ({ thingId, role: "with" as const, detail: { medium: "in_person" as const } })),
+    });
+    const file = (note: string) => ({ format: "clio", text: note.startsWith("{") ? note : pastedFile(readPasted(note)) });
+    const look = (note: string, said: Record<string, string | undefined> = {}) => me.send<ImportReport>("POST", "/api/imports/look", { ...file(note), decisions: said });
+    const bring = async (note: string, batch: string = randomUUID(), said: Record<string, string | undefined> = {}) => {
+      const { candidates } = await look(note);
+      return me.send<ImportReport>("PUT", `/api/imports/${batch}`, { ...file(note), decisions: { ...Object.fromEntries(candidates.map(({ id, likely }) => [id, likely ?? "new"])), ...said } });
+    };
+    const everybody = async () => Object.fromEntries((await me.get<ThingDTO[]>("/api/things")).map(({ name, data }) => [name, data.birthday ?? null]));
+    const say = (name: string, birthday: string | null) => me.send("PUT", `/api/things/${ids.get(name)}`, { name, data: birthday ? { birthday } : {} });
+    return { ...me, ids, look, bring, everybody, say };
+  }
+
+  it("are put on their pages, and taken off again with the import", async () => {
+    const me = await knowing({ Dana: null, Theo: null });
+    const look = await me.look(NOTE);
+    expect(look).toMatchObject({ ok: true, matched: { things: 2 }, inserted: { things: 0, birthdays: 2 }, birthdays: [{ name: "Dana", birthday: "1988-05-06" }, { name: "Theo", birthday: "10-02" }], conflicts: [] });
+    expect(await me.everybody()).toEqual({ Dana: null, Theo: null });
+
+    const batch = randomUUID();
+    expect(await me.bring(NOTE, batch)).toMatchObject({ ok: true, batchId: batch, inserted: { things: 0, birthdays: 2 } });
+    expect(await me.everybody()).toEqual({ Dana: "1988-05-06", Theo: "10-02" });
+    // Sent again because the answer got lost, and pasted again.
+    expect(await me.bring(NOTE, batch)).toMatchObject({ ok: true, batchId: batch, inserted: { birthdays: 2 } });
+    expect(await me.look(NOTE)).toMatchObject({ ok: true, inserted: { things: 0, birthdays: 0 }, birthdays: [], conflicts: [], skipped: { things: 2 } });
+    expect((await me.get<ImportBatchDTO[]>("/api/imports"))[0]).toMatchObject({ id: batch, inserted: { things: 0, birthdays: 2 } });
+
+    expect(await me.undo(batch)).toMatchObject({ removed: { things: 0, birthdays: 2 }, kept: [], imports: [] });
+    expect(await me.everybody()).toEqual({ Dana: null, Theo: null });
+    expect(await me.look(NOTE)).toMatchObject({ inserted: { birthdays: 2 } });
+  });
+
+  it("stay as they are when there is another one, and that is said", async () => {
+    const me = await knowing({ Dana: "1988-05-07", Theo: "10-02" });
+    // Two people of one name have birthdays of their own, so the question says which is whose.
+    const dana = me.ids.get("Dana");
+    expect((await me.look(NOTE)).candidates).toMatchObject([
+      { name: "Dana", hint: "May 6, 1988", existing: [{ id: dana, hint: "May 7, 1988" }], likely: "new" },
+      { name: "Theo", hint: "October 2", existing: [{ hint: "October 2" }], likely: me.ids.get("Theo") },
+    ]);
+    const said = { "person:dana": dana };
+    const look = await me.look(NOTE, said);
+    expect(look).toMatchObject({ inserted: { things: 0, birthdays: 0 }, birthdays: [], matched: { things: 2 } });
+    expect(look.conflicts).toEqual([{ line: 2, type: "thing", name: "Dana", inLog: true, changes: [{ what: "Birthday", was: "May 7, 1988", is: "May 6, 1988" }], targetId: dana }]);
+    const batch = randomUUID();
+    await me.bring(`${NOTE}\nNell: Jan 3`, batch, said);
+    expect(await me.everybody()).toEqual({ Dana: "1988-05-07", Theo: "10-02", Nell: "01-03" });
+    expect(await me.undo(batch)).toMatchObject({ removed: { things: 1, birthdays: 0 }, kept: [] });
+    expect(await me.everybody()).toEqual({ Dana: "1988-05-07", Theo: "10-02" });
+  });
+
+  it("stay when you changed them since, and do not come back when you took them off", async () => {
+    const me = await knowing({ Dana: null, Theo: null, Nell: null });
+    const [batch, note] = [randomUUID(), `${NOTE}\nNell: Jan 3`];
+    await me.bring(note, batch);
+    await me.say("Dana", "1988-05-08");
+    await me.say("Theo", null);
+    expect(await me.look(note)).toMatchObject({ inserted: { birthdays: 0 }, birthdays: [] });
+    expect(await me.undo(batch)).toMatchObject({ removed: { birthdays: 1 }, kept: [], imports: [] });
+    expect(await me.everybody()).toEqual({ Dana: "1988-05-08", Theo: null, Nell: null });
+  });
+
+  it("are filled in for whoever came in from your notes before", async () => {
+    const me = await knowing({});
+    const [first, second] = [randomUUID(), randomUUID()];
+    await me.bring('{"type":"header","format":1,"source":"notes"}\n{"type":"thing","id":"person:dana","kind":"person","name":"Dana"}', first);
+    expect(await me.look(NOTE)).toMatchObject({ inserted: { things: 1, birthdays: 1 }, matched: { things: 1 }, skipped: { things: 0 }, birthdays: [{ name: "Dana", birthday: "1988-05-06" }], conflicts: [] });
+    await me.bring(NOTE, second);
+    expect(await me.everybody()).toEqual({ Dana: "1988-05-06", Theo: "10-02" });
+    // Taken back, Dana is as she came in, and goes with the import that brought her.
+    expect(await me.undo(second)).toMatchObject({ removed: { things: 1, birthdays: 1 }, kept: [] });
+    expect(await me.everybody()).toEqual({ Dana: null });
+    expect(await me.undo(first)).toMatchObject({ removed: { things: 1 }, kept: [], imports: [] });
+  });
+
+  it("are filled in as well when an import before dropped them without a word", async () => {
+    const me = await knowing({ Dana: null });
+    const batch = randomUUID();
+    await me.bring(NOTE, batch);
+    // The way it was up to 2026-12-26: the record was kept, and her page stayed empty.
+    await t.db.update(importBatches).set({ counts: sql`${importBatches.counts} - 'birthdays'` }).where(eq(importBatches.id, batch));
+    await me.say("Dana", null);
+    expect(await me.look(NOTE)).toMatchObject({ inserted: { things: 0, birthdays: 1 }, birthdays: [{ name: "Dana" }] });
+    // What it had put on the page of somebody it made itself was taken off by hand.
+    await me.send("PUT", `/api/things/${(await me.get<ThingDTO[]>("/api/things")).find(({ name }) => name === "Theo")?.id}`, { name: "Theo", data: {} });
+    expect(await me.look(NOTE)).toMatchObject({ birthdays: [{ name: "Dana" }] });
+  });
+
+  it("get their year when the day is the same, and lose nothing when the note knows less", async () => {
+    const me = await knowing({ "Grandma Jo": "03-14", Dana: "1988-05-06" });
+    const note = "Birthdays\nGrandma Jo: March 14, 1941\nDana - May 6";
+    const said = { "person:grandma jo": me.ids.get("Grandma Jo"), "person:dana": me.ids.get("Dana") };
+    expect(await me.look(note, said)).toMatchObject({ inserted: { things: 0, birthdays: 1 }, birthdays: [{ name: "Grandma Jo", birthday: "1941-03-14" }], conflicts: [] });
+    const batch = randomUUID();
+    await me.bring(note, batch, said);
+    expect(await me.everybody()).toEqual({ "Grandma Jo": "1941-03-14", Dana: "1988-05-06" });
+    expect(await me.undo(batch)).toMatchObject({ removed: { birthdays: 1 } });
+    expect(await me.everybody()).toEqual({ "Grandma Jo": "03-14", Dana: "1988-05-06" });
+  });
+
+  it("are taken off again when two people became one since", async () => {
+    const me = await knowing({ Dana: null, "Dana Smith": null });
+    const batch = randomUUID();
+    await me.bring("Birthdays\nDana: May 6, 1988", batch, { "person:dana": me.ids.get("Dana") });
+    await t.db.transaction((tx) => mergePeople(tx, me.id, me.ids.get("Dana") ?? "", me.ids.get("Dana Smith") ?? ""));
+    expect(await me.everybody()).toEqual({ "Dana Smith": "1988-05-06" });
+    expect(await me.undo(batch)).toMatchObject({ removed: { birthdays: 1 } });
+    expect(await me.everybody()).toEqual({ "Dana Smith": null });
+  });
+});
+
 describe("importing from the app", () => {
   let mine: string;
   let cookie: string;
@@ -440,7 +563,7 @@ describe("importing from the app", () => {
     await send("PUT", "/api/entries/33333333-3333-4333-8333-333333333333", { date: "2026-12-22", title: "Emma again", links: [{ role: "read", thingId: emma, detail: {} }] });
 
     const undone = (await (await send("DELETE", "/api/imports/22222222-2222-4222-8222-222222222222")).json()) as ImportUndoneDTO;
-    expect(undone.removed).toEqual({ things: 1, entries: 1, lists: 1, items: 2, days: 0, tags: 1 });
+    expect(undone.removed).toEqual({ things: 1, entries: 1, lists: 1, items: 2, days: 0, tags: 1, birthdays: 0 });
     expect(undone.kept.map(({ type, name }) => `${type} ${name}`)).toEqual(["entry Read Dune on the beach", "thing Dune", "thing Emma"]);
     expect(undone.imports[0]).toMatchObject({ source: "goodreads" });
     expect(undone.imports[0]?.undoneAt).not.toBeNull();

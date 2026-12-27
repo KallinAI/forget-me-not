@@ -1,4 +1,4 @@
-import { EXPORT_SOURCE, type ImportCandidate, type ImportConflict, type ImportDouble, type ImportReport } from "@forget-me-not/schema";
+import { EXPORT_SOURCE, type ImportCandidate, type ImportConflict, type ImportDouble, type ImportReport, PASTED_SOURCE } from "@forget-me-not/schema";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
@@ -10,7 +10,7 @@ import { Chip, TextLink } from "./ui";
 /** How many of each to show before "Show all". */
 const FIRST = 8;
 
-/** What a file would bring in, what is unclear about it, and what is different in it since the last time. Nothing is saved yet. */
+/** What a file would bring in, what is unclear about it, and what is different in it since the last time, or in your log. Nothing is saved yet. */
 export function ImportLook(props: {
   report: ImportReport;
   /** What you said so far about names that are in the log already: a thing, or "new". And about entries that may be there: "same", or "new". */
@@ -49,7 +49,9 @@ export function ImportLook(props: {
   // What is unclear goes first. The rest only needs a look.
   const questions = [...report.candidates.filter(({ likely }) => likely === null), ...report.candidates.filter(({ likely }) => likely !== null)];
   const undated = report.entries?.undated ?? 0;
-  const [isOne, isExport] = [report.conflicts.length === 1, report.source === EXPORT_SOURCE];
+  const inLog = report.conflicts.filter((one) => one.inLog);
+  const since = report.conflicts.filter((one) => !one.inLog);
+  const file = report.source === PASTED_SOURCE ? "note" : "file";
 
   return (
     <>
@@ -60,7 +62,7 @@ export function ImportLook(props: {
             {line}
           </Text>
         ))}
-        {lines.length === 0 ? <Text style={styles.text}>All of it is in your log already.</Text> : null}
+        {lines.length === 0 ? <Text style={styles.text}>All of it is in your log already{report.conflicts.length > 0 ? ", though some of it says something else there" : ""}.</Text> : null}
         {undated > 0 ? <Text style={styles.muted}>What has no date still counts as done. You can give it one later, if only the year.</Text> : null}
         {report.entries && report.entries.latest.length > 0 ? (
           <View style={styles.latest}>
@@ -115,15 +117,22 @@ export function ImportLook(props: {
         </View>
       ) : null}
 
-      {report.conflicts.length > 0 ? (
+      {inLog.length > 0 ? (
         <View style={styles.card}>
-          <Text style={styles.heading}>{isExport ? "Different in your log now" : "Different since the last import"}</Text>
+          <Text style={styles.heading}>Different in your log{report.source === EXPORT_SOURCE ? " now" : ""}</Text>
           <Text style={styles.muted}>
-            {isExport
-              ? `${plural(report.conflicts.length, "record is", "records are")} not the same in this file as in your log: first what your log says, then the file. Your log keeps what it has. If the file is right, change it there by hand.`
-              : `${plural(report.conflicts.length, "record is", "records are")} not the same as when ${isOne ? "it" : "they"} came in from ${sourceName(report.source, true)} before. Your log keeps what it has. If the new version is right, change it there by hand.`}
+            {plural(inLog.length, "record is", "records are")} not the same in this {file} as in your log: first what your log says, then the {file}. Your log keeps what it has. If the {file} is right, change it there by hand.
           </Text>
-          <Some all={report.conflicts} theme={theme} draw={(one, index) => <Changed key={index} conflict={one} theme={theme} />} />
+          <Some all={inLog} theme={theme} draw={(one, index) => <Changed key={index} conflict={one} theme={theme} />} />
+        </View>
+      ) : null}
+      {since.length > 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.heading}>Different since the last import</Text>
+          <Text style={styles.muted}>
+            {plural(since.length, "record is", "records are")} not the same as when {since.length === 1 ? "it" : "they"} came in from {sourceName(report.source, true)} before. Your log keeps what it has. If the new version is right, change it there by hand.
+          </Text>
+          <Some all={since} theme={theme} draw={(one, index) => <Changed key={index} conflict={one} theme={theme} />} />
         </View>
       ) : null}
 

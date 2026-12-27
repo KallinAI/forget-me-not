@@ -392,6 +392,8 @@ export interface ImportCounts {
   /** Days you told about or are done with. */
   days: number;
   tags: number;
+  /** Birthdays put on the pages of people you had already. */
+  birthdays: number;
 }
 
 /** A thing with a few words to tell it from another of the same name. */
@@ -436,12 +438,15 @@ export interface ImportDouble {
 
 /**
  * Something that was imported before and is different in the file now. For an
- * export, something in the log that is different in the file. The log keeps what it has.
+ * export, and for a birthday, something in the log that is different in the
+ * file. The log keeps what it has.
  */
 export interface ImportConflict {
   line: number;
   type: "thing" | "entry" | "list" | "item" | "day" | "tag";
   name: string;
+  /** What was is what the log says, and not what came in the last time. */
+  inLog: boolean;
   changes: { what: string; was: string | null; is: string | null }[];
   /** What it is in the log. */
   targetId: string;
@@ -471,8 +476,10 @@ export interface ImportReport {
   inserted: ImportCounts;
   /** Imported before, or in the log already. Left as it is. */
   skipped: ImportCounts;
-  /** Things that are something you have. Nothing about that is changed. */
+  /** Things that are something you have. Nothing about that is changed, but for a birthday that was not there yet. */
   matched: { things: number };
+  /** The birthdays that go on the pages of people you have. Of one that was there without a year it is the year. */
+  birthdays: { name: string; birthday: string }[];
   candidates: ImportCandidate[];
   doubles: ImportDouble[];
   /** Names you settled in an import before, which your log has under another one: "Sam" is Sam Okafor. */

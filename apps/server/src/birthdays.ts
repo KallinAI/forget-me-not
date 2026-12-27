@@ -7,10 +7,15 @@ import { asked, type AskedAbout, type AskedBirthday, things } from "./db/schema.
  * Birthdays that notes put on somebody's page, and the way back. A row of
  * `asked` remembers each of them, without an answer where nobody had to be
  * asked. What a note says is read in assist/birthdaysSaid.ts, and what becomes
- * of it is in assist/seeToBirthdays.ts.
+ * of it is in assist/seeToBirthdays.ts. An import remembers its own.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
+
+/** Whether a page says just that, or that and the year. */
+export const says = (has: string | null | undefined, born: string) => has === born || (born.length === 5 && has?.slice(-5) === born);
+/** Whether a birthday says nothing new but the year. */
+export const isMore = (has: string, born: string) => has.length === 5 && born.endsWith(has);
 
 /** Once somebody's birthday is on their page, there is nothing left to ask about it. */
 export const settleBirthday = (tx: DbOrTx, ownerId: string, personId: string) =>
@@ -33,8 +38,9 @@ export async function putBirthday(tx: DbOrTx, ownerId: string, personId: string,
   return { before: typeof page.data.birthday === "string" ? page.data.birthday : null, at: page.isFresh ? (now?.at ?? null) : null };
 }
 
-/** Takes birthdays off again wherever the page still says just that. A page that nobody else touched is then as if nothing had been. */
-export async function takeBack(tx: DbOrTx, rows: readonly { ownerId: string; about: AskedAbout }[]): Promise<void> {
+/** Takes birthdays off again wherever the page still says just that, and says how many those were. A page that nobody else touched is then as if nothing had been. */
+export async function takeBack(tx: DbOrTx, rows: readonly { ownerId: string; about: AskedAbout }[]): Promise<number> {
+  let taken = 0;
   for (const { ownerId, about } of rows) {
     const { personId, born, put } = about.birthday ?? {};
     if (!personId || !born || !put) continue;
@@ -49,7 +55,9 @@ export async function takeBack(tx: DbOrTx, rows: readonly { ownerId: string; abo
         updatedAt: sql`case when ${things.updatedAt} = ${put.at}::timestamptz then ${things.createdAt} else now() end`,
       })
       .where(its);
+    taken += 1;
   }
+  return taken;
 }
 
 /** What the assistant put on a page by itself because of some notes goes again, before they are read anew or left alone. What you answered stays. */

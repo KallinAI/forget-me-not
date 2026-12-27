@@ -1,6 +1,6 @@
 import { addDays, birthdayInWords, dayIsOver } from "@forget-me-not/schema";
 import { and, eq, or, sql } from "drizzle-orm";
-import { putBirthday, takeBack } from "../birthdays.ts";
+import { isMore, putBirthday, says, takeBack } from "../birthdays.ts";
 import type { DbOrTx } from "../db/client.ts";
 import { asked, type AskedAbout, type AskedBirthday, notes, things } from "../db/schema.ts";
 import { dropUnused, entriesOfNote } from "../placing.ts";
@@ -52,11 +52,6 @@ function askWhose(name: string | null, candidates: readonly KnownThing[], nearly
   const choices = isOne ? [{ value: only.id, label: `Yes, ${only.name}` }] : candidates.slice(0, 6).map((one) => ({ value: one.id, label: labelOf(one) }));
   return question({ ask: "whose", personId: null, name, born, turning: null }, text, [...choices, name ? { value: "new", label: "Someone new" } : { value: NOBODY.value, label: "Someone else" }], nearly ? { nearly: true } : {});
 }
-
-/** Whether a page says just that, or that and the year. */
-const says = (has: string | null | undefined, born: string) => has === born || (born.length === 5 && has?.slice(-5) === born);
-/** Whether a birthday says nothing new but the year. */
-const isMore = (has: string, born: string) => has.length === 5 && born.endsWith(has);
 
 /** Puts down the birthdays a note says outright, and keeps what it leaves to ask. `decided` is whom you meant by a name. */
 export async function seeToBirthdays(tx: DbOrTx, note: NoteRow, words: string, decided: Readonly<Record<string, string>>): Promise<void> {

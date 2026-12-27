@@ -420,7 +420,7 @@ describe("an export that is imported", () => {
     await mine.send("PUT", "/api/days/2026-12-20/journal", { text: "Something else" });
 
     const look = await mine.look(whole);
-    expect(look.inserted).toEqual({ things: 0, entries: 2, lists: 1, items: 4, days: 0, tags: 0 });
+    expect(look.inserted).toEqual({ things: 0, entries: 2, lists: 1, items: 4, days: 0, tags: 0, birthdays: 0 });
     expect(look.candidates).toEqual([]);
     expect(look.conflicts.map(({ type, name, changes }) => ({ type, name, changes }))).toEqual([
       { type: "entry", name: "Dinner at Joe's", changes: [{ what: "Title", was: "Dinner at Joe's, again", is: "Dinner at Joe's" }] },
@@ -492,7 +492,7 @@ describe("an export that is imported", () => {
     const shape = (all: ReturnType<typeof records>) => all.map(({ type, name, title, date, told }) => [type, name, title, date, told].join("|")).sort();
     expect(shape(records(its)).filter((line) => !/Not yours|Somebody/.test(line))).toEqual(shape(withoutNotes(text) as ReturnType<typeof records>));
 
-    expect((await other.look(text)).inserted).toEqual({ things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 });
+    expect((await other.look(text)).inserted).toEqual({ things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0, birthdays: 0 });
     const coffees = records(its).filter(({ title }) => title === "Coffee");
     await other.send("DELETE", `/api/entries/${coffees[0]?.id}`);
     expect((await other.look(text)).inserted).toMatchObject({ things: 0, entries: 1 });

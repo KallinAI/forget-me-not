@@ -43,6 +43,8 @@ export async function mergePeople(tx: DbOrTx, ownerId: string, from: string, to:
     where owner_id = ${ownerId} and position(${from}::text in concat(about, choices, made, answer)) > 0`);
   await tx.execute(sql`update photo_groups set ${renamed("shown")} where owner_id = ${ownerId} and position(${from}::text in shown::text) > 0`);
   await tx.execute(sql`update notes set ${renamed("given")} where owner_id = ${ownerId} and position(${from}::text in given::text) > 0`);
+  // The birthdays an import put on pages, so that it can still be undone.
+  await tx.execute(sql`update import_batches set ${renamed("counts")} where owner_id = ${ownerId} and position(${from}::text in counts::text) > 0`);
 
   // What only the other one knew is not lost.
   if (Object.keys(gone.data).some((key) => stays.data[key] === undefined)) await tx.update(things).set({ data: { ...gone.data, ...stays.data } }).where(eq(things.id, to));

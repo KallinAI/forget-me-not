@@ -241,7 +241,7 @@ describe("tags in an export", () => {
     await me.list({ name: "Cold places", suggests: { kind: "place", tag: "Snow" } });
     return { me, lamp, text: await me.exported() };
   }
-  const nothing = { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 };
+  const nothing = { things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0, birthdays: 0 };
 
   it("are followed when they have another name since, and so are their details", async () => {
     const { me, lamp, text } = await filled();

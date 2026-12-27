@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+  birthdayInWords,
   type DetailKind,
   type EntryPrecision,
   EXPORT_SOURCE,
@@ -30,8 +31,10 @@ import {
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { nearNames } from "../assist/match.ts";
+import { isMore, putBirthday, says } from "../birthdays.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import {
+  type AskedBirthday,
   comparisons,
   days,
   entries,
@@ -65,8 +68,10 @@ import { type MyTag, tagsOf } from "./tags.ts";
 /**
  * Brings in records from a file. It only adds: what this source imported before
  * is left as it is, and when the file says something else about it now, that is
- * reported. Everything is worked out first, so a look at what would come in is
- * the same work without the writing, and a file with any problem changes nothing.
+ * reported. The one thing it puts on a page that is there already is a birthday
+ * where there is none, or only without its year. Everything is worked out first,
+ * so a look at what would come in is the same work without the writing, and a
+ * file with any problem changes nothing.
  *
  * An export of a log (source "clio") names everything by the ids it had there,
  * and keeps them where it can. So whatever has the id of something in the log is
@@ -97,7 +102,7 @@ export const readImport = (format: ImportFormat, text: string): ParsedImport => 
 /** Imports a file in the format of this project. */
 export const importText = (db: Db, ownerId: string, text: string, options: ImportOptions = {}) => importRecordsOf(db, ownerId, parseImportText(text), options);
 
-export const noCounts = (): ImportCounts => ({ things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0 });
+export const noCounts = (): ImportCounts => ({ things: 0, entries: 0, lists: 0, items: 0, days: 0, tags: 0, birthdays: 0 });
 
 export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImport, options: ImportOptions = {}): Promise<ImportReport> {
   const dryRun = options.dryRun ?? false;
@@ -121,8 +126,13 @@ export async function importRecordsOf(db: Db, ownerId: string, parsed: ParsedImp
     const { report, rows } = plan(await readLog(tx, ownerId, source, parsed), parsed, options);
     if (!report.ok || dryRun) return report;
 
+    const birthdays: AskedBirthday[] = [];
+    for (const { personId, name, born } of rows.birthdays) {
+      const put = await putBirthday(tx, ownerId, personId, born);
+      if (put) birthdays.push({ ask: null, personId, name, born, turning: null, put });
+    }
     const { inserted, skipped, matched } = report;
-    await tx.insert(importBatches).values({ id: batchId, ownerId, source, filename: options.filename ?? null, counts: { inserted, skipped, matched } });
+    await tx.insert(importBatches).values({ id: batchId, ownerId, source, filename: options.filename ?? null, counts: { inserted, skipped, matched, ...(birthdays.length > 0 ? { birthdays } : {}) } });
     const from = { ownerId, source, importBatchId: batchId };
     // Dishes point at places and come last in their rows, so every place is there before its dishes.
     await insertAll(tx, things, rows.things.map((row) => ({ ...row, ...from })));
@@ -163,6 +173,7 @@ const emptyReport = (dryRun: boolean): ImportReport => ({
   inserted: noCounts(),
   skipped: noCounts(),
   matched: { things: 0 },
+  birthdays: [],
   candidates: [],
   doubles: [],
   settled: [],
@@ -245,7 +256,7 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
       .orderBy(things.name, things.id)
   ).map((thing) => ({ ...thing, hint: null, isPublic: thing.data.public === true }));
   const byId = new Map(mine.map((thing) => [thing.id, thing]));
-  for (const thing of mine) thing.hint = hintOf(thing, thing.placeId ? (byId.get(thing.placeId)?.name ?? null) : null);
+  for (const thing of mine) thing.hint = hintHere(thing, thing.placeId ? (byId.get(thing.placeId)?.name ?? null) : null);
 
   const ids = await tx
     .select({ thingId: thingIds.thingId, source: thingIds.source, externalId: thingIds.externalId })
@@ -254,9 +265,13 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     .where(eq(things.ownerId, ownerId))
     .orderBy(things.createdAt, things.id);
   const records = await tx
-    .select({ type: importRecords.type, sourceId: importRecords.sourceId, record: importRecords.record, targetId: importRecords.targetId })
+    .select({ type: importRecords.type, sourceId: importRecords.sourceId, record: importRecords.record, targetId: importRecords.targetId, made: importRecords.made })
     .from(importRecords)
     .where(and(eq(importRecords.ownerId, ownerId), eq(importRecords.source, source)));
+  const batches = await tx
+    .select({ birthdays: sql<AskedBirthday[]>`${importBatches.counts} -> 'birthdays'` })
+    .from(importBatches)
+    .where(and(eq(importBatches.ownerId, ownerId), sql`${importBatches.counts} ? 'birthdays'`));
   const myTags = new Map<string, MyTag>();
   for (const { id, name, detail } of await tx
     .select({ id: tags.id, name: tags.name, detail: { id: tagDetails.id, name: tagDetails.name, kind: tagDetails.kind } })
@@ -330,6 +345,8 @@ async function readLog(tx: DbOrTx, ownerId: string, source: string, parsed: Pars
     byOutsideId: Map.groupBy(ids, ({ source: from, externalId }) => `${from}:${externalId}`),
     // What an export brought in and you deleted since is as if it had never been there: it can be brought back.
     records: new Map(records.filter(({ targetId }) => !exported || byId.has(targetId) || exported.here.has(targetId)).map((row) => [recordKey(row.type, row.sourceId), row])),
+    /** The birthdays that imports put on pages which were there, whatever those say by now. */
+    birthdays: new Set(batches.flatMap(({ birthdays }) => birthdays.map(({ personId, born }) => `${personId} ${born}`))),
     lists: listsById,
     sameDays: Map.groupBy(sameDays, ({ day, precision }) => `${precision} ${day}`),
     did,
@@ -434,6 +451,8 @@ type New<T extends PgTable, K extends keyof T["$inferInsert"]> = Omit<T["$inferI
 
 interface Rows {
   things: New<typeof things, "ownerId">[];
+  /** For people who are in the log. */
+  birthdays: { personId: string; name: string; born: string }[];
   thingIds: (typeof thingIds.$inferInsert)[];
   entries: New<typeof entries, "ownerId">[];
   links: (typeof entryLinks.$inferInsert)[];
@@ -468,6 +487,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
   const { exported } = log;
   const rows: Rows = {
     things: [],
+    birthdays: [],
     thingIds: [],
     entries: [],
     links: [],
@@ -534,12 +554,12 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       const [was, is] = [saidIn(type, before.record, nameOf), saidIn(type, now, nameOf)];
       const changes = [...new Set([...was.keys(), ...is.keys()])].flatMap((what) => {
         const [then, since] = [was.get(what) ?? null, is.get(what) ?? null];
-        // That a note does not say who wrote a book this time is no change.
-        const isGap = byHand && type === "thing" && (then === null || since === null);
+        // That a note does not say who wrote a book this time is no change. A birthday in one is held against the log.
+        const isGap = byHand && type === "thing" && (then === null || since === null || what === "Birthday");
         return then === since || isGap ? [] : [{ what, was: then, is: since }];
       });
       if (changes.length === 0) skipped[COUNTED[type]] += 1;
-      else conflicts.push({ ...about, type, changes, targetId: before.targetId });
+      else conflicts.push({ ...about, type, inLog: exported?.now.has(recordKey(type, sourceId)) ?? false, changes, targetId: before.targetId });
     }
     return true;
   }
@@ -556,6 +576,25 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     } else tagged.called(record.name);
   }
 
+  /** The birthdays that people in the log get, by their ids. */
+  const born = new Map<string, ImportReport["birthdays"][number]>();
+  /** Puts the birthday of a record on the page of whoever it is, where there is none, or not its year. Another one stays, and that is said. */
+  function giveBirthday(line: number, { data }: ImportThing, person: MyThing): boolean {
+    const [has, birthday] = [person.data.birthday, data?.birthday];
+    if (person.kind !== "person" || typeof birthday !== "string") return false;
+    if (typeof has === "string") {
+      if (says(has, birthday)) return false;
+      if (!isMore(has, birthday)) {
+        conflicts.push({ line, type: "thing", name: person.name, inLog: true, changes: [{ what: "Birthday", was: birthdayInWords(has), is: birthdayInWords(birthday) }], targetId: person.id });
+        return false;
+      }
+    }
+    // Two names in the file can be one person in the log.
+    person.data = { ...person.data, birthday };
+    born.set(person.id, { name: person.name, birthday });
+    return true;
+  }
+
   const kinds = new Map<string, ImportReport["kinds"][number]>();
   // Dishes point at places, so places and everything else go first.
   for (const { line, record } of [...parsed.things.filter((t) => t.record.kind !== "dish"), ...parsed.things.filter((t) => t.record.kind === "dish")]) {
@@ -565,7 +604,11 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
         errors.push({ line, message: `"${record.id}" was imported before as a ${known.kind}, not a ${record.kind}` });
         continue;
       }
-      knownBefore("thing", record.id, record, { line, name: known.name });
+      const [before, birthday] = [log.records.get(recordKey("thing", record.id)), record.data?.birthday];
+      // One that an import put there is yours since: what you took off again stays off.
+      const wasPut = (before?.record as ImportThing | null | undefined)?.data?.birthday === birthday && (before?.made || log.birthdays.has(`${known.id} ${birthday}`));
+      if (byHand && !wasPut && giveBirthday(line, record, known)) matched.things += 1;
+      else knownBefore("thing", record.id, record, { line, name: known.name });
       if (byHand && norm(known.name) !== norm(record.name)) settled.push({ name: record.name, is: known.name });
       resolved.set(record.id, known);
       continue;
@@ -582,9 +625,10 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
       placeId = place.id;
     }
 
-    const isOne = (thing: { id: string; kind: ThingKind; name: string }) => {
+    const isOne = (thing: MyThing) => {
       resolved.set(record.id, thing);
       matched.things += 1;
+      giveBirthday(line, record, thing);
       remember("thing", record.id, record, thing.id, false);
     };
     const outsideIds = Object.entries(record.ids ?? {}).flatMap(([source, its]) => [its].flat().map((externalId) => ({ source, externalId })));
@@ -615,7 +659,7 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
         id: record.id,
         kind: record.kind,
         name: record.name,
-        hint: hintOf({ kind: record.kind, data }, placeInFile ? nameOf(String(placeInFile)) : null),
+        hint: hintHere({ kind: record.kind, data }, placeInFile ? nameOf(String(placeInFile)) : null),
         existing: namesakes.map(({ id, kind, name, hint }) => ({ id, kind, name, hint })),
         likely,
         decided,
@@ -645,6 +689,9 @@ function plan(log: Log, parsed: ParsedImport, options: ImportOptions): { report:
     kinds.set(`${record.kind} ${medium}`, kind);
   }
   report.kinds = [...kinds.values()].sort((a, b) => b.count - a.count);
+  report.birthdays = [...born.values()];
+  inserted.birthdays = born.size;
+  rows.birthdays = [...born].map(([personId, { name, birthday }]) => ({ personId, name, born: birthday }));
 
   /** What each entry of the file is in the log. */
   const entryIds = new Map<string, string>();
@@ -916,6 +963,10 @@ const norm = (text: string) => text.trim().toLowerCase();
 const text = (value: unknown) => (typeof value === "string" ? norm(value) : "");
 /** The words of the names of whoever made something, to tell that "Bourdain, Anthony" and "Anthony Bourdain" are one. */
 const makers = (data: Record<string, unknown>) => ((data as Partial<WorkData>).creators ?? []).flatMap((name) => norm(name).match(/\p{L}{3,}/gu) ?? []);
+
+/** The hint for a question about a name. Two people of one name can often be told apart by when they were born. */
+const hintHere = (thing: { kind: ThingKind; data: Record<string, unknown> }, placeName: string | null) =>
+  [hintOf(thing, placeName), thing.kind === "person" && typeof thing.data.birthday === "string" ? birthdayInWords(thing.data.birthday) : null].filter(Boolean).join(", ") || null;
 
 /** Which of your things of that name a new one most likely is, or "new" when it cannot be any of them. */
 function likelyOne(record: ImportThing, namesakes: readonly MyThing[]): string | null {

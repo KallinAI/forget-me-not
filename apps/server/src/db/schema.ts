@@ -152,8 +152,8 @@ export const importBatches = pgTable("import_batches", {
     .references(() => user.id, { onDelete: "cascade" }),
   source: text("source").notNull(),
   filename: text("filename"),
-  /** What came in and what was there already, as it was reported. */
-  counts: jsonb("counts").$type<{ inserted: ImportCounts; skipped: ImportCounts; matched: { things: number } }>().notNull(),
+  /** What came in and what was there already, as it was reported. And the birthdays it put on pages that were there, with the way back. */
+  counts: jsonb("counts").$type<{ inserted: ImportCounts; skipped: ImportCounts; matched: { things: number }; birthdays?: AskedBirthday[] }>().notNull(),
   /** Set when it was undone and something of it had to stay. Without such a rest the row goes too. */
   undoneAt: timestamp("undone_at", { withTimezone: true }),
   createdAt: createdAt(),
@@ -957,7 +957,7 @@ export interface AskedAbout {
   birthday?: AskedBirthday;
 }
 
-/** A birthday that a note speaks of. */
+/** A birthday that a note speaks of, or a file that was imported. */
 export interface AskedBirthday {
   /** What is asked: when it is, which of two days is right, whose it is, or whether to add somebody new. Null when it was said outright and nobody had to be asked. */
   ask: "when" | "differs" | "whose" | "new" | null;

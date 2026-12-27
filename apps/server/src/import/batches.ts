@@ -1,9 +1,10 @@
 import { type ImportBatchDTO, type ImportUndoneDTO, PASTED_SOURCE, PHOTOS_SOURCE, TIMELINE_SOURCE } from "@forget-me-not/schema";
 import { and, desc, eq, inArray, isNotNull, like, notExists, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { takeBack } from "../birthdays.ts";
 import { IMMICH_PERSON } from "../connect/connections.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { days, entries, entryLinks, entrySources, importBatches, importRecords, listItems, lists, tagDetails, taggings, taggingValues, tags, thingIds, things } from "../db/schema.ts";
+import { type AskedBirthday, days, entries, entryLinks, entrySources, importBatches, importRecords, listItems, lists, tagDetails, taggings, taggingValues, tags, thingIds, things } from "../db/schema.ts";
 import { settleNotes } from "../placing.ts";
 import { newestFirst } from "../queries.ts";
 import { noCounts } from "./load.ts";
@@ -45,7 +46,7 @@ const untouched = (row: typeof days | typeof entries | typeof lists | typeof lis
 export async function undoImport(db: Db, ownerId: string, batchId: string): Promise<ImportUndoneDTO | null> {
   return db.transaction(async (tx) => {
     const [batch] = await tx
-      .select({ id: importBatches.id, source: importBatches.source })
+      .select({ id: importBatches.id, source: importBatches.source, birthdays: sql<AskedBirthday[] | null>`${importBatches.counts} -> 'birthdays'` })
       .from(importBatches)
       .where(and(eq(importBatches.id, batchId), eq(importBatches.ownerId, ownerId)))
       .for("update");
@@ -57,6 +58,7 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
         .from(importRecords)
         .where(and(eq(importRecords.batchId, batchId), eq(importRecords.type, type), eq(importRecords.made, true)));
     const removed = noCounts();
+    removed.birthdays = await takeBack(tx, (batch.birthdays ?? []).map((birthday) => ({ ownerId, about: { birthday } })));
 
     // The quick notes an export's entries were built from may be free again afterwards.
     const noted = await tx
@@ -159,7 +161,8 @@ export async function undoImport(db: Db, ownerId: string, batchId: string): Prom
     const kept: ImportUndoneDTO["kept"] = [];
     if (rest.length === 0) await tx.delete(importBatches).where(eq(importBatches.id, batchId));
     else {
-      await tx.update(importBatches).set({ undoneAt: sql`now()` }).where(eq(importBatches.id, batchId));
+      // Those are done with. One of them that is on a page again was put there by you.
+      await tx.update(importBatches).set({ undoneAt: sql`now()`, counts: sql`${importBatches.counts} - 'birthdays'` }).where(eq(importBatches.id, batchId));
       const ids = (type: ImportUndoneDTO["kept"][number]["type"]) => rest.filter((record) => record.type === type).map(({ targetId }) => targetId);
       const named = {
         list: await tx.select({ id: lists.id, name: lists.name }).from(lists).where(inArray(lists.id, ids("list"))).orderBy(lists.name),
