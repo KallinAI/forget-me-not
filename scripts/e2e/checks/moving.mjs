@@ -1,4 +1,4 @@
-// Moving something from one list to another in a real browser: two taps from its list, back again, onto a list where it is already, plain words, and what is done.
+// Moving something from one list to another in a real browser: two taps from its list, back again, onto a list where it is already, plain words, what is done, and from a thing's own page.
 //   node moving.mjs <base> <email> <stack log> <shots folder>
 import { randomUUID } from "node:crypto";
 import { open } from "./session.mjs";
@@ -220,6 +220,29 @@ say("and undo", (await focused()) === "Put Passport back on For the cabin", awai
 await page.keyboard.press("Enter");
 say("it works with the keyboard", ...(await reads("Charger", "Passport")));
 
+// ── On a thing's own page ──────────────────────────────────────
+await put("Read", "Medium Raw");
+await go(`/thing/${books.get("Dune")}`);
+await button("Move Dune from Read to another list").click();
+say("its page asks where to", await seen("Move it from “Read” to which list?"));
+say("and offers the same lists", await until(async () => (await offered("Dune")) === "Did not finish,For the cabin,Packing,Reading now,To read"), await offered("Dune"));
+await shot("thing");
+const onRead = await names("Read");
+await button("Move Dune to the list To read").click();
+say("it says where it is now", (await seen("“Dune” is on “To read” now.")) && (await until(async () => (await link("Open the list To read").count()) === 1 && (await link("Open the list Read").count()) === 0)));
+say("and is there", (await names("To read")).startsWith("Dune,") && !(await named("Read", "Dune")));
+await shot("thing-moved");
+await button("Put Dune back on Read").click();
+say("undo puts it back where it was", await until(async () => (await names("Read")) === onRead) && !(await named("To read", "Dune")) && (await until(async () => (await link("Open the list Read").count()) === 1 && !(await has("“Dune” is on “To read” now.")))));
+await go(`/thing/${books.get("Medium Raw")}`);
+say("on two lists, each has its own way", await until(async () => (await button("Move Medium Raw from Read to another list").count()) === 1 && (await button("Move Medium Raw from To read to another list").count()) === 1));
+await shot("thing-on-two");
+await button("Move Medium Raw from To read to another list").click();
+await button("Move Medium Raw to the list Read").click();
+say("moved onto the other, it is on that one alone", (await seen("“Medium Raw” is on “Read” now.")) && (await until(async () => (await link("Open the list To read").count()) === 0)) && (await names("Read")).split(",").filter((name) => name === "Medium Raw").length === 1);
+await button("Put Medium Raw back on To read").click();
+say("and undo has it on both again", await until(async () => (await link("Open the list To read").count()) === 1 && (await link("Open the list Read").count()) === 1) && (await names("To read")).startsWith("Medium Raw,"));
+
 // ── On a ranked list ───────────────────────────────────────────
 await makeList("Favorite books", { ...BOOKS, ranked: true });
 for (const name of ["Kindred", "Beloved", "Circe"]) await put("Favorite books", name);
@@ -254,8 +277,14 @@ const sights = async (name, to = "Reading now") => {
   await seen(`“Emma” is on “${to}” now.`);
   await shot(`${name}-moved`);
   out.push(await keepsIn());
-  await button("Put Emma back on To read").click();
-  await button("Close the choices for Emma").waitFor();
+  await go(`/thing/${books.get("Emma")}`);
+  await button(`Move Emma from ${to} to another list`).click();
+  await button("Move Emma to the list To read").waitFor();
+  await shot(`${name}-thing`);
+  out.push(await keepsIn());
+  await button("Move Emma to the list To read").click();
+  await seen("“Emma” is on “To read” now.");
+  out.push(await keepsIn());
   const all = out.filter(Boolean).join(" | ");
   say(`nothing sticks out: ${name}`, all === "", all);
 };
