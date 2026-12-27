@@ -136,11 +136,13 @@ await button("Choose Sam Rivera").click();
 await button("In person").click();
 await page.getByRole("textbox", { name: "Tags", exact: true }).fill("food");
 await button("Save").click();
-say("what you write by hand is filled in", (await seen("Filled in for you.")) && (await has("with Priya · in person")) && (await has("at Joe's Diner")) && (await has("ate Short rib")));
+// The hint under the box on top says nearly the same, so it goes by who is on the entry.
+const isFilledIn = async () => (await page.getByText("Filled in for you.", { exact: true }).count()) > 0;
+say("what you write by hand is filled in", (await seen("with Priya · in person")) && (await isFilledIn()) && (await has("at Joe's Diner")) && (await has("ate Short rib")));
 say("next to what you put there yourself", (await has("with Sam Rivera · in person")) && (await has("#food")));
 await shot("13-filled-in");
 await button("Just what I put there for Dinner with Priya at Joe's").click();
-say("one press takes off what was added", (await gone("with Priya · in person")) && !(await has("Filled in for you.")) && !(await has("ate Short rib")));
+say("one press takes off what was added", (await gone("with Priya · in person")) && !(await isFilledIn()) && !(await has("ate Short rib")));
 say("and nothing else", (await has("with Sam Rivera · in person")) && (await has("#food")) && (await has("The short rib was as good as ever.")));
 await button("Fill in Dinner with Priya at Joe's for me").click();
 say("it can be filled in again", (await seen("with Priya · in person")) && (await has("with Sam Rivera · in person")));

@@ -173,8 +173,10 @@ await button("Save").click();
 say("an entry can still be written by hand", await seen("Fixed the fence", true) && !(await has("Just my words for Fixed the fence")));
 await add("MODEL GARBAGE with Dana");
 say("a note no use can be made of is in the log all the same", await seen("MODEL GARBAGE with Dana", true));
-// It is asked three times, with pauses of minutes between them. Here that is over at once.
-execFileSync("docker", ["exec", "lml-dev-db-1", "psql", "-U", "lml", "-d", process.env.DB_NAME ?? "lml_e2e", "-qAt", "-c", "update notes set read_state = 'failed', read_next_at = null where text like 'MODEL GARBAGE%'"]);
+// It is asked three times, with pauses of minutes between them. Here that is over after the first one.
+const sql = (query) => execFileSync("docker", ["exec", "lml-dev-db-1", "psql", "-U", "lml", "-d", process.env.DB_NAME ?? "lml_e2e", "-qAt", "-c", query], { encoding: "utf8" }).trim();
+await until(() => sql("select read_attempts from notes where text like 'MODEL GARBAGE%'") === "1");
+sql("update notes set read_state = 'failed', read_next_at = null where text like 'MODEL GARBAGE%'");
 await page.goto(page.url(), { waitUntil: "networkidle" });
 say("when nothing can be made of it, it says so", await seen("This could not be filled in.", true));
 say("and it can be tried again", (await button("This could not be filled in. Try again").count()) === 1);

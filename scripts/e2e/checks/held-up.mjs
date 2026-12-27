@@ -72,7 +72,7 @@ say("the notes that waited are filled in after that", await until(async () => (a
 const { entries } = await api(`/api/days/${today}`);
 say("all of them, the first one too", entries.some(({ links }) => links.some(({ thing }) => thing.name === "Joe's Diner") && links.some(({ thing }) => thing.name === "Priya")), JSON.stringify(entries.map(({ title, links }) => [title, links.map(({ thing }) => thing.name)])));
 await page.goto(`${base}/day/${today}`, { waitUntil: "networkidle" });
-say("and the day is as if nothing had been", await seen("Filled in for you.") && !(await has("waiting to be filled in")) && !(await has("This cannot be filled in just now.")));
+say("and the day is as if nothing had been", await seen("Filled in for you.", true) && !(await has("waiting to be filled in")) && !(await has("This cannot be filled in just now.")));
 await shot("held-up-after");
 const log = readFileSync(logFile, "utf8");
 say("the server wrote the reason into its log, and none of your words", /key/i.test(log) && !/short rib was great|the tent/.test(log));
