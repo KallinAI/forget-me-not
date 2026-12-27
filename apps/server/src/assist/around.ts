@@ -3,16 +3,18 @@ import { and, asc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { type Connect, knownFaces, openImmich } from "../connect/connections.ts";
 import { dayEvents } from "../connect/events.ts";
 import { type Face, whoIs } from "../connect/faces.ts";
+import { homeOn } from "../connect/home.ts";
 import { type ImmichPhoto, ImmichProblem } from "../connect/immich.ts";
 import { type OnNote, onNotes } from "../connect/onNotes.ts";
 import { peopleIn, placesAt } from "../connect/photos.ts";
-import { groupStops, mostCommon, type Stop } from "../connect/stops.ts";
+import { distance, groupStops, mostCommon, type Point, SAME_SPOT_M, type Stop } from "../connect/stops.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, type AskedAbout, days, entries, entryEvents, entryPhotos, notes, photoGroups, things } from "../db/schema.ts";
 import { photosTakenOff } from "../photosOff.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
-import { isNoStar, learnWhere, type NamedThing, sameNameThings } from "../things.ts";
+import { homesOf, learnWhere } from "../spots.ts";
+import { isNoStar, type NamedThing, sameNameThings } from "../things.ts";
 import { changeEntry, dishesTo, freshThing, type NewThing, type Save } from "./change.ts";
 import { saidNobody, settleByDay } from "./clarify.ts";
 import { askEvent, askFace, askPhotos, askScreenshots, type Doubt } from "./doubts.ts";
@@ -104,6 +106,8 @@ interface Outside {
   off: ReadonlySet<string>;
   /** Whose photos they are, by their name in Immich, and who in them is to be left out. */
   account: { name: string | null; leaveOut: string[] };
+  /** Where you lived then, when your photos say so. */
+  home: Point | null;
   isAway: boolean;
 }
 
@@ -137,11 +141,11 @@ async function readAll(photos: readonly ImmichPhoto[], day: string, written: rea
 }
 
 /** Reads the photos and screenshots of a day until you went to bed, and what was in the calendar. */
-async function readOutside(db: Db, connect: Connect, ownerId: string, day: string): Promise<Outside> {
+async function readOutside(db: Db, connect: Connect, ownerId: string, day: string, now: Date): Promise<Outside> {
   const { state, events } = await dayEvents(db, connect, ownerId, day);
   const account = await openImmich(db, connect, ownerId);
   const off = await photosTakenOff(db, ownerId);
-  const outside: Outside = { photos: null, screenshots: [], events: state === "off" ? null : events, off, account: account ?? { name: null, leaveOut: [] }, isAway: state === "problem" };
+  const outside: Outside = { photos: null, screenshots: [], events: state === "off" ? null : events, off, account: account ?? { name: null, leaveOut: [] }, home: null, isAway: state === "problem" };
   if (!account) return outside;
   const { immich, key, userId } = account;
   if (!key) return { ...outside, isAway: true };
@@ -152,7 +156,8 @@ async function readOutside(db: Db, connect: Connect, ownerId: string, day: strin
     const { screenshot = [], photo = [] } = Object.groupBy(all, ({ kind }) => (kind === "screenshot" ? kind : "photo"));
     const written = await db.select({ capturedAt: notes.capturedAt, timezone: notes.timezone }).from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.day, [day, addDays(day, 1)]), ne(notes.status, "dismissed")));
     const { screenshots, isAway } = await readAll(screenshot, day, written.map((note) => hoursInto(day, clockAt(note))), (id) => immich.wordsIn(key, id));
-    return { ...outside, photos: photo, screenshots, isAway: outside.isAway || isAway };
+    const home = homeOn(await homesOf(db, ownerId, account, now), day);
+    return { ...outside, photos: photo, screenshots, home, isAway: outside.isAway || isAway };
   } catch (error) {
     if (error instanceof ImmichProblem) return { ...outside, isAway: true };
     throw error;
@@ -176,10 +181,13 @@ async function facesIn(tx: DbOrTx, ownerId: string, stops: readonly Stop[], pers
   return faces;
 }
 
-function momentOf({ photos, center }: Stop, day: string, places: readonly Place[], faces: ReadonlyMap<string, Face>): Moment {
+function momentOf({ photos, center }: Stop, day: string, places: readonly Place[], home: Point | null, faces: ReadonlyMap<string, Face>): Moment {
   const near = center ? placesAt(center, places) : [];
-  const isRoutine = (id: string | undefined) => places.find((place) => place.id === id)?.data.routine === true;
+  const isPart = (id: string | undefined) => places.find((place) => place.id === id)?.data.routine === true;
   const nearest = places.find(({ id }) => id === near[0]?.id);
+  // A phone is often a hundred meters off indoors. So a photo that seems to be from the café next door is far more often from home.
+  const isAtHome = home !== null && center !== null && distance(center, home) <= SAME_SPOT_M;
+  const isRoutine = isAtHome || isPart(nearest?.id);
   const people = peopleIn({ photos, center }).flatMap(({ id, name }) => {
     const face = faces.get(id);
     if (!face) return [];
@@ -190,9 +198,9 @@ function momentOf({ photos, center }: Stop, day: string, places: readonly Place[
     to: hoursInto(day, photos.at(-1)?.takenLocal ?? day),
     spot: center,
     town: mostCommon(photos.map(({ town }) => town?.name ?? null)),
-    places: isRoutine(near[0]?.id) ? [] : near.filter(({ id }) => !isRoutine(id)).map(({ id, name }) => ({ id, name })),
-    isRoutine: isRoutine(nearest?.id),
-    isHome: isRoutine(nearest?.id) && (nearest?.data.category === "home" || (nearest?.data.category === undefined && /\bhome\b/i.test(nearest?.name ?? ""))),
+    places: isRoutine ? [] : near.filter(({ id }) => !isPart(id)).map(({ id, name }) => ({ id, name })),
+    isRoutine,
+    isHome: isAtHome || (isRoutine && (nearest?.data.category === "home" || (nearest?.data.category === undefined && /\bhome\b/i.test(nearest?.name ?? "")))),
     people,
     count: photos.length,
   };
@@ -402,7 +410,7 @@ async function lookAtBoth(db: Db, connect: Connect, ownerId: string, day: string
 }
 
 async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, now: Date): Promise<LookedAround> {
-  const { photos, screenshots, events, off, account, isAway } = await readOutside(db, connect, ownerId, day);
+  const { photos, screenshots, events, off, account, home, isAway } = await readOutside(db, connect, ownerId, day, now);
   const stops = groupStops((photos ?? []).filter(({ isFromCamera }) => isFromCamera), BREAK_MS);
 
   return db.transaction(async (tx) => {
@@ -438,7 +446,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
     const planned = (events ?? []).filter(({ id }) => !taken.has(id));
     const shots = screenshots.filter(({ photo: { id } }) => !taken.has(id) && !isNoted.has(id));
     const faces = await facesIn(tx, ownerId, free, named.filter(({ kind }) => kind === "person"), account);
-    const moments = free.map((stop) => momentOf(stop, day, places, faces));
+    const moments = free.map((stop) => momentOf(stop, day, places, home, faces));
 
     /** What an entry has that is not there to be looked at any more, or not just now. A photo still says who was there. A screenshot never did, so one that was deleted leaves nothing behind. */
     const goneFrom = ({ sources }: EntryDTO) => ({
@@ -482,7 +490,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
       }),
       moments,
       planned.map((event) => planOf(event, day, log)),
-      places.filter(({ data }) => data.routine === true).flatMap(({ data }) => spotOf(data) ?? []),
+      [...(home ? [home] : []), ...places.filter(({ data }) => data.routine === true).flatMap(({ data }) => spotOf(data) ?? [])],
     );
 
     const onScreen = whichShots(
@@ -567,7 +575,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
         for (const id of had) if (!left.some((thing) => thing.id === id)) log.delete(id);
       }
       // A photo on its note says where a place is, even when that changes nothing about the entry.
-      for (const { place, moments: there } of got.spots) await learnWhere(tx, [place], photosIn(there));
+      for (const { place, moments: there } of got.spots) await learnWhere(tx, ownerId, [place], photosIn(there));
 
       toAsk.push(() => {
         const maybe = shotsIn(onScreen[at]?.ask ?? []);

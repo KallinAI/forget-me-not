@@ -9,7 +9,8 @@ import { mediaForNotes } from "../notes.ts";
 import { dropEntries, entriesOfNote, wordsOfNote } from "../placing.ts";
 import { asWords } from "../shown.ts";
 import { tieWords } from "../tags.ts";
-import { addThings, learnWhere, sameNameThings, SaveProblem } from "../things.ts";
+import { learnWhere } from "../spots.ts";
+import { addThings, sameNameThings, SaveProblem } from "../things.ts";
 import { changeEntry, dishesTo, freshThing, put, putDishes, type Save } from "./change.ts";
 import { askWhich, type Doubt, NOBODY } from "./doubts.ts";
 import { isGuessed, LEFT_OUT } from "./guess.ts";
@@ -262,7 +263,7 @@ const ofIt =
       take(save, entry, question.about);
     });
     for (const { thingId } of made.filter(({ role }) => role === "at")) await dishesTo(tx, ownerId, question.entryId, thingId);
-    if (spot) await learnWhere(tx, [spot], photos);
+    if (spot) await learnWhere(tx, ownerId, [spot], photos);
     if (question.entryId) await dropSettled(tx, ownerId, question.entryId);
     return { made };
   };

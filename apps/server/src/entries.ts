@@ -13,7 +13,8 @@ import { photosTakenOff } from "./photosOff.ts";
 import { dropEntries, dropUnused, keepTheRest, settleNotes, takeOver, thingsIn } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
 import { saveValues } from "./tags.ts";
-import { addThings, KIND_WORDS, learnWhere, SaveProblem, tagTarget } from "./things.ts";
+import { learnWhere } from "./spots.ts";
+import { addThings, KIND_WORDS, SaveProblem, tagTarget } from "./things.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -104,6 +105,11 @@ export async function saveEntry(
     }
 
     const linkedBefore = await thingsIn(tx, [entryId]);
+    const before = {
+      at: await tx.select({ id: entryLinks.thingId }).from(entryLinks).where(and(eq(entryLinks.entryId, entryId), eq(entryLinks.role, "at"))),
+      photos: await tx.select({ id: entryPhotos.immichId }).from(entryPhotos).where(eq(entryPhotos.entryId, entryId)),
+      notes: await sourceNoteIds(tx, entryId),
+    };
     await tx.delete(entryLinks).where(eq(entryLinks.entryId, entryId));
     if (linkRows.length > 0) await tx.insert(entryLinks).values(linkRows);
 
@@ -132,7 +138,6 @@ export async function saveEntry(
       if (found.length !== mediaIds.length) throw new SaveProblem(400, "mediaIds: one of these is not one of your files");
     }
 
-    const before = await sourceNoteIds(tx, entryId);
     if (!byAssistant) await dropGuesses(tx, entryId);
     await tx.delete(entrySources).where(eq(entrySources.entryId, entryId));
     const sources = [
@@ -140,8 +145,8 @@ export async function saveEntry(
       ...mediaIds.map((mediaId) => ({ entryId, mediaId })),
     ];
     if (sources.length > 0) await tx.insert(entrySources).values(sources);
-    if (!byAssistant && input.status === "confirmed") await takeOver(tx, ownerId, entryId, noteIds.filter((id) => !before.includes(id)));
-    await settleNotes(tx, ownerId, [...new Set([...before, ...noteIds])], "place");
+    if (!byAssistant && input.status === "confirmed") await takeOver(tx, ownerId, entryId, noteIds.filter((id) => !before.notes.includes(id)));
+    await settleNotes(tx, ownerId, [...new Set([...before.notes, ...noteIds])], "place");
 
     // Photos and events that were not mentioned stay as they are. An older app on a phone does not know about them,
     // and saving an entry there should not take them off. What you took off its day in the meantime does not come back this way.
@@ -169,7 +174,10 @@ export async function saveEntry(
         );
       }
     }
-    if (input.status === "confirmed" && !byAssistant?.severalPlaces) await learnWhere(tx, input.links.filter(({ role }) => role === "at").map(({ thingId }) => thingId), photos);
+    const at = input.links.flatMap(({ role, thingId }) => (role === "at" ? [thingId] : []));
+    // Saved once more with the same photos at the same place, it says nothing about either that it did not say before.
+    const isNew = photos.some(({ id }) => !before.photos.some((photo) => photo.id === id)) || at.some((id) => !before.at.some((place) => place.id === id));
+    if (input.status === "confirmed" && isNew && !byAssistant?.severalPlaces) await learnWhere(tx, ownerId, at, photos);
     for (const named of input.photoPeople) {
       if (byId.get(named.personId)?.kind !== "person" || !linked.has(`with:${named.personId}`)) {
         throw new SaveProblem(400, "photoPeople: that person is not in this entry");

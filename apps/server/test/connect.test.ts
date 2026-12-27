@@ -336,6 +336,29 @@ describe("an entry made from photos", () => {
     expect((await named("A town"))?.data).toEqual({ category: "city" });
   });
 
+  it("teaches a place nothing where you often are without it, until it is named there on another day", async () => {
+    const [club, yard] = [north(JOES, 20_000), north(JOES, 30_000)];
+    const on = (at: number) => `2026-03-${String(at).padStart(2, "0")}`;
+    for (let at = 1; at <= 6; at += 1) await save({ date: on(at), title: "Fixed up the boat", photos: [photo(north(club, at * 10))] });
+    for (let at = 1; at <= 5; at += 1) await save({ date: on(at), title: "Fixed up the trailer", photos: [photo(yard)] });
+    const isKnown = async (name: string) => "latitude" in ((await named(name))?.data ?? {});
+    // The varnish was from there. The boat was not.
+    await make("place", "Harbor Shop", { date: on(10), photos: [photo(club)] });
+    expect(await isKnown("Harbor Shop")).toBe(false);
+    await make("place", "Boat Yard", { date: on(10), photos: [photo(yard)] });
+    expect(await isKnown("Boat Yard")).toBe(true);
+    // That somebody has a cabin there is in the name.
+    await make("place", "Omar's cabin", { date: on(11), photos: [photo(club)] });
+    expect(await isKnown("Omar's cabin")).toBe(true);
+
+    const rowers = await make("place", "Canal Rowers", { date: on(12), photos: [photo(club)] });
+    expect(await isKnown("Canal Rowers")).toBe(false);
+    await save({ date: on(12), links: [{ thingId: rowers, role: "at" }], photos: [photo(club)] });
+    expect(await isKnown("Canal Rowers")).toBe(false);
+    await save({ date: on(13), links: [{ thingId: rowers, role: "at" }], photos: [photo(club)] });
+    expect(await isKnown("Canal Rowers")).toBe(true);
+  });
+
   it("lists every saved place at a stop, nearest first", async () => {
     const far = await make("place", "Bakery", { photos: [photo(north(JOES, 5120))] });
     const near = await make("place", "Bookshop", { photos: [photo(north(JOES, 5040))] });

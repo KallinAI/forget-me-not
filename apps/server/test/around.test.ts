@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type { AskedDTO, ConnectionsDTO, DayPhotosDTO, EntryDTO, EntrySave, NoteDTO, NoteUploadResult, QuestionQueueDTO, ThingDTO } from "@forget-me-not/schema";
+import { addDays, type AskedDTO, type ConnectionsDTO, type DayPhotosDTO, type EntryDTO, type EntrySave, type NoteDTO, type NoteUploadResult, type QuestionQueueDTO, type ThingDTO } from "@forget-me-not/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { lookAround } from "../src/assist/around.ts";
 import { daysToGoOver, daysToLookAround, goOver, startNights } from "../src/assist/night.ts";
-import { lookAgain } from "../src/connect/connections.ts";
+import { lookAgain, openImmich, type OpenImmich } from "../src/connect/connections.ts";
 import { FeedProblem } from "../src/connect/feed.ts";
-import { days, notes, photoGroups } from "../src/db/schema.ts";
+import { type Immich, ImmichProblem } from "../src/connect/immich.ts";
+import { connectorAccounts, days, notes, photoGroups, thingIds } from "../src/db/schema.ts";
+import { homesOf } from "../src/spots.ts";
 import { calendar, event, startFakeCalendar } from "./fake-calendar.ts";
 import { type FakePhoto, type NoWords, startFakeImmich } from "./fake-immich.ts";
 import { BASE_URL } from "./helpers.ts";
@@ -1608,5 +1610,156 @@ describe("a screenshot", () => {
     await say(date, "14:10", "This made me laugh so hard");
     expect(await look(date)).toEqual({ changed: 0, asked: 1, isAway: false });
     expect(await aboutPhotos(date)).toMatchObject([{ photos: [{ id: funny.id }] }]);
+  });
+});
+
+describe("where your places are", () => {
+  const called = async (name: string) => (await get<ThingDTO[]>("/api/things?kind=place")).find((one) => one.name === name);
+  const refOf = ({ id, local, offset, spot }: FakePhoto) => ({ id, kind: "photo" as const, takenAt: new Date(Date.parse(`${local}Z`) - offset * 3_600_000).toISOString(), latitude: spot?.[0] ?? null, longitude: spot?.[1] ?? null });
+  const isLooked = async (date: string) => (await ctx.db.select({ at: days.lookedAroundAt }).from(days).where(eq(days.day, date)))[0]?.at !== null;
+  const homes = async () => (await ctx.db.select({ data: connectorAccounts.data }).from(connectorAccounts).where(eq(connectorAccounts.ownerId, ownerId))).flatMap(({ data }) => data.homes?.its ?? []);
+
+  it("is not at one that you took off, wherever its photos had come from", async () => {
+    const [first, second, third] = ["2026-06-02", "2026-06-06", "2026-06-10"];
+    const lake: [number, number] = [41.2, -87.3];
+    const pier: [number, number] = [41.1, -87.2];
+    // The varnish was from the shop, and the kayak at the lake.
+    const [shop, id] = [randomUUID(), randomUUID()];
+    lined.notes.set("Varnish from the Harbor Shop", [form("")]);
+    const links: EntrySave["links"] = [{ thingId: shop, role: "at", detail: {} }];
+    await send("PUT", `/api/entries/${id}`, { date: first, title: "Varnish from the Harbor Shop, two coats", links, newThings: [{ id: shop, kind: "place", name: "Harbor Shop" }], photos: [refOf(taken(first, "15:00", lake))] }, 201);
+    await ctx.settled();
+    expect((await called("Harbor Shop"))?.data).toEqual({ latitude: lake[0], longitude: lake[1] });
+    await say(second, "20:40", "Dinner outside was great");
+    const dinner = taken(second, "19:05", lake);
+    await look(second);
+    const wrong = await only(second);
+    expect(said(wrong)).toEqual(["at Harbor Shop photos"]);
+    expect(await isLooked(second)).toBe(true);
+
+    await send("PUT", `/api/entries/${wrong.id}`, asSaved(wrong, { links: [] }));
+    await ctx.settled();
+    expect(await only(second)).toMatchObject({ links: [], sources: { photos: [{ id: dinner.id }] } });
+    expect((await called("Harbor Shop"))?.data).toEqual({});
+    // What the photos of other days say changes with it.
+    expect(await isLooked(second)).toBe(false);
+    // Saved once more as it is, the first one says nothing new about where that was.
+    const [before] = await entriesOn(first);
+    await send("PUT", `/api/entries/${id}`, asSaved(before as EntryDTO, { photos: before?.sources.photos ?? [] }));
+    await ctx.settled();
+    expect((await entriesOn(first)).map(said)).toEqual([["at Harbor Shop"]]);
+    expect((await called("Harbor Shop"))?.data).toEqual({});
+    await say(third, "20:40", "Dinner outside once more");
+    taken(third, "19:05", lake, DANA);
+    await look(third);
+    expect(said(await only(third))).toEqual(["with Dana Whitfield photos in_person"]);
+
+    // Taught by a photo once more, it is taken for that spot again, until you say whose cabin is there.
+    await send("PUT", `/api/entries/${id}`, asSaved(before as EntryDTO, { photos: [...(before?.sources.photos ?? []), refOf(taken(first, "15:20", lake))] }));
+    await look(third);
+    const another = await only(third);
+    expect(said(another)).toEqual(["with Dana Whitfield photos in_person", "at Harbor Shop photos"]);
+    const cabin = randomUUID();
+    const kept = another.links.filter(({ role }) => role === "with").map(({ role, detail, thing }) => ({ role, detail, thingId: thing.id }));
+    await send("PUT", `/api/entries/${another.id}`, asSaved(another, { links: [...kept, { thingId: cabin, role: "at", detail: {} }], newThings: [{ id: cabin, kind: "place", name: "Omar's cabin" }] as EntrySave["newThings"] }));
+    await ctx.settled();
+    expect((await called("Harbor Shop"))?.data).toEqual({});
+
+    // Photos from the shop itself do.
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2026-06-11", title: "More varnish", links, photos: [refOf(taken("2026-06-11", "10:00", pier))] }, 201);
+    expect((await called("Harbor Shop"))?.data).toEqual({ latitude: pier[0], longitude: pier[1] });
+  });
+
+  it("stays what it was when you put another in its place, or when your phone had been there", async () => {
+    const [date, another] = ["2026-06-13", "2026-06-15"];
+    await say(date, "20:40", "Dinner on the dock was great");
+    taken(date, "19:05", JOES, DANA);
+    await look(date);
+    const entry = await only(date);
+    expect(said(entry)).toEqual(["with Dana Whitfield photos in_person", "at Joe's Diner photos"]);
+    const its = (await called("Joe's Diner"))?.data;
+    const mill = randomUUID();
+    // Next door to each other, so there is no telling from now on.
+    await send("PUT", `/api/entries/${entry.id}`, asSaved(entry, { links: [{ thingId: mill, role: "at", detail: {} }], newThings: [{ id: mill, kind: "place", name: "Boat Yard" }] as EntrySave["newThings"] }));
+    await ctx.settled();
+    expect((await called("Joe's Diner"))?.data).toEqual(its);
+
+    const lodge: [number, number] = [41.15, -87.25];
+    const place = randomUUID();
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2026-06-14", title: "Checked in", links: [{ thingId: place, role: "at" }], newThings: [{ id: place, kind: "place", name: "Wexcombe Inn", data: { latitude: lodge[0], longitude: lodge[1] } }] }, 201);
+    await ctx.db.insert(thingIds).values({ thingId: place, source: "google_place", externalId: "wexcombe" });
+    await say(another, "20:40", "Dinner by the fire was great");
+    taken(another, "19:05", lodge);
+    await look(another);
+    const inn = await only(another);
+    expect(said(inn)).toEqual(["at Wexcombe Inn photos"]);
+    await send("PUT", `/api/entries/${inn.id}`, asSaved(inn, { links: [] }));
+    await ctx.settled();
+    expect((await called("Wexcombe Inn"))?.data).toEqual({ latitude: lodge[0], longitude: lodge[1] });
+  });
+
+  it("are not looked for at home, which is where your photos are from in the evening and in the morning", async () => {
+    const date = "2026-09-12";
+    const flat: [number, number] = [41.3, -87.4];
+    lined.notes.set("Dinner with the crew", [form("")]);
+    await say(date, "22:00", "Dinner with the crew");
+    const kitchen = taken(date, "18:40", flat, DANA);
+    await look(date);
+    // As long as nobody can tell where you live, that may have been the dinner.
+    expect(said(await only(date))).toEqual(["with Dana Whitfield photos in_person"]);
+    expect(await homes()).toEqual([]);
+
+    // The bread was from there, and eaten at home.
+    const [dairy, id] = [randomUUID(), randomUUID()];
+    const links: EntrySave["links"] = [{ thingId: dairy, role: "at", detail: {} }];
+    lined.notes.set("Loaves from the Old Dairy", [form("")]);
+    await send("PUT", `/api/entries/${id}`, { date: "2026-06-29", title: "Loaves from the Old Dairy", links, newThings: [{ id: dairy, kind: "place", name: "The Old Dairy" }], photos: [refOf(taken("2026-06-29", "09:00", flat))] }, 201);
+    await ctx.settled();
+    expect((await called("The Old Dairy"))?.data).toEqual({ latitude: flat[0], longitude: flat[1] });
+    for (let week = 0; week < 10; week += 1) {
+      taken(addDays("2026-06-29", week * 7 + (week % 5)), "21:30", flat);
+      taken(addDays("2026-07-04", week * 7), "08:30", flat);
+    }
+    await look("2026-06-15", later(date, 1));
+    // It is looked up once a week, so until then the dinner was at the dairy, too.
+    await look(date);
+    expect(said(await only(date))).toEqual(["with Dana Whitfield photos in_person", "at The Old Dairy photos"]);
+    expect(await homes()).toEqual([]);
+    expect(await look(date, later(date, 9))).toEqual({ changed: 1, asked: 0, isAway: false });
+    expect(await only(date)).toMatchObject({ links: [], sources: { photos: [] } });
+    expect(await homes()).toMatchObject([{ since: "2026-06-28" }]);
+    // Photos from there say something else on every day.
+    expect(await isLooked("2026-06-15")).toBe(false);
+
+    // The dairy is not there after all, and nothing else that is brought home will be.
+    expect((await called("The Old Dairy"))?.data).toEqual({});
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2026-09-13", title: "Loaves from the Old Dairy, again", links, photos: [refOf(taken("2026-09-13", "09:00", flat))] }, 201);
+    await ctx.settled();
+    expect((await called("The Old Dairy"))?.data).toEqual({});
+    // Nor is what a Timeline has next door, since a phone does not know it that exactly. What is around the corner is.
+    const both: { id: string; name: string; at: [number, number] }[] = [
+      { id: randomUUID(), name: "The Copper Spoon", at: [flat[0] + 0.0008, flat[1]] },
+      { id: randomUUID(), name: "The Lantern", at: [flat[0] + 0.003, flat[1]] },
+    ];
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2019-05-17", title: "Went for a walk", links: both.map(({ id }) => ({ thingId: id, role: "at" })), newThings: both.map(({ id, name, at }) => ({ id, kind: "place", name, data: { latitude: at[0], longitude: at[1] } })) }, 201);
+    for (const [on, spot, right] of [["2026-09-15", both[0]?.at, []], ["2026-09-16", both[1]?.at, ["at The Lantern photos"]]] as const) {
+      await say(on, "20:40", `Dinner was great on the ${on.slice(8)}th`);
+      taken(on, "19:05", spot ?? null);
+      await look(on, later(date, 9));
+      expect(said(await only(on))).toEqual(right);
+    }
+    // It is nobody's to know.
+    expect(JSON.stringify([await get("/api/connections"), await get(`/api/days/${date}`)])).not.toMatch(/homes|41\.3|2026-06-28/);
+    expect(kitchen.people).toHaveLength(1);
+
+    // When it cannot be looked up, what is known will do, and nothing is lost by it.
+    const [known] = await homes();
+    const account = await openImmich(ctx.db, ctx.connect, ownerId);
+    const away = { ...account?.immich, photosOn: () => Promise.reject(new ImmichProblem("away", "No answer")) } as unknown as Immich;
+    expect(await homesOf(ctx.db, ownerId, { ...(account as OpenImmich), immich: away }, later(date, 30))).toEqual([known]);
+    expect(await homes()).toEqual([known]);
+    // Connected again with the same account, it is still known.
+    await connectImmich();
+    expect(await homes()).toHaveLength(1);
   });
 });

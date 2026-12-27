@@ -52,6 +52,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Home } from "../connect/home.ts";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
@@ -1043,6 +1044,8 @@ export interface ConnectionData {
   userId?: string;
   /** Immich: recognized people never to suggest, such as yourself. */
   leaveOut?: string[];
+  /** Immich: where you live and lived, going by your photos (connect/home.ts), and when that was last looked up. It goes nowhere from here. */
+  homes?: { at: string; its: Home[] };
   /** Immich: when your photos were last put into groups to write about, and whether your albums could be seen then. */
   grouped?: { at: string; albums: boolean };
   /** Calendar: where you were when you connected it, as a timezone name. */

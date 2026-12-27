@@ -263,6 +263,7 @@ There are none. A day is over when it is over, with nothing to press, and one wi
 - Once saved, a place is suggested automatically when a later stop is near it.
 - Places flagged routine (home, work) never generate questions and are never sent to an outside lookup.
 - Outside place suggestions are optional; see section 8.
+- Where you live is worked out from your photos and shown nowhere. Photos from there say little about any one thing you tell of.
 - Immich's recognized people are mapped once to people in the log. After that, a photo with Grandma in it puts her on the entry the photo belongs to.
 
 ### Lists
@@ -611,7 +612,7 @@ Immich, built 2026-12-22 and checked against a throwaway Immich of the same vers
 - A stop is photos within 250 metres of each other with no gap over three hours. A photo without a location joins the ones taken within 45 minutes of it.
 - Left out: what is not on your Immich timeline (archived, hidden, trashed), and photos a partner shares with you, which say nothing about where you were. Neither do screenshots. They were left out too at first, and are a stop of their own since 2026-12-24 (step 4).
 - The day a photo belongs to is the date on the clock where it was taken.
-- A place learns where it is from the photos of the first entry at it that has any. After that, a stop within 150 metres suggests it. Several places that close make a question. Notes teach a place nothing: they are often written later, somewhere else.
+- A place learns where it is from the photos of the first entry at it that has any, but for where you live and where you often are without naming it (step 4). After that, a stop within 150 metres suggests it. Several places that close make a question. Notes teach a place nothing: they are often written later, somewhere else.
 - Who Immich's people are is asked once each, on the day they turn up: someone in the log, someone new, or leave them out. Someone new joins the log with the entry that names them. You yourself are not asked about when the name matches the Immich account's. Answers can be taken back on the Connections page.
 - An entry keeps which photos it was built from, with when and where they were taken, and shows the pictures from Immich.
 - Phones back up at odd hours, so a photo may reach Immich days later. It finds its entry all the same: the assistant looks again now and then for two weeks (step 4).
@@ -745,6 +746,8 @@ Who and where from photos and the calendar, built 2026-12-23. What was settled w
 - What you write after midnight is about the evening before, and so are its photos.
 - A photo you put on a note is mostly in Immich too. The assistant knows it again there by the exact length of the file, on the days around it: Android takes out where a photo was taken before it hands it to an app, so nothing that looks at the contents would match. It counts once, and it says when and where it was taken and with whom. Now and then two photos are exactly as long as each other. Then it goes by when they were taken and when you wrote, and where that does not tell, the note's photo is just a photo. The other photos from then and there are of that note as well. This goes for an entry of yours with a photo on its note, too, as far as the photo itself goes.
 - A photo of an old photo, a card or a screen does not mean that whoever is in it was there. A photo of a broken sink says when that was, and nothing about who was home.
+- Where you live, built 2026-12-27. So much happens at home that a photo from there says little about any one thing, and the rules go by that. But nobody marks their own home, and where it was not known 28 of 677 made-up cases came out wrong, like the friend in your kitchen at six who was then at the dinner out. So it is worked out from your photos, once a week: where you are in the evening and in the morning, week after week, and much more than anywhere else around. When that is not clear it stays unknown. It is kept with the connection to Immich and shown nowhere.
+- Put right 2026-12-27: what an entry names may have come from somewhere else than its photos, like the varnish from the shop, on a kayak at the lake. That taught the shop that it is at the lake, and from then on every dinner there was at the shop. So a place learns nothing where you live, nor where you often are without naming it, until you name it there on another day. An entry that you save again as it is teaches nothing. And when you take a place off that only the photos had put there, it forgets where it is, and the other days are looked at again.
 - Not built: knowing a photo again that the phone converted before it was added, as an iPhone does, and the names of places that the log does not know yet.
 
 How good the rules are, on made-up days with the right answers written down first:
@@ -1502,6 +1505,7 @@ Privacy:
 - The desktop page is public. Nothing behind it can be read without logging in, sign-up is off, and login attempts are limited (see Reachability).
 - Connector credentials and the calendar feed address are encrypted and kept out of logs. The Immich key is read-only.
 - Routine places are never sent to an outside lookup.
+- Where you live, as worked out from your photos, stays with the connection to Immich. It is in no page, log or export, and is told to nobody.
 - Journal text goes to whichever model provider is selected.
 - Nothing can be read without a login except the pages you share.
 

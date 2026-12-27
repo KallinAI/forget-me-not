@@ -10,6 +10,7 @@ import { saveEntry } from "./entries.ts";
 import { dropUnused, handOver, ownWordsOf, UNREAD } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
 import { asWords, isBehind } from "./shown.ts";
+import { forgetWhere } from "./spots.ts";
 
 /**
  * An entry that you write by hand is filled in like a note: whoever and
@@ -288,6 +289,7 @@ export const saveByHand = (db: Db, ownerId: string, entryId: string, input: Savi
       // Taken out of it, a note is an entry by itself again, in its own words.
       if (note?.given) await tx.update(notes).set({ given: null }).where(eq(notes.id, note.id));
       const saved = await saveEntry(tx, ownerId, entryId, save);
+      await forgetWhere(tx, ownerId, before, saved.entry);
       return isRead ? haveRead(tx, ownerId, saved, stamp, input.timezone) : saved;
     }
     const [its] = await tx.select({ isYours: sql<boolean>`${entries.clioAt} is null` }).from(entries).where(eq(entries.id, entryId));
@@ -295,6 +297,7 @@ export const saveByHand = (db: Db, ownerId: string, entryId: string, input: Savi
     // The words behind an entry are no note that could be taken out of it.
     const saved = await saveEntry(tx, ownerId, entryId, { ...save, noteIds: [...new Set([...save.noteIds, note.id])] });
     const { entry } = saved;
+    await forgetWhere(tx, ownerId, before, entry);
     if (!(isRead || note.given) || !(await isMadeOf(tx, entry, note))) return saved;
     // A title that the assistant made is none of your words, as long as you leave it as it is and there are others.
     const isAsItWas = (input.title?.trim() || null) === (opened.title?.trim() || null);

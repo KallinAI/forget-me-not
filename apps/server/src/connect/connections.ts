@@ -6,6 +6,7 @@ import type { Env } from "../env.ts";
 import { createVault, type Vault } from "../secrets.ts";
 import { type Calendars, createCalendars } from "./calendars.ts";
 import { createFeedReader } from "./feed.ts";
+import type { Home } from "./home.ts";
 import { createImmich, type Immich } from "./immich.ts";
 import { createLibraries, type Libraries } from "./library.ts";
 
@@ -71,12 +72,19 @@ export async function lookAgain(tx: DbOrTx, ownerId: string, which?: readonly st
   await tx.update(days).set({ lookedAroundAt: null, lookTries: 0, lookNextAt: null, updatedAt: sql`${days.updatedAt}` }).where(and(eq(days.ownerId, ownerId), which ? inArray(days.day, [...which]) : undefined));
 }
 
-/** Your Immich account with its key opened, ready to ask Immich something. Null when it is not connected. */
-export async function openImmich(
-  db: DbOrTx,
-  connect: Connect,
-  ownerId: string,
-): Promise<{ immich: Immich; key: string | null; userId: string; name: string | null; leaveOut: string[]; grouped: ConnectionData["grouped"] } | null> {
+/** An Immich account, ready to be asked something. Without a key when that cannot be opened. */
+export interface OpenImmich {
+  immich: Immich;
+  key: string | null;
+  userId: string;
+  name: string | null;
+  leaveOut: string[];
+  grouped: ConnectionData["grouped"];
+  homes: ConnectionData["homes"];
+}
+
+/** Your Immich account with its key opened. Null when it is not connected. */
+export async function openImmich(db: DbOrTx, connect: Connect, ownerId: string): Promise<OpenImmich | null> {
   if (!connect.immich) return null;
   const account = await accountOf(db, ownerId);
   if (!account) return null;
@@ -87,8 +95,12 @@ export async function openImmich(
     name: account.name,
     leaveOut: account.data.leaveOut ?? [],
     grouped: account.data.grouped,
+    homes: account.data.homes,
   };
 }
+
+/** Where you live and lived, as far as your photos have said so (spots.ts looks that up). Nobody is told: it is not in the app, in a log or in an export. */
+export const homesKept = async (db: DbOrTx, ownerId: string): Promise<Home[]> => (await accountOf(db, ownerId))?.data.homes?.its ?? [];
 
 /** Who in your log each of these recognized people is, by their id in Immich. */
 export async function knownFaces(db: DbOrTx, ownerId: string, immichIds?: string[]): Promise<Map<string, ThingSummary>> {
