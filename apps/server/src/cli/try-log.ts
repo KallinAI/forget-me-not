@@ -6,20 +6,21 @@ import { addDays } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { answerAsked } from "../answer.ts";
 import { readNext } from "../assist/fill.ts";
-import { heldAgainst, linesOf, type RightLog, type RightSearch, searchesFor, wrongAnswer, wrongFound } from "../assist/logTrial.ts";
+import { asJustWritten, heldAgainst, linesOf, type RightLog, type RightSearch, searchesFor, wrongAnswer, wrongFound } from "../assist/logTrial.ts";
 import { daysToGoOver, goOver } from "../assist/night.ts";
 import { type Assistant, createAssistant } from "../assist/provider.ts";
 import { createDb, runMigrations } from "../db/client.ts";
 import { entries, entrySources, notes } from "../db/schema.ts";
 import { loadEnv, loadModelSettings } from "../env.ts";
-import { wordsChanged } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { searchLog } from "../search.ts";
 
 /**
  * Has every note of a private copy of a log read anew, the way this version
  * reads, and says what comes out other than it should. Then it looks for
- * everything that should be on them, and asks the questions in the file.
+ * everything that should be on them, and asks the questions in the file. Of an
+ * entry that was written or changed by hand only the words count here, so that
+ * what somebody had to put right themselves is no longer right by itself.
  *
  *   log:try right.json --from lml_own_live [--only TEXT] [--times N] [--show] [--afresh] MODEL_URL=... MODEL_NAME=...
  *
@@ -87,7 +88,8 @@ for (let run = 1; run <= Number(values.times); run += 1) {
   const { db, pool } = createDb(url.href);
   try {
     await runMigrations(db);
-    const all = await db.select().from(notes).orderBy(asc(notes.createdAt), asc(notes.capturedAt));
+    const allNotes = () => db.select().from(notes).orderBy(asc(notes.createdAt), asc(notes.capturedAt));
+    let all = await allNotes();
     const noteOf = (id: string) => all.find((note) => note.id.startsWith(id.toLowerCase()));
     // In the order they were written, since each is read with what those before it left in the log.
     const its = all.filter(({ id }) => wanted.some(({ note }) => noteOf(note)?.id === id));
@@ -101,13 +103,11 @@ for (let run = 1; run <= Number(values.times); run += 1) {
       .from(entries)
       .innerJoin(entrySources, eq(entrySources.entryId, entries.id))
       .where(and(inArray(entrySources.noteId, ids), sql`${entries.clioAt} is distinct from ${entries.updatedAt}`));
-    // Each says only its own words again, as if they had just been changed. What was answered is kept.
     await db.transaction(async (tx) => {
-      const made = await tx.select({ id: entrySources.entryId }).from(entrySources).where(inArray(entrySources.noteId, ids));
-      if (made.length > 0) await tx.update(entries).set({ clioAt: sql`now()`, updatedAt: sql`now()` }).where(inArray(entries.id, made.map(({ id }) => id)));
       await tx.update(notes).set({ readState: "off" }).where(eq(notes.readState, "waiting"));
-      for (const { id } of its) await wordsChanged(tx, ownerId, id);
+      await asJustWritten(tx, ownerId, ids);
     });
+    all = await allNotes();
 
     const asks: string[] = [];
     const assistant = remembering(model, run, (line) => asks.push(line));

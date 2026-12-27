@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { type AskedDTO, type DaySummaryDTO, type EntryDTO, entrySave, type EntrySave, type ListPageDTO, type LogDTO, type NoteUploadResult, type ThingDTO } from "@forget-me-not/schema";
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { asJustWritten } from "../src/assist/logTrial.ts";
 import { goOver } from "../src/assist/night.ts";
 import { readAdded } from "../src/byHand.ts";
 import { notes } from "../src/db/schema.ts";
@@ -442,6 +443,26 @@ describe("an entry you changed that came of a note", () => {
     await send("PUT", `/api/entries/${entry.id}`, old, 200);
     await ctx.settled();
     expect(await entryNow(entry.id)).toEqual(more);
+  });
+
+  it("counts only by its words where a copy of the log is tried, like one written by hand", async () => {
+    lineUpBoat();
+    const dana = { role: "with", thingId: known["Dana Whitfield"] ?? "", detail: { medium: "in_person" } } as const;
+    const note = await told("2026-05-02", BOAT);
+    // Ronan comes off, and Dana is put there. Neither is anywhere in the words.
+    const ours = await change(note, { body: MORE, tags: ["outdoors"], links: [...(linksOf(note, "Ronan") ?? []), dana] });
+    const other = await save({ date: "2026-05-03", title: BOAT, body: MORE, tags: ["outdoors"], links: [dana] });
+    expect(said(ours)).toEqual(expect.arrayContaining(["with Dana Whitfield in_person", "with Odette in_person"]));
+    expect(said(ours).join()).not.toContain("Ronan");
+    expect(said(other)).toEqual(expect.arrayContaining(["with Dana Whitfield in_person", "with Ronan in_person"]));
+
+    await ctx.db.transaction((tx) => asJustWritten(tx, ownerId, [ours, other].map((entry) => noteOf(entry)?.id ?? "")));
+    await ctx.settled();
+    for (const { id } of [ours, other]) {
+      const entry = await entryNow(id);
+      expect(entry).toMatchObject({ title: BOAT, body: MORE, tags: [], filledIn: true });
+      expect(said(entry)).toEqual(["with Ronan in_person", "with Odette in_person", "drank Ginger beer", "played Qwirkle"]);
+    }
   });
 
   it("is a note and an entry in an export, for the search and in the list of days", async () => {

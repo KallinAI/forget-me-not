@@ -1,4 +1,9 @@
 import { type AnswerDTO, bySet, type EntryDTO, valueText } from "@forget-me-not/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { DbOrTx } from "../db/client.ts";
+import { entries, entrySources, media, notes, tags } from "../db/schema.ts";
+import { wordsChanged } from "../placing.ts";
+import { asWords } from "../shown.ts";
 import { norm } from "./match.ts";
 
 /**
@@ -136,6 +141,32 @@ export function heldAgainst(entries: readonly Pick<EntryDTO, "links" | "tags" | 
     else held.missed.push(`${right.entries} ${right.entries === 1 ? "entry" : "entries"}, but it is ${entries.length}`);
   }
   return held;
+}
+
+/**
+ * Has notes say only their own words again, to be read as if they had just been
+ * written. What was answered about them is kept. What somebody put on an entry
+ * that they wrote or changed by hand would be on it again whatever is read, and
+ * always be right, so of such a one only the words are left, and tags that
+ * nobody but them puts on anything. Only for a copy of a log that is thrown away.
+ */
+export async function asJustWritten(tx: DbOrTx, ownerId: string, ids: readonly string[]): Promise<void> {
+  const made = tx.select({ id: entrySources.entryId }).from(entrySources).where(inArray(entrySources.noteId, [...ids]));
+  await tx.update(entries).set({ clioAt: sql`now()`, updatedAt: sql`now()` }).where(inArray(entries.id, made));
+  const its = await tx.select().from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.id, [...ids])));
+  const theirs = (await tx.select({ name: tags.name }).from(tags).where(and(eq(tags.ownerId, ownerId), eq(tags.byHand, true)))).map(({ name }) => norm(name));
+  for (const { id, given, tagsOn } of its) {
+    if (!given) continue;
+    const { title, body, first, date } = given;
+    const nothing = { links: [], values: [], detailed: [], photos: [], events: [], picked: false, off: [] };
+    await tx
+      .update(notes)
+      .set({ text: asWords(given) || null, given: { title, body, first, ...nothing, ...(date === undefined ? {} : { date }) }, tagsOn: tagsOn.filter((tag) => theirs.includes(norm(tag))), tagsOff: [] })
+      .where(eq(notes.id, id));
+    // What was said in a recording is among the words of its entry by now.
+    await tx.update(media).set({ transcript: null }).where(eq(media.noteId, id));
+  }
+  for (const id of ids) await wordsChanged(tx, ownerId, id);
 }
 
 /** The entries of an answer, each by its own id and those of its notes. */

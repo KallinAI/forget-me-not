@@ -709,7 +709,7 @@ The owner's own entries as test cases, asked for 2026-12-24 and built 2026-12-26
 
 - `scripts/copy-log.sh` puts a private copy of the live log on the machine of whoever works on this. It only reads on the server, and leaves out logins, keys, connections and shared pages.
 - What each note should come to, what a search should find and what a question should answer is written down in a file next to that copy. Neither is ever in this repository, and what went wrong with a real note is not told here either. A rule that came of one gets made-up examples about something else.
-- `log:try` reads the notes again on a copy of that copy, with the rules and the model there are now, then searches and asks. It says what is missing, what does not belong there and what was not found, and changes neither the live log nor the copy.
+- `log:try` reads the notes again on a copy of that copy, with the rules and the model there are now, then searches and asks. It says what is missing, what does not belong there and what was not found, and changes neither the live log nor the copy. What was put right by hand does not count there, or a mistake would no longer show once it is corrected.
 - It comes before anything goes live that changes how notes are read or how the log is searched. What was written since is added first.
 
 The run each night, built 2026-12-22:
