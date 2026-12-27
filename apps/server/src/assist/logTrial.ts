@@ -1,0 +1,184 @@
+import { type AnswerDTO, bySet, type EntryDTO, valueText } from "@forget-me-not/schema";
+import { norm } from "./match.ts";
+
+/**
+ * What somebody's own notes should come to, written down by hand, and what
+ * their searches and questions should find. The assistant's reading of a private
+ * copy of their log is held against it (cli/try-log.ts). Made-up notes show
+ * whether a rule does what it says, and only real ones what is still missing.
+ *
+ * What an entry has on it is written as lines: "with Dana [in_person]",
+ * "read Dune [liked]", "#exercise", or "#gift [What it is: scarf; To: Mom]", one
+ * for each present. What stands in the brackets has to be there, and more may
+ * be. A line with "?" in front may be there and need not, and " | " parts lines
+ * of which one is enough. Anything on the entries that no line is about is one
+ * too many.
+ *
+ * A file like that is as private as the notes it is about. None belongs into
+ * this repository.
+ */
+export interface RightLog {
+  notes: RightNote[];
+  searches?: RightSearch[];
+  questions?: RightQuestion[];
+}
+
+export interface RightNote {
+  /** The note, or an entry in the log that has none, by the beginning of its id. */
+  note: string;
+  /** How many entries it should be, where that matters. */
+  entries?: number;
+  lines: string[];
+}
+
+export interface RightSearch {
+  for?: string;
+  tag?: string;
+  /** Notes or entries that have to be among what is found, and ones that must not. */
+  finds?: string[];
+  not?: string[];
+}
+
+export interface RightQuestion {
+  ask: string;
+  /** The day it is asked, or else the day after the last note. */
+  today?: string;
+  finds?: string[];
+  not?: string[];
+  /** The one that has to come first. */
+  first?: string;
+  /** Who or what has to be named, in this order. */
+  things?: string[];
+  /** What the short answer has to say, such as { "type": "when", "date": "2026-05-12" }. */
+  short?: Record<string, unknown>;
+}
+
+interface Line {
+  /** What it is about: "with Dana", "#gift". */
+  head: string;
+  /** What it says of that, such as how you liked it. */
+  says: string[];
+}
+
+const written = ({ head, says }: Line) => (says.length > 0 ? `${head} [${says.join(head.startsWith("#") ? "; " : ", ")}]` : head);
+
+function parsed(line: string): Line {
+  const [, head = line, says = ""] = /^(.*?)(?:\s*\[(.*)\])?$/s.exec(line.trim()) ?? [];
+  return { head: head.trim(), says: says.split(head.startsWith("#") ? ";" : ",").map((one) => one.trim()).filter(Boolean) };
+}
+
+/** What an entry has on it, a line for each. */
+export function linesOf({ links, tags, tagValues }: Pick<EntryDTO, "links" | "tags" | "tagValues">): string[] {
+  const its = links.map(({ role, thing, detail: { from: _from, ...detail } }): Line => ({ head: `${role} ${thing.name}`, says: Object.values(detail).map(String) }));
+  const tagged = tags.flatMap((tag): Line[] => {
+    const values = tagValues.filter((value) => norm(value.tag) === norm(tag));
+    if (values.length === 0) return [{ head: `#${tag}`, says: [] }];
+    // Several with the same said of them are one set, and each of them is still a thing of its own.
+    return bySet(values).flatMap((its) => {
+      const things = its.filter(({ name }) => name === values[0]?.name);
+      const rest = its.filter((value) => !things.includes(value));
+      return (things.length > 0 ? things : [null]).map((thing) => ({ head: `#${tag}`, says: [...(thing ? [thing] : []), ...rest].map((value) => `${value.name}: ${valueText(value)}`) }));
+    });
+  });
+  return [...its, ...tagged].map(written);
+}
+
+const isAbout = (right: Line, got: Line) => norm(right.head) === norm(got.head);
+
+/** A detail of a tag and what is said for it: "To: Mom". */
+const inTwo = (said: string): [string, string] => [norm(said.slice(0, said.indexOf(":"))), norm(said.slice(said.indexOf(":") + 1))];
+
+/** Whether everything the one says is in the other. For a detail of a tag, a part of its words is enough. */
+const saysAll = (right: Line, got: Line) =>
+  right.says.every((said) => {
+    if (!right.head.startsWith("#")) return got.says.some((one) => norm(one) === norm(said));
+    const [detail, words] = inTwo(said);
+    return got.says.map(inTwo).some(([its, are]) => its === detail && are.includes(words));
+  });
+
+export interface Held {
+  /** What should be there and is not. */
+  missed: string[];
+  /** What is there and should not be. */
+  extra: string[];
+  /** How much had to be there, and how much of that is. */
+  facts: number;
+  found: number;
+}
+
+/** Holds what the entries of a note have on them against what is right. `yours` are tags that somebody put on it themselves, and none of those is one too many. */
+export function heldAgainst(entries: readonly Pick<EntryDTO, "links" | "tags" | "tagValues">[], right: RightNote, yours: readonly string[] = []): Held {
+  const got = entries.flatMap((entry) => linesOf(entry).map(parsed));
+  const left = new Set(got);
+  const held: Held = { missed: [], extra: [], facts: 0, found: 0 };
+  const wanted = right.lines.map((line) => ({ mayBe: line.startsWith("?"), either: line.replace(/^\?/, "").split(" | ").map(parsed), line }));
+  // What has to be there has the first pick, and what says more goes before what says less.
+  const inOrder = wanted.toSorted((a, b) => Number(a.mayBe) - Number(b.mayBe) || (b.either[0]?.says.length ?? 0) - (a.either[0]?.says.length ?? 0));
+  const near: { line: string; either: Line[] }[] = [];
+  for (const { mayBe, either, line } of inOrder) {
+    const its = either.flatMap((one) => [...left].filter((each) => isAbout(one, each) && saysAll(one, each)));
+    // With nothing said of it, a line is about all there is of it.
+    for (const one of either.some(({ says }) => says.length === 0) ? its : its.slice(0, 1)) left.delete(one);
+    if (mayBe) continue;
+    held.facts += 1;
+    if (its.length > 0) held.found += 1;
+    else near.push({ line, either });
+  }
+  for (const { line, either } of near) {
+    const other = [...left].find((each) => either.some((one) => isAbout(one, each)));
+    if (other) left.delete(other);
+    held.missed.push(other ? `${line}, but it says ${written(other)}` : line);
+  }
+  held.extra.push(...[...left].filter(({ head }) => !(head.startsWith("#") && yours.some((tag) => norm(tag) === norm(head.slice(1))))).map(written));
+  if (right.entries !== undefined) {
+    held.facts += 1;
+    if (entries.length === right.entries) held.found += 1;
+    else held.missed.push(`${right.entries} ${right.entries === 1 ? "entry" : "entries"}, but it is ${entries.length}`);
+  }
+  return held;
+}
+
+/** The entries of an answer, each by its own id and those of its notes. */
+type Found = Pick<EntryDTO, "id" | "sources">;
+const isOne = (id: string) => (entry: Found) => [entry.id, ...entry.sources.notes.map((note) => note.id)].some((its) => its.startsWith(id.toLowerCase()));
+
+/** What is wrong with what was found. */
+export const wrongFound = (entries: readonly Found[], { finds = [], not = [] }: Pick<RightSearch, "finds" | "not">): string[] => [
+  ...finds.filter((id) => !entries.some(isOne(id))).map((id) => `does not find ${id}`),
+  ...not.filter((id) => entries.some(isOne(id))).map((id) => `finds ${id}, which does not belong there`),
+];
+
+/** What is wrong with the answer to a question. */
+export function wrongAnswer(answer: AnswerDTO, right: RightQuestion): string[] {
+  const { first, things, short } = right;
+  const [top] = answer.entries;
+  const named = answer.things.map(({ name }) => name);
+  const said = JSON.parse(JSON.stringify(answer.inShort)) as Record<string, unknown>;
+  return [
+    ...wrongFound(answer.entries, right),
+    ...(first && !(top && isOne(first)(top)) ? [`${first} is not the first`] : []),
+    ...(things && things.some((name, at) => norm(named[at] ?? "") !== norm(name)) ? [`names ${named.slice(0, 6).join(", ") || "nobody and nothing"}, and not ${things.join(", ")}`] : []),
+    ...(short && Object.entries(short).some(([key, value]) => JSON.stringify(said[key]) !== JSON.stringify(value)) ? [`says ${JSON.stringify(said).slice(0, 200)}, and not ${JSON.stringify(short)}`] : []),
+  ];
+}
+
+/** What has to be found by every name, tag and word that belongs on a note. */
+export const searchesFor = (right: RightLog): RightSearch[] => {
+  const all = right.notes.flatMap(({ note, lines }) =>
+    lines
+      .filter((line) => !line.startsWith("?") && !line.includes(" | "))
+      .map(parsed)
+      .flatMap(({ head, says }): (RightSearch & { note: string })[] =>
+        head.startsWith("#")
+          ? [{ tag: head.slice(1), note }, ...says.map((said) => ({ for: inTwo(said)[1], note }))]
+          : [{ for: head.slice(head.indexOf(" ") + 1), note }],
+      ),
+  );
+  const found = new Map<string, RightSearch>();
+  for (const { note, ...search } of all) {
+    const key = JSON.stringify(search);
+    const its = found.get(key) ?? { ...search, finds: [] };
+    found.set(key, { ...its, finds: [...new Set([...(its.finds ?? []), note])] });
+  }
+  return [...found.values()];
+};

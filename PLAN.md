@@ -675,6 +675,13 @@ Entries written by hand are filled in too, built 2026-12-26. Until then only not
 - An entry can change while you have it open: the assistant got to it just then, or you changed it on another device. Saving changes only what you changed about it. Until then a save undid whatever had come in meanwhile, for every entry.
 - Not built: reading what you add by hand to an entry that came of a note or an import.
 
+The owner's own entries as test cases, asked for 2026-12-24 and built 2026-12-26. Until then everything was tried on notes that somebody had made up, and those came out right while the first real ones did not. What was settled while building it:
+
+- `scripts/copy-log.sh` puts a private copy of the live log on the machine of whoever works on this. It only reads on the server, and leaves out logins, keys, connections and shared pages.
+- What each note should come to, what a search should find and what a question should answer is written down in a file next to that copy. Neither is ever in this repository, and what went wrong with a real note is not told here either. A rule that came of one gets made-up examples about something else.
+- `log:try` reads the notes again on a copy of that copy, with the rules and the model there are now, then searches and asks. It says what is missing, what does not belong there and what was not found, and changes neither the live log nor the copy.
+- It comes before anything goes live that changes how notes are read or how the log is searched. What was written since is added first.
+
 The run each night, built 2026-12-22:
 
 - A day is over at four in the morning, where you are. The server looks every ten minutes for days that are over and whose notes changed since it last went over them. So a note added to last Tuesday has that day gone over again about ten minutes after you stop writing.
@@ -847,6 +854,7 @@ Browsing and searching, built 2026-12-22. What was settled while building it:
 - One page, "Your log", does both: a search box, the four kinds of things, years and tags. With nothing chosen it is the timeline, newest first, under the month each entry is from.
 - Typing a name is the quickest answer to "when did I last see Grandma": the name comes first, with the last time that counts, how often there was one, and how you found it. A call or a mention is in the list below and does not count.
 - Words are looked for in everything an entry says: its title and text, its tags, and the names of whoever and whatever is in it. All of them have to turn up. The last one may be half typed, "hiked" finds "hiking", and "cafe" finds "Café".
+- Since 2026-12-26 "run" finds "ran", and the name of a holiday finds what was on it, whether or not an entry says so. Christmas Eve is a day of its own. "The Christmas tree" is still only what says so, weeks before or after.
 - Quick notes and what you told about a day are searched too. They are shown only for days where no entry says the same, since the entry already leads to its day.
 - Each word is looked up in an index, so a made-up log of ten years (11,000 entries, 20,000 notes) answers in 5 to 55 ms on a laptop.
 - "On this day" shows entries dated to the same day in earlier years. One known only by its month is not shown.
@@ -862,6 +870,7 @@ Questions in plain language, built 2026-12-22. What was settled while building i
 - "See" is only in person, and "talk to" is a visit or a call. A meal at a restaurant counts as eating there, whether or not the dish was written down.
 - The model is sent the question, the names in the log that share a word with it, and a list of dates ("last weekend", "Thanksgiving") worked out by the server. Nothing about a question is kept, on the server or in its log.
 - A small model is good at dates and at telling a dish from a place, and careless with the rest. Most of that can be read off the question's own words, so fixed rules put it right. The local model reads a question in about a second. On 33 questions kept apart it got 27 right the first time; after more rules, all 62 made-up questions come out right, give or take one from run to run.
+- Since 2026-12-26 it also knows what you are in the middle of ("What am I reading?"), who somebody is, when their birthday is, and how a holiday was, with what you wrote that day. "How often did I run?" counts exercise. Of what is still ahead ("When is the concert?") it shows the entry and gives no date, since the only one there is would be the day you wrote it down. Somebody who only comes up in an entry is found, and the answer says that they only come up.
 - Not covered: comparing ("did I see Sam more than Dana"), sums, and anything that takes two steps to work out. Those come back as a list of entries.
 
 Looking titles up, built 2026-12-22. What was settled while building it:
@@ -1335,6 +1344,7 @@ Trips that are found by themselves, built 2026-12-23. What was settled while bui
 - So a note now says which town you were in, which it never did: the model names the restaurant and overlooks the town around it. Rules find what stands in a sentence the way a town does and is on the list of all towns, and the model is only asked whether you were there. "Mom is still in Tucson" and "we should go to Lisbon" are not asked about. All 53 made-up notes come out right, and of 26 kept apart until the end 23 did.
 - A town is no restaurant. Nobody asks how Denver was, the food is not from there, and two notes are not about one thing because both are in Denver.
 - "The drive home" is said every evening. It ends a trip only when you had driven there, up to two days before. "Flew home" always does.
+- The way home belongs to a trip. What you write at home that same evening does not, since 2026-12-26.
 - Many towns share a name. The one next door is meant when there is one, then the one everybody knows, and otherwise it stays open and only the name counts. "Tacos in Pilsen" is in Chicago for whoever lives there: the list of towns now has 6,007 neighborhoods that are called like a town elsewhere.
 - It is called after the town where most of it was, after the state or the country when that was in many towns, and after the year: "Duluth 2018", "Japan 2019". The month comes along when there are two of a name.
 - It is offered once it is over: on the start page for two weeks, on the page with your tags, and after an import that brought some in. All of them are on a page of their own, where you can give each another name, leave entries out, say that it was no trip, or tag them all in one go. Every answer can be taken back.

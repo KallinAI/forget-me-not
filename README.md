@@ -30,7 +30,8 @@ Being worked on, in this order:
 
 - [x] Taking photos off a day that have nothing to do with it, with a way back. They stay in Immich
 - [x] Entries written by hand are filled in like notes, also the ones made from photos. The owner's own entries showed that nobody and nothing named in them was found. What you picked yourself stays, and a save no longer undoes what was added while you had the entry open
-- [ ] The owner's own entries as test cases: before an update goes out, every note is read again on a private copy and checked for who, where, what and tags, and then searched the way one would. That copy is never in this repository
+- [x] The owner's own entries as test cases: before an update goes out, every note is read again on a private copy and checked for who, where, what and tags, and then searched and asked about the way one would. That copy is never in this repository. The first round is through: it showed mistakes that made-up notes had not, and they are corrected
+- [x] Searches and questions understand more: "christmas" also finds what happened that day, "run" finds "ran", and "What am I reading?", "Who is Hollis?" and "When is Hollis's birthday?" have answers
 - [x] Moving something from one list to another, in two taps, with everything said about it and a way back. On the list, and on the page of the thing itself
 - [x] Sharing into the Android app and its widget, which testers tried on 2026-12-24: a second thing you shared got lost, one you had saved came up again, a link needed a connection, and after Android had closed the app a button of the widget led nowhere
 - [ ] What else the testers found: the phone's date after midnight and after a flight, places where words you typed can get lost, and small things on the pages
@@ -148,10 +149,10 @@ Any day, whenever you like:
 Looking back:
 
 - A page per person, place, dish, book and film, with the last time and everything logged about it
-- The whole log by month, narrowed down by kind, by tag and by days, written like "Nov 3 to 14, 2018", and searched by any word in it. Typing a name shows when you last saw them, were there or had it, and how you liked it
+- The whole log by month, narrowed down by kind, by tag and by days, written like "Nov 3 to 14, 2018", and searched by any word in it. A holiday finds what you did that day, also when you never wrote that it was one. Typing a name shows when you last saw them, were there or had it, and how you liked it
 - Trips that are found by themselves: days away from home that follow each other, out of your photos, your Timeline, or nothing but your words. "Flew to Denver" on Friday and "flew home" on Sunday are enough. Once you are back it offers a name, like "Denver 2026", and one tap puts that tag on everything of those days. You can give it another name, leave something out, or say that it was no trip
 - Picking several entries, a whole month or everything a search finds, and putting one tag on all of them. That is how you make a trip or an album yourself. One tap takes it back
-- Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on
+- Questions in plain language: "When did I last see Grandma?", "What did I eat at Joe's?", "What did we do on Christmas Eve?", "What am I reading?", "What's on my reading list that Sam recommended?" The answer always comes from your log and your lists, with what it rests on
 - Questions about what a tag says more about: "What did I give Mom last year?", "Who gave me the teapot?", "How much was the last oil change?" This works for tags and details of your own too
 - What happened on this day in earlier years
 - Looking up a book in [Open Library](https://openlibrary.org) or a show in [TVmaze](https://www.tvmaze.com), for its author, year and cover, and a film in [Wikipedia](https://www.wikipedia.org), for its director and year
@@ -297,15 +298,19 @@ Two small files with settings are not in the repository: `.env`, and `apps/mobil
 
 ```bash
 pnpm db:dev                               # the server tests need it
-pnpm typecheck && pnpm test               # about 3,500 tests, half a minute
+pnpm typecheck && pnpm test               # about 3,900 tests, half a minute
 pnpm --filter @forget-me-not/mobile build:web      # the browser app, when the app changed
 scripts/e2e/check.py                      # clicks through all of it in Chrome, on throwaway servers: two and a half minutes
 pnpm --filter @forget-me-not/server model:try --who --show MODEL_URL=... MODEL_NAME=...    # or with ANTHROPIC_API_KEY set
+
+scripts/copy-log.sh                       # a private copy of the real log, for the next line
+pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_live MODEL_URL=... MODEL_NAME=...
 ```
 
 - A rule gets its examples first, with what is right, and on both sides: what it should catch, and what only looks like it.
 - A changed page or text needs its check in `scripts/e2e/checks`. What only the phone does is tried on the Android emulator, with `scripts/e2e/stack.sh` and `scripts/android-install.sh --e2e`.
 - Whatever changes what the model is asked, or what is made of its answer, is held against the made-up notes before and after. Scores move by a few points from run to run. `--show` prints what was made of each note, and `--unseen` takes the ones kept apart while the rules were made.
+- Before a change to how notes are read or how the log is searched goes live, it is tried on what the owner really wrote, with `log:try`. The file that says what is right for those notes stays with whoever works on this and is not in this repository. [CLAUDE.md](CLAUDE.md) says how it works.
 - A gain on notes the rules were made with says little. What counts is new notes, written with their right answers by somebody who has not seen the rules, and tried once.
 
 <details>

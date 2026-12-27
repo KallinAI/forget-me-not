@@ -15,7 +15,8 @@
     "fixture:load": "tsx --env-file-if-exists=../../.env src/cli/load-fixture.ts",
     "days:go-over": "tsx --env-file-if-exists=../../.env src/cli/go-over.ts",
     "log:export": "tsx --env-file-if-exists=../../.env src/cli/export-log.ts",
-    "model:try": "tsx --env-file-if-exists=../../.env src/cli/try-model.ts"
+    "model:try": "tsx --env-file-if-exists=../../.env src/cli/try-model.ts",
+    "log:try": "tsx --env-file-if-exists=../../.env src/cli/try-log.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",
