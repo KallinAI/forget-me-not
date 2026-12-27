@@ -380,6 +380,27 @@ describe("a note that tells of several things with one tag", () => {
     expect((await readEach("Omar gave me gloves, a toaster for Dana", { "What it is": ["gloves", "a toaster"], From: ["me"], To: ["Omar", "Dana"] }, said)).lines).toEqual(["gloves: Omar > me", "toaster: me > Dana"]);
   });
 
+  it("goes by who stands right beside a thing, whatever was copied for it", async () => {
+    // Half of a long list is easily answered with the same words over and over.
+    const text = "Housewarming! Omar made us a stool, we got Leo a kite for all his help, there was a drum for Mia from Ruth, and tulips from Omar.";
+    const flat = { "What it is": ["a stool", "a kite", "a drum", "tulips"], From: ["Omar", "Ruth", "us"], To: ["us", "Leo", "Mia"] };
+    const lazy: Each[] = flat["What it is"].map(() => ["Omar made us a stool", { From: ["Omar"], To: ["us"] }]);
+    expect((await readEach(text, flat, lazy)).lines).toEqual(["stool + tulips: Omar > us", "kite: us > Leo", "drum: Ruth > Mia"]);
+    // Whoever is at one end that way is not at the other.
+    const both = "Gave Omar and Ruth a lamp, and a rug from Omar";
+    const turned: Each[] = [["Gave Omar and Ruth a lamp", { From: ["Omar"], To: ["me"] }], ["a rug from Omar", { From: ["me"], To: ["Omar"] }]];
+    expect((await readEach(both, { "What it is": ["a lamp", "a rug"], From: ["me", "Omar"], To: ["Omar", "Ruth", "me"] }, turned)).lines).toEqual(["lamp: me > Omar + Ruth", "rug: Omar > me"]);
+    // "From me and Dad" is not what this says, nor "from Ruth and Omar" the other one.
+    const apart: Each[] = [["Leo got his kite from me", { From: ["me"], To: ["Leo"] }], ["Omar his lamp from Ruth", { From: ["Ruth"], To: ["Omar"] }]];
+    expect((await readEach("Leo got his kite from me and Omar his lamp from Ruth and Mia sang", { "What it is": ["kite", "lamp"], From: ["me", "Ruth"], To: ["Leo", "Omar"] }, apart)).lines).toEqual(["kite: me > Leo", "lamp: Ruth > Omar"]);
+    // What is from Ruth's shop is not from her.
+    const shop = "A mug from Ruth, and a kite from Ruth's shop for Leo";
+    expect((await readEach(shop, { "What it is": ["A mug", "a kite"], From: ["Ruth", "me"], To: ["me", "Leo"] }, [["A mug from Ruth", { From: ["Ruth"], To: ["me"] }], ["a kite from Ruth's shop for Leo", { From: ["me"], To: ["Leo"] }]])).lines).toEqual(["mug: Ruth > me", "kite: me > Leo"]);
+    // And there may be more of those who gave it than the one right before it.
+    const three = "Mia, Ruth and I got Leo a kite, and a mug from Omar and me for Dana";
+    expect((await readEach(three, { "What it is": ["a kite", "a mug"], From: ["Mia", "Ruth", "me", "Omar"], To: ["Leo", "Dana"] }, [["Mia, Ruth and I got Leo a kite", { From: ["Mia", "Ruth", "me"], To: ["Leo"] }], ["a mug from Omar and me for Dana", { From: ["Omar"], To: ["Dana"] }]])).lines).toEqual(["kite: Mia + Ruth + me > Leo", "mug: Omar + me > Dana"]);
+  });
+
   it("leaves out what somebody got for themselves", async () => {
     for (const mine of ["me - a case of root beer", "and a case of root beer for myself", "treated us to a case of root beer"]) {
       const text = `Shopping done. Omar - gloves, Dana - a kite, ${mine}`;
@@ -614,7 +635,7 @@ describe("asking for the details of a tag", () => {
 });
 
 describe("presents that a first answer reads past", () => {
-  const more = (text: string, found: string[] = [], people: string[] = []) => overlookedPresents(text, found, people).map(({ said }) => said);
+  const more = (text: string, found: string[] = [], people: string[] = [], givers: string[] = []) => overlookedPresents(text, found, people, givers).map(({ said }) => said);
 
   it("are sums that somebody gave", () => {
     expect(more("$40 from Aunt Carol and a card")).toEqual(["$40"]);
@@ -636,6 +657,18 @@ describe("presents that a first answer reads past", () => {
     expect(more("Omar drove half the night with a telescope for Leo, and Ruth turned up with a whistle for her")).toEqual(["telescope", "whistle"]);
     expect(more("I sent him home with shortbread. Mrs. Lund sent us home with a dozen eggs, too")).toEqual(["shortbread", "dozen eggs"]);
     for (const text of ["Omar gave me a ride", "Dana gave us a tour of the place", "Mom sent me a picture of the dog", "Nora got us a table", "They sent him home with a fever", "The school sent Leo home with a note", "He turned up with a view of the lake", "He showed up with a ride for Omar", "She sat there with a sandwich for Omar", "He went in for a checkup", "I went in on a Sunday", "She had a question for me", "Omar brought a lasagna for us", "The doctor gave me a prescription", "He gave me a list of what is wrong with the soup", "The nurse gave him two pills"]) expect(more(text), text).toEqual([]);
+  });
+
+  it("are what a long list ends with, from somebody that the answer has", () => {
+    const givers = ["Ruth", "Omar"];
+    const from = (text: string, found = ["drill"]) => more(text, found, [...givers, "me"], givers);
+    expect(from("My birthday: a teapot, two mugs and a scarf from Ruth, and tulips from Omar", ["teapot", "two mugs", "scarf"])).toEqual(["tulips"]);
+    expect(from("A drill from Ruth, the big set of paints from my brother Omar & slippers from Omar")).toEqual(["big set of paints", "slippers"]);
+    // By itself that is a bag of it, and not a cup.
+    expect(from("A drill from Ruth, coffee from Omar")).toEqual(["coffee"]);
+    // Not all that comes from somebody is a present, and whoever the answer does not have gave nothing.
+    for (const text of ["A drill from Ruth, and tulips from the shop", "A drill from Ruth, and a call from Omar", "A drill from Ruth, and a coffee from Omar", "A drill from Ruth, then we got home from Omar's", "A drill from Ruth, and a visit from Omar", "A drill from Ruth, and he heard from Omar", "A drill from Ruth, and nothing from Omar", "Lunch far away from Omar, and a drill from Ruth"]) expect(from(text), text).toEqual([]);
+    expect(more("A drill from Ruth, and tulips from Omar", ["drill"], ["Ruth", "Omar"], ["Ruth"])).toEqual([]);
   });
 
   it("are none that were found already, however they were called", () => {

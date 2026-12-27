@@ -163,7 +163,9 @@ function withOverlooked(flat: readonly ReadDetail[], text: string, tag: TagWithD
   const added: string[] = [];
   const isThing = ({ detail }: ReadDetail) => detail === first.name;
   const placeOf = (said: string) => text.toLowerCase().indexOf(said.toLowerCase());
-  for (const { said, at } of overlookedPresents(text, all.filter(isThing).map((one) => one.words), flat.filter(({ kind }) => kind === "person").map((one) => one.words))) {
+  const named = flat.filter(({ kind }) => kind === "person");
+  const givers = named.filter(({ detail }) => norm(detail) === "from").map((one) => one.words);
+  for (const { said, at } of overlookedPresents(text, all.filter(isThing).map((one) => one.words), named.map((one) => one.words), givers)) {
     if (all.filter(isThing).length >= MOST_THINGS) break;
     const after = all.findIndex((one) => !isThing(one) || placeOf(one.words) > at);
     all.splice(after < 0 ? all.length : after, 0, { tag: tag.name, detail: first.name, kind: first.kind, words: said });

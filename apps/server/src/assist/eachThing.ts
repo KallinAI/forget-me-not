@@ -89,6 +89,7 @@ const isOnOurList = (thing: string, text: string) => {
   const givers = [...before.matchAll(GIVES)].map(([, who = ""]) => who).filter((who) => !/^(?:and|then|but|also|n)$/i.test(who));
   return /^we$/i.test(givers.at(-1) ?? "");
 };
+const ME_OR_US = new Set(["me", "us"]);
 const IS_RELATIVE = new RegExp(`^(?:${RELATIVE})$`, "iu");
 /** "A scooter (us), a drum (Grandma + Omar), $20 (gram, she never misses one)": who is in the brackets is everybody it is from, or for. */
 function inBrackets(thing: string, text: string, people: readonly string[]): string[] {
@@ -97,6 +98,35 @@ function inBrackets(thing: string, text: string, people: readonly string[]): str
   // What comes after them, behind a comma, says something else.
   const other = parts.findIndex((names) => names.some((one) => one === undefined));
   return parts.slice(0, other < 0 ? undefined : other).flat().filter((one) => one !== undefined);
+}
+
+const HANDED_ON = "(?:g(?:av|va|iv)en?|got|bought|brought|made|built|sent|mailed|knit(?:ted)?|found|ordered|handed|slipped)";
+/**
+ * "We got Leo a kite", "tulips from Omar", "a drum for Mia from Ruth": who stands
+ * right beside a thing gave it or got it, whatever words were copied for it.
+ * Of those who gave it there may be more ("Ruth and I got Leo a kite").
+ */
+function besideIt(thing: string, text: string, people: readonly string[]): { from: string[]; to: string[]; isAll: boolean } {
+  const names = [...people].sort((a, b) => b.length - a.length);
+  const one = `(?:(?:my|our)\\s+(?:\\p{L}+\\s+)?)?(?:${[...names.map(literally), "me", "us"].join("|")})(?!\\p{L}|['’]\\p{L})`;
+  const some = `(${one}(?:(?:\\s*,\\s*${one})*\\s*(?:and|n|&|\\+)\\s*${one})?)`;
+  // "From me and Dad" does not go on with "his watch from Mom", and "from Ruth and Omar" not with "gave me tulips".
+  const others = `${some}(?!\\s+(?:${HANDED_ON}|had|has|was|is|came|loved|his|her|their|my|our|an?|the|some|two|three|\\d+)(?!\\p{L}))`;
+  const whom = (said: string | undefined) => {
+    const its = (said ?? "").split(/\s*(?:,|&|\+|(?<!\p{L})(?:and|n)(?!\p{L}))\s*/iu).flatMap((part) => (part === "" ? [] : [/(?<!\p{L})(?:me|i)$/iu.test(part) ? "me" : /(?<!\p{L})(?:us|we)$/iu.test(part) ? "us" : (names.find((name) => isIn(name, part)) ?? "")]));
+    return its.filter(Boolean).map((name) => (name === "us" && its.length > 1 ? "me" : name));
+  };
+  const after = new RegExp(`^\\s+(for|to|from)\\s+${others}(?:\\s+(for|to|from)\\s+${others})?`, "iu");
+  const before = new RegExp(`(?:(?<!\\p{L})(I|we|${names.map(literally).join("|") || "I"})(?:['’](?:ve|d))?\\s+(?:(?:have|had|has|all|both|also|just|finally|then)\\s+)*)?(?<!\\p{L})${HANDED_ON}\\s+${some}\\s+(?:(?:an?|the|some|two|three|\\d+|that|those|these|this|his|her|their|my|our)\\s+)?(?:\\p{L}+\\s+){0,2}$`, "iu");
+  for (let at = text.toLowerCase().indexOf(thing.toLowerCase()); thing !== "" && at >= 0; at = text.toLowerCase().indexOf(thing.toLowerCase(), at + 1)) {
+    const next = after.exec(text.slice(at + thing.length));
+    const last = before.exec(text.slice(Math.max(0, at - 120), at));
+    const ends = [[next?.[1], next?.[2]], [next?.[3], next?.[4]]];
+    const said = (isFrom: boolean) => whom(ends.find(([word]) => word !== undefined && /^from$/i.test(word) === isFrom)?.[1]);
+    const [from, to] = [said(true), said(false)];
+    if (from.length + to.length > 0 || last) return { from: from.length > 0 ? from : whom(last?.[1]), to: to.length > 0 ? to : whom(last?.[2]), isAll: from.length > 0 };
+  }
+  return { from: [], to: [], isAll: false };
 }
 
 /**
@@ -172,6 +202,17 @@ export function checkEach(each: z.infer<typeof saidOfEach>["each"], flat: readon
       for (const one of its.length === 0 && end !== undefined && ends.length === 0 ? [end] : its) if (inside[index]?.length) goes.set(one, inside[index] ?? []);
     }
   }
+
+  if (from && to)
+    for (const [index, { goes }] of read.entries()) {
+      const beside = besideIt(all[index]?.words ?? "", text, named.filter((one) => !ME.test(one) && !WE.test(one) && !EVERYBODY.test(one)));
+      const isSame = (one: string, other: string) => (ME_OR_US.has(one) && ME_OR_US.has(other)) || isIn(one, other) || isIn(other, one);
+      for (const [end, other, sure, isAll] of [[from, to, beside.from, beside.isAll], [to, from, beside.to, true]] as const) {
+        const said = goes.get(end) ?? [];
+        if (sure.length === 0 || (!isAll && said.some((one) => sure.some((its) => isSame(one, its))))) continue;
+        goes.set(end, sure.map((its) => said.find((one) => isSame(one, its)) ?? its)).set(other, (goes.get(other) ?? []).filter((one) => !sure.some((its) => isSame(one, its))));
+      }
+    }
 
   for (const { name, kind } of others) {
     const [only, ...more] = at(name);

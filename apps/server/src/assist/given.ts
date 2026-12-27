@@ -40,6 +40,20 @@ const GAVE_ONE = [
   new RegExp(`\\bsent ${WHOM} (?:home|off|away|back) with (?:(?:an?|the|some|his|her|their|my|our) )?(?!(?:an?|the|some|his|her|their|my|our) )${WHAT}`, "gu"),
 ];
 
+const NOT_IN_ONE = "(?:and|n|or|from|for|to|with|by|than|that|which|who|i|we|he|she|they|it|me|us|him|her|them|was|is|were|are|had|got|gave|came|went|heard|learned|far|away|back|home|different|apart|then|visit|visits|word|news|help|advice|love|greetings|regards|wishes)(?!\\p{L})";
+/**
+ * "A teapot and two mugs from Ruth, and tulips from Omar": a small model stops
+ * before the end of a long list, and still has Omar among those who gave something.
+ */
+const lastFrom = (givers: readonly string[]) =>
+  new RegExp(
+    `(?:^|[,;.:!?\\n(+&]|(?<!\\p{L})(?:and|n|plus))\\s*(?:(?:and|n|plus|also)\\s+)?(?<article>(?:an?|the|some|two|three|\\d+|his|her|their|my|our)\\s+)?((?:(?!${NOT_IN_ONE})[\\p{L}\\d'’-]+ ){0,4}(?!${NOT_IN_ONE})[\\p{L}\\d'’-]+) from (?:(?:my|our) (?:\\p{L}+ )?)?(?:${givers.map(literally).join("|")})(?!\\p{L}|['’]\\p{L})`,
+    "giu",
+  );
+const IS_NO_PRESENT = new RegExp(`^${NO_PRESENT}`, "iu");
+/** "Coffee from Omar" is a bag of it, "a coffee" a cup. */
+const BY_THE_BAG = /^(?:coffee|tea|beers?|sherry)$/iu;
+
 const FAMILY = new RegExp(`^(?:${RELATIVE}|(?:grand|step)?(?:mother|father|parents|mom|dad)|sister|brother|folks|in-?laws|(?:mother|father|sister|brother)-in-law|niece|nephew)(?= |$)`, "iu");
 const NAME = "(?:(?:aunt(?:ie)?|uncle|cousin|mrs?\\.?|ms\\.?|dr\\.?) )?\\p{L}[\\p{L}-]*";
 const PARCEL = "(?:box|package|parcel|envelope)";
@@ -58,10 +72,15 @@ export function senderIn(text: string, people: readonly string[]): { names: stri
   return null;
 }
 
-/** Presents that the note tells of and nobody found, in the order they come up. */
-export function overlookedPresents(text: string, found: readonly string[], people: readonly string[]): { said: string; at: number }[] {
-  const names = people.filter((one) => !ME.test(one) && !WE.test(one));
-  const all = [...SUMS, sumWith(names), ...GAVE_ONE].flatMap((pattern) => [...text.matchAll(pattern)].map((match) => ({ said: match[1] ?? "", at: match.index + match[0].lastIndexOf(match[1] ?? "") })));
+/** Presents that the note tells of and nobody found, in the order they come up. `givers` are those of the people who gave something. */
+export function overlookedPresents(text: string, found: readonly string[], people: readonly string[], givers: readonly string[] = []): { said: string; at: number }[] {
+  const isNamed = (one: string) => !ME.test(one) && !WE.test(one);
+  const names = people.filter(isNamed);
+  const last = givers.some(isNamed) ? [...text.matchAll(lastFrom(givers.filter(isNamed)))].filter((match) => !IS_NO_PRESENT.test(match[2] ?? "") || (BY_THE_BAG.test(match[2] ?? "") && !match.groups?.article)) : [];
+  const all = [
+    ...[...SUMS, sumWith(names), ...GAVE_ONE].flatMap((pattern) => [...text.matchAll(pattern)].map((match) => ({ match, said: match[1] ?? "" }))),
+    ...last.map((match) => ({ match, said: match[2] ?? "" })),
+  ].map(({ match, said }) => ({ said, at: match.index + match[0].lastIndexOf(said) }));
   const isFound = (said: string) => {
     const own = words(said).filter((word) => !SMALL.has(word));
     return own.length === 0 || found.some((other) => isIn(said, other) || isIn(other, said) || words(other).some((word) => own.includes(word)));
