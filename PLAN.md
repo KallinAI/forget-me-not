@@ -1049,7 +1049,7 @@ Tags worked out from your notes, asked for and built on 2026-12-22. In the owner
 - Tags come from what a note means, not from a word in it. "Got Mom a blanket" is a gift, and "Oil change, $60" is about the car. "On my way to work" is not about work.
 - The tags you use already come first, each with what you used it for. A tag of a trip that is over ("Japan 2018") takes nothing new.
 - Besides those there are fifteen that most people could use: gift, work, health, exercise, travel, home, car, money, pet, cooking, concert, sports, party, holiday and news. One of them is only made when something is first tagged with it. The assistant makes up no others, so a dinner is never tagged "dinner".
-- A tag is on the entry without a yes, like everything the assistant fills in (phase 2, step 4), three on a note at most. When a note is two entries, each tag goes on the one that has the words for it.
+- A tag is on the entry without a yes, like everything the assistant fills in (phase 2, step 4), three on a note at most. When a note is two entries, each tag goes on the one that has the words for it, and on the other too when it is right for that as well. Two things told in one sentence that have the same tag, with nobody and nothing else on either, are one entry.
 - A cross next to a tag takes it off. It stays off when the note is read again or joined with others, and the rest of the entry is still the assistant's to improve. On an entry of your own, tags are changed where the rest is.
 - A # still works, for when you want to be sure.
 - Notes of the last two weeks got their tags when this was switched on.

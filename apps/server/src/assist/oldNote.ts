@@ -6,7 +6,7 @@ import { BLANK, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { askAbout, howFound, howTogether, isLong, leftOut, onItsShelf, onOnePlate, peopleIn, placesIn, withTitle } from "./longNote.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import { isSameName, mentionParts } from "./mentioned.ts";
-import { didWithMe, entriesOf, homeOf, howWith, isCrowd, isInIt, isOnShow, isSomewhere, isWhatSortOfPlace, mayBeOnScreen, type Medium, onlyPassed, overlookedIn, ratedIn, sentencesOf, wideAwake } from "./oldNoteRules.ts";
+import { didWithMe, entriesOf, homeOf, howWith, isCrowd, isInIt, isOnShow, isSomewhere, isWhatSortOfPlace, mayBeNoTitle, mayBeOnScreen, type Medium, onlyPassed, overlookedIn, ratedIn, sentencesOf, wideAwake } from "./oldNoteRules.ts";
 import { arrange, headingOf, isSameHeading, joinPieces, type Piece, placesOf, whereSaid } from "./pieces.ts";
 import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
@@ -14,7 +14,7 @@ import { asker } from "./read.ts";
 import { isOfTheFood } from "./reaction.ts";
 import { addsTo, alike, tidyReply } from "./reply.ts";
 import type { OwnTag } from "./tagging.ts";
-import { detailParts, tagParts, tagsIn } from "./tagParts.ts";
+import { calledBoth, detailParts, inOnePiece, tagParts, tagsIn } from "./tagParts.ts";
 import { notThatDay } from "./thatDay.ts";
 import { partsTogether } from "./together.ts";
 import { isTheirStory, isWhereTheyAre, townsOfOthers, townsSaid } from "./townsSaid.ts";
@@ -179,6 +179,11 @@ function shareOut(text: string, entries: readonly Pick<ExtractedEntry, "title" |
   return bodies;
 }
 
+/** Which of the titles found in a note may be none. What you have watched or read before is one. */
+const isDoubtfulTitle = (told: string, { titles = [] }: LogNames) => ({ role, name }: ExtractedLink) => KIND_OF[role] === "work" && !titles.some((title) => norm(title) === norm(name)) && mayBeNoTitle(name, told);
+
+const isCalledAfter = (title: string, names: readonly string[]) => /^\W*(?:(?:re)?watch|read|listen|play|finish|start|bing)/i.test(title) && names.some((name) => norm(title).includes(norm(name)));
+
 /** One thing a note tells of, with its share of the note's own words. */
 export interface ReadPart {
   title: string;
@@ -267,11 +272,13 @@ export async function readParts(
   // Read in one go, a small model keeps to who stands beside a "with". Asked for nothing but the people, it names them all.
   const listed = aboutPhotos ? [] : await peopleIn(assistant, told, transcript);
   const passing = await whoWasThere(assistant, told, inPassing(listed, { told, log }, { reply, links, checked }), listed, transcript);
+  const doubtful = links.filter(isDoubtfulTitle(told, log));
   // Where old photos were taken is known from them.
   const { towns, isTown } = aboutPhotos ? { towns: [], isTown: () => false } : await townsOf(told, log, links);
   const { links: other, entries: elsewhen } = await notThatDay(assistant, text, [...links, ...unsure], transcript, {
     aboutPhotos,
-    unsure,
+    unsure: [...unsure, ...doubtful],
+    doubtful,
     towns: towns.map(({ link }) => link),
     onTheWay: towns.filter(({ isOnTheWay }) => isOnTheWay).map(({ link }) => link),
     // All there is about old photos is one entry anyway.
@@ -287,8 +294,9 @@ export async function readParts(
   });
   // A memory or a plan is no entry of its own, as long as there is another to hold its words.
   const thatDay = left.filter(({ wasElsewhen }) => !wasElsewhen);
-  // When there is none, the note is not called after it either.
-  const entries = thatDay.length > 0 ? thatDay : left.slice(0, 1).map((entry) => (elsewhen.get(entry.at) ? { ...entry, title: "" } : entry));
+  const noTitles = doubtful.filter((link) => other.has(link)).map(({ name }) => name);
+  // When there is none, the note is not called after it either. Nor is anything called "Watched The Windows" where there was no such show.
+  const entries = (thatDay.length > 0 ? thatDay : left.slice(0, 1).map((entry) => (elsewhen.get(entry.at) ? { ...entry, title: "" } : entry))).map((entry) => ({ ...entry, title: isCalledAfter(entry.title, noTitles) ? "" : entry.title }));
   const wereIn = towns.filter(({ link }) => !other.has(link));
   // "It rained in Lisbon": nothing but where that was.
   if (entries.length === 0 && wereIn.length + passing.length > 0) entries.push({ title: reply.entries[0]?.title ?? "", body: null, tags: [], notes: [], photos: [], links: [], setAside: [], at: 0, wasElsewhen: false });
@@ -296,8 +304,9 @@ export async function readParts(
   // After the restaurant that is in it, so that one stays where it was.
   for (const { link, sentence } of wereIn) entries[Math.max(0, shares.findIndex((words) => writtenOut(words).includes(sentence)))]?.links.push(link);
   for (const link of passing) entries[Math.max(0, shares.findIndex((words) => placesOf(words, link.name).length > 0))]?.links.push(link);
+  const first = reply.entries[0]?.title ?? "";
   return {
-    title: reply.entries[0]?.title.trim().slice(0, 300) || null,
+    title: (!isCalledAfter(first, noTitles) && first.trim().slice(0, 300)) || null,
     parts: entries.map((entry, at) => ({
       title: entry.title,
       words: shares[at] ?? "",
@@ -385,6 +394,7 @@ async function readLong(
     // Of a long note's many names some only come up, and the reading does not tell them apart any better than the lists. What there was to eat it knows.
     unsure: [...links.filter(({ role }) => role !== "with" && role !== "ate" && role !== "drank"), ...more.filter(({ role }) => role !== "with"), ...people.filter((link) => isDoubtful(link) || isGuess(link))],
     listed: more,
+    doubtful: [...links, ...more].filter(isDoubtfulTitle(told, log)),
     towns: towns.map(({ link }) => link),
     onTheWay: towns.filter(({ isOnTheWay }) => isOnTheWay).map(({ link }) => link),
     titles: [...begun, ...others].map(({ title }) => title),
@@ -434,7 +444,7 @@ async function readLong(
   const asRead = (title: string) => reply.entries[isOne ? 0 : readAs(title)]?.title ?? title;
   const setAside = [...new Set(links.filter((link) => link.role === "with" && other.has(link)).map(({ name }) => name))];
   return {
-    title: null,
+    title: (reply.entries.length === 1 && reply.entries[0]?.title.trim().slice(0, 300)) || null,
     parts: pieces.map((piece, at) => {
       const its = piece.of.map((one) => mine[one]?.at);
       return {
@@ -475,12 +485,18 @@ export async function readOldNote(assistant: Assistant, note: OldNote, { inUse, 
   const { title, parts } = await readParts(assistant, note, log, { told, transcript });
   // "Long day at work": nothing to link, but a title says what the words are about.
   const plain = asWritten(note.text);
-  const entries = parts.length === 0 ? [{ ...plain, title: plain.title ?? title, words: told }] : parts.map(({ title: its, words: own, adds, links }) => ({ title: its || null, body: own !== "" && adds ? own : null, links, words: writtenOut(own) }));
-  const tagged = entries.map((entry) => ({ ...entry, tags: tagsIn(entry.words, log.tags), details: [] as ReadDetail[] }));
+  const entries = parts.length === 0 ? [{ ...plain, title: plain.title ?? title, own: note.text, words: told }] : parts.map(({ title: its, words: own, adds, links }) => ({ title: its || null, body: own !== "" && adds ? own : null, links, own, words: writtenOut(own) }));
+  let tagged = entries.map((entry) => ({ ...entry, tags: tagsIn(entry.words, log.tags), details: [] as ReadDetail[] }));
   if (inUse) {
     await tagParts(assistant, told, tagged, inUse, transcript);
+    tagged = inOnePiece(writtenOut(note.text), tagged, (one, other) => {
+      const own = `${one.own} ${other.own}`;
+      return { ...one, title: calledBoth(one.title, other.title, own), body: own, own, words: `${one.words} ${other.words}`, tags: [...new Set([...one.tags, ...other.tags])] };
+    });
+    // The reading knew that it was one thing.
+    if (title && tagged[0] && tagged.length === 1 && parts.length > 1) tagged[0].title = title;
     await detailParts(assistant, told, tagged, inUse, transcript, log.people);
   }
   await mentionParts(assistant, note.text, tagged, log, transcript);
-  return { entries: tagged.map(({ words: _, details, links, ...entry }) => ({ ...entry, links: mentionedAs(links, log), details: details.map((said) => detailOf(said, log)) })) };
+  return { entries: tagged.map(({ words: _, own: __, details, links, ...entry }) => ({ ...entry, links: mentionedAs(links, log), details: details.map((said) => detailOf(said, log)) })) };
 }

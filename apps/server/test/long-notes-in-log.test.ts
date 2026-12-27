@@ -62,6 +62,80 @@ describe("a long note", () => {
   });
 });
 
+describe("two things that a long note tells of in one sentence", () => {
+  const COOKING =
+    "Baked two loaves before breakfast then simmered the lentils with leeks and garlic: four cups, one spoon, and far too much pepper. The bigger loaf has a crack down the side, so that one stays here with us, and the good one goes in the freezer until somebody turns up who deserves it.";
+  /** What a model makes of it: two things it did in the kitchen, whatever the reading calls them. `copied` are the words it gives for the tag. */
+  function inTheKitchen({ text = COOKING, titles = ["Morning in the kitchen"], second = ["then simmered the lentils", "Simmered the lentils"], copied = "Baked two loaves before breakfast then simmered the lentils" }: { text?: string; titles?: string[]; second?: [string, string]; copied?: string } = {}) {
+    lined.notes.set("Baked two", titles.map((title) => form(title)));
+    lined.things.set("Baked two", [["Baked two loaves before breakfast", "Baked two loaves"], second]);
+    lined.tags.set(copied, ["cooking"]);
+    return text;
+  }
+
+  it("are one entry when nothing tells them apart", async () => {
+    await write("2026-02-10", inTheKitchen());
+    // The reading knew what to call both.
+    expect((await day("2026-02-10")).entries).toMatchObject([{ title: "Morning in the kitchen", body: COOKING, tags: ["cooking"] }]);
+    // Otherwise it is called after both.
+    await write("2026-02-11", inTheKitchen({ titles: ["The loaves", "The lentils"] }));
+    expect((await day("2026-02-11")).entries).toMatchObject([{ title: "The loaves and the lentils", body: COOKING, tags: ["cooking"] }]);
+  });
+
+  it("are one also when the words for the tag are only about the first", async () => {
+    // Baking is a sign of it, and so is what comes "from scratch".
+    const text = COOKING.replace("the lentils", "the lentils from scratch");
+    await write("2026-02-12", inTheKitchen({ text, copied: "Baked two loaves" }));
+    expect((await day("2026-02-12")).entries).toMatchObject([{ body: text, tags: ["cooking"] }]);
+  });
+
+  it("stay two when they do not have the same tag", async () => {
+    const text = COOKING.replace("then simmered the lentils with leeks and garlic: four cups, one spoon, and far too much pepper", "then swam to the far buoy and back, which took me most of an hour with that current");
+    inTheKitchen({ second: ["then swam to the far buoy", "Swam to the far buoy"], copied: "Baked two loaves before breakfast" });
+    lined.tags.set("swam to the far buoy", ["exercise"]);
+    await write("2026-02-13", text);
+    expect((await day("2026-02-13")).entries.map(({ title, tags }) => [title, tags])).toEqual([["Baked two loaves before breakfast", ["cooking"]], ["Swam to the far buoy", ["exercise"]]]);
+  });
+
+  it("stay two when somebody was there for one of them", async () => {
+    lined.named.set("Baked two", { people: ["Dana"] });
+    await write("2026-02-14", inTheKitchen({ text: COOKING.replace("with leeks and garlic", "with Dana") }));
+    expect((await day("2026-02-14")).entries.map((entry) => [entry.tags, said(entry)])).toEqual([[["cooking"], []], [["cooking"], ["with Dana Whitfield in_person"]]]);
+  });
+
+  it("stay two when each has a sentence of its own, and both have the tag", async () => {
+    const text = COOKING.replace("before breakfast then simmered", "before breakfast. Then I simmered");
+    await write("2026-02-15", inTheKitchen({ text, second: ["Then I simmered the lentils", "Simmered the lentils"], copied: "Baked two loaves before breakfast. Then I simmered the lentils" }));
+    expect((await day("2026-02-15")).entries.map(({ title, tags }) => [title, tags])).toEqual([["Baked two loaves before breakfast", ["cooking"]], ["Simmered the lentils", ["cooking"]]]);
+  });
+
+  it("are one again where an older version had cut them in two", async () => {
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    // It had no tag that both of them share.
+    lined.when.set("The writer cooked", null);
+    lined.tags.clear();
+    const cut = await write(yesterday, inTheKitchen({ copied: "of no part of it" }));
+    // Here somebody was there for the second half.
+    lined.named.set("Baked two", { people: ["Dana"] });
+    const apart = await write(yesterday, inTheKitchen({ text: COOKING.replace("with leeks and garlic", "with Dana"), copied: "of no part of it" }));
+    expect((await day(yesterday)).entries.map((entry) => [entry.title, said(entry)])).toEqual([
+      ["Baked two loaves before breakfast", []],
+      ["Simmered the lentils", []],
+      ["Baked two loaves before breakfast", []],
+      ["Simmered the lentils", ["with Dana Whitfield in_person"]],
+    ]);
+    expect(await readBetter(ctx.db)).toBe(0);
+    await ctx.db.update(notes).set({ readVersion: 14, updatedAt: sql`${notes.updatedAt}` }).where(inArray(notes.id, [cut.id, apart.id]));
+    lined.when.delete("The writer cooked");
+    inTheKitchen();
+    expect(await readBetter(ctx.db)).toBe(1);
+    await ctx.settled();
+    expect((await day(yesterday)).entries).toContainEqual(expect.objectContaining({ title: "Morning in the kitchen", body: COOKING, tags: ["cooking"] }));
+    expect((await day(yesterday)).entries).toHaveLength(3);
+    expect(await readBetter(ctx.db)).toBe(0);
+  });
+});
+
 it("notes from before are read again, however they came in", async () => {
   const today = new Date().toISOString().slice(0, 10);
   lineUp();

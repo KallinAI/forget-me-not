@@ -125,6 +125,25 @@ function isDone(name: string, told: string, people: readonly string[], what: Wor
   });
 }
 
+/** What is only said of something to watch, read, hear or play. "Finished" is said of a fence as well, and counts right before a name (`DONE_WITH`). */
+const OF_A_WORK =
+  /\b(?:(?:re)?watch(?:ed|ing)?|(?:re-?)?read(?:ing)?|listen(?:ed|ing)?|play(?:ed|ing)?|bing(?:ed?|e?ing)|stream(?:ed|ing)|movies?|films?|flicks?|cinema|theat(?:er|re)|shows?|series|seasons?|episodes?|eps?|finale|netflix|hbo|hulu|books?|novels?|memoirs?|chapters?|pages?|audio\s?books?|albums?|songs?|playlist|on (?:repeat|loop|tv|the radio)|podcasts?|games?|s\d+\s?e\d+)\b/iu;
+/** "Lost at Wingspan", "beat me at chess". */
+const WON_AT = /\b(?:won|lost|winning|losing|beat(?:s|en|ing)?(?: \p{L}+)?) at\s+$/iu;
+/** "Put the new album on", "had Rumours on". */
+const PUT_ON = /\b(?:had|has|put|puts|left)\s+(?:the |some |my |our )?$/i;
+/**
+ * Whether what the model takes for a title may be nothing of the sort: "did the
+ * windows first, then the stove". Where names have no capitals nothing tells the
+ * two apart, unless the note speaks of watching it, or of its pages.
+ */
+export function mayBeNoTitle(name: string, told: string): boolean {
+  if (hasCapitals(told)) return false;
+  const whole = standsIn(told, name);
+  const stands = whole.length > 0 ? whole : words(name).flatMap((word) => (SMALL.has(word) ? [] : standsIn(told, word)));
+  return !stands.some(({ before, after }) => /["'“‘]\s*$/.test(before) || DONE_WITH.test(before) || WON_AT.test(before) || (PUT_ON.test(before) && /^\s+on\b/i.test(after)) || OF_A_WORK.test(`${before} ${after}`));
+}
+
 // ---------------------------------------------------------------------------
 // People and places
 // ---------------------------------------------------------------------------

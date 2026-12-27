@@ -64,6 +64,13 @@ export function sentencesIn(text: string): { start: number; end: number }[] {
   });
 }
 
+/** Whether a note was cut between these two parts of it in the middle of a sentence. */
+export function isCutWithin(text: string, before: string, after: string): boolean {
+  const at = before === "" || after === "" ? -1 : text.indexOf(before);
+  const from = at < 0 ? -1 : text.indexOf(after, at + before.length);
+  return from >= 0 && /^[\s,;]*$/.test(text.slice(at + before.length, from)) && sentencesIn(text).some(({ start, end }) => start < from && from < end);
+}
+
 /** What leads up to the next thing somebody tells: "and then", "oh and", "so anyway". */
 const LEADS_ON = /(?:(?<![\p{L}\p{N}'’])(?:and|then|so|oh|also|but|anyway|anyways|um|uh|okay|ok|well|yeah|now|plus|after(?:wards| that)?|later|today|tonight|this (?:morning|afternoon|evening)|in the (?:morning|afternoon|evening)|&)[,\s]+)+$/iu;
 /** So much of a sentence may stand before the words that something begins with, and it is still one with them. */
@@ -150,10 +157,12 @@ export function joinPieces(pieces: readonly Piece[], groups: readonly (readonly 
 
 const sentenceAt = (text: string, at: number) => sentencesIn(text).findLast((sentence) => sentence.start <= at) ?? { start: 0, end: text.length };
 const THEN = /\b(?:then|after(?:wards| that)|later)\b/i;
+/** What came next is told with such a word in front, and that one parts it from nothing in it: "then swam with Dana". */
+const BEGINS_THEN = /^(?:(?:and|so|but)\s+)?(?:then|after(?:wards| that)|later)\b/i;
 /** Two places in one short sentence: "Worked from home, with Joni Mitchell's Blue on repeat", and not "worked from home, and then listened to Blue in the bath". */
 const isBeside = (text: string, one: number, other: number) => {
   const { start, end } = sentenceAt(text, one);
-  return other >= start && other < end && tokensOf(text.slice(start, end)).length <= 25 && !THEN.test(text.slice(Math.min(one, other), Math.max(one, other)));
+  return other >= start && other < end && tokensOf(text.slice(start, end)).length <= 25 && !THEN.test(text.slice(Math.min(one, other), Math.max(one, other)).replace(BEGINS_THEN, ""));
 };
 
 /** Words that say little about what something was. */

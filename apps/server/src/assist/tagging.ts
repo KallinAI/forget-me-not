@@ -187,7 +187,7 @@ const needsSecondLook = (text: string) => text.length > LONG || LONG_AGO.test(te
 const STATEMENT: Record<string, string> = {
   gift: "Somebody was given a present, or the writer bought one.",
   work: "There was something at the writer's job.",
-  health: "Somebody was sick, hurt or at a doctor.",
+  health: "It was about somebody's health: they were sick, hurt, getting better or at a doctor.",
   exercise: "The writer worked out or did a sport.",
   travel: "The writer was away on a trip, or booked one.",
   home: "There was something with the place where the writer lives.",
@@ -233,7 +233,7 @@ const A_DAY =
 
 /** Where it can hurt. A "back" can be a door or a yard, and feet hurt after every wedding. */
 const BODY =
-  "(?:back(?! (?:yard|door|porch|seat|gate|room|pocket|pack|burner|row))|neck|shoulders?|knees?|ankles?|hips?|wrists?|elbows?|chest|stomach|belly|tummy|throat|ears?|eyes?|tooth|teeth|gums|jaw|foot|toes?|heels?|legs?|cal(?:f|ves)|shins?|thighs?|hamstrings?|arms?|hands?|fingers?|thumbs?|ribs?|sinus(?:es)?|muscles?|joints|head)(?!\\p{L})";
+  "(?:back(?! (?:yard|door|porch|seat|gate|room|pocket|pack|burner|row))|neck|shoulders?|knees?|ankles?|hips?|wrists?|elbows?|chest|stomach|belly|tummy|throat|ears?|eyes?|tooth|teeth|gums|jaw|foot|toes?|heels?|legs?|cal(?:f|ves)|shins?|thighs?|hamstrings?|arms?|hands?|fingers?|thumbs?|ribs?(?: ?cage)?|sinus(?:es)?|muscles?|joints|head)(?!\\p{L})";
 const WHOSE = "(?:my|his|her|their|\\p{L}+['’]s)";
 /** "My left knee has been acting up again", "Dad's hip hurts". */
 const HURTS = new RegExp(
@@ -243,6 +243,12 @@ const HURTS = new RegExp(
 /** "A sore shoulder", "twisted my ankle", but not "pulled my leg" or "pulled back the curtain". */
 const HURT = new RegExp(
   `(?<!\\p{L})(?:(?:sore|stiff|swollen|ach(?:y|ing)|sprained|upset) (?:\\p{Ll}+ )?${BODY}|(?:hurt|twisted|sprained|broke|tweaked|injured|strained|tore|dislocated|bruised|burn(?:ed|t)|cut|hit|bumped|threw out|pulled(?! ${WHOSE} legs?(?!\\p{L}))) ${WHOSE} (?:\\p{Ll}+ )?${BODY}|(?:pulled|tore|strained) a muscle)`,
+  "iu",
+);
+
+/** "The splint is helping my wrist", "my shoulder feels much better": so it was bad before. */
+const HEALS = new RegExp(
+  `(?<!\\p{L})(?:(?:help|heal|sooth|irritat|aggravat)(?:s|es|ed|ing)?|eas(?:es|ed|ing)|(?:do|does|did|doing)(?= ${WHOSE} [^.!?\\n]{0,40}\\bgood\\b)) ${WHOSE} (?:\\p{Ll}+ )?${BODY}|(?<!\\p{L})${WHOSE} (?:\\p{Ll}+ )?${BODY} (?:(?:is|are|was|were|feels?|felt|seems?|has been|have been|got|gets|getting) (?:\\p{Ll}+ ){0,3}?(?:better|worse|healed|healing|recovered|recovering|improving|on the mend|back to normal)|heal(?:s|ed))(?!\\p{L})`,
   "iu",
 );
 
@@ -261,9 +267,11 @@ const HINTS: Record<string, Hint | Hint[]> = {
     /\b(?:doctor|dentist|clinic|surgery|fever|flu|migraine|(?:head|stomach|tummy|belly|tooth|back|ear)[- ]?aches?|prescription|antibiotics|stitches|sprained|sore throat|threw up|food poisoning|emergency room|urgent care|physical therap(?:y|ist)|physio|chiropractor)\b/i,
     HURTS,
     HURT,
+    HEALS,
     A_COLD,
   ],
-  exercise: /\b(?:(?:to|at) the gym|swam|laps|yoga|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis)\b/iu,
+  exercise:
+    /\b(?:(?:to|at) the gym|swam|laps|yoga|pilates|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis|treadmill|elliptical|rowing machine|spin class|jogg(?:ed|ing)|went (?:for|on) an? (?:\p{L}+ )?(?:run|jog|swim|bike ride)|(?:did|lifted|lifting|with) weights|weight ?lifting|(?:weight|strength) training|(?:push|pull|chin|sit)[- ]?ups|squats|lunges|deadlifts?|bench[- ]press\p{L}*)\b/iu,
   travel: [
     /\b(?:our flight|my flight|flew|hotel|airbnb|landed|(?:road|weekend|friends?|family|girls['’]?|guys['’]?|ski|beach|camping|fishing) trip|unpacked)\b/i,
     // "Drove up to Duluth", "took the train to Milwaukee", but not "drove to Mom's".
@@ -462,11 +470,29 @@ export function partOfTag({ words: said }: NotedTag, parts: readonly { title: st
   return best > 0 ? scores.indexOf(best) : -1;
 }
 
+/** So many words in a row do not only happen to stand in a part. */
+const IN_A_ROW = 3;
+
+/**
+ * The other parts that these words are about as well. A model copies past where
+ * a note was cut: "Sanded the shelves then put up the brackets". `on` is the one
+ * they are about most.
+ */
+export function runsInto(said: string, parts: readonly { words: string }[], on: number): number[] {
+  const its = words(said);
+  const rows = its.slice(0, Math.max(0, its.length - IN_A_ROW + 1)).map((_, at) => its.slice(at, at + IN_A_ROW)).filter((row) => row.some((word) => word.length > 2 && !SMALL.has(word)));
+  const has = (part: { words: string } | undefined, row: readonly string[]) => ` ${words(part?.words ?? "").join(" ")} `.includes(` ${row.join(" ")} `);
+  return parts.flatMap((part, at) => (at !== on && rows.some((row) => has(part, row) && !has(parts[on], row)) ? [at] : []));
+}
+
 /** Nothing, when nothing can be made of an answer. */
 const orNothing = (problem: AssistantProblem) => {
   if (!problem.invalid) throw problem;
   return null;
 };
+
+/** A tag of a note with the words that say so, and what else of it says the same: "Got Ruth a lamp", and later "Omar brought us a rug". */
+export type FoundTag = NotedTag & { also?: string[] };
 
 /** The tags of a note, each with the words that say so. One that comes to several entries has the words of each as its parts. `isTitled` when a book, a film or the like comes up in it. */
 export async function whichTags(
@@ -475,7 +501,7 @@ export async function whichTags(
   own: readonly OwnTag[],
   transcript: StoredExchange[] = [],
   { parts = [], aboutPhotos = false, isTitled = false }: { parts?: readonly string[]; aboutPhotos?: boolean; isTitled?: boolean } = {},
-): Promise<NotedTag[]> {
+): Promise<FoundTag[]> {
   const asking = asker(assistant, transcript);
   const { ask } = asking;
   const asMeant = await meantTags(asking, text, own.filter(isMeant).slice(0, MOST_MEANT), parts, isTitled);
@@ -498,10 +524,15 @@ export async function whichTags(
   });
   const found = [...first, ...missed];
   const unsure = [...(needsSecondLook(text) ? first.filter(({ tag }) => STATEMENT[norm(tag)] !== undefined && !plain.some((one) => one.tag === tag)) : []), ...missed];
-  const looked = unsure.length > 0 ? await ask(secondLook(text, unsure, aboutPhotos), saidWhen).catch(orNothing) : null;
+  // What the model read past is asked about by itself. Beside something that the note is plainly about, it says no to it once more.
+  const looks = new Map<NotedTag, SaidWhen | undefined>();
+  for (const some of [unsure.filter((one) => !missed.includes(one)), ...missed.map((one) => [one])]) {
+    const looked = some.length > 0 ? await ask(secondLook(text, some, aboutPhotos), saidWhen).catch(orNothing) : null;
+    for (const [at, one] of some.entries()) looks.set(one, looked?.reply.statements.find(({ number }) => number === at + 1));
+  }
   const wrong = new Set(
-    unsure.filter((one, at) => {
-      const its = looked?.reply.statements.find(({ number }) => number === at + 1);
+    unsure.filter((one) => {
+      const its = looks.get(one);
       if (!its) return missed.includes(one);
       const isGift = norm(one.tag) === "gift";
       if (isGift && missed.includes(one) && (NOT_GIVEN(its.words) || isOnlyTheDay(text, its))) return true;
@@ -514,7 +545,28 @@ export async function whichTags(
   );
   const theirs = [...fits].flatMap(([tag, its]) => (its?.fits && !first.some((one) => one.tag === tag) ? [{ words: its.tells, tag }] : []));
   const others = [...found.filter((one) => fits.get(one.tag)?.fits !== false && !wrong.has(one)), ...theirs].sort((a, b) => Number(fits.has(b.tag)) - Number(fits.has(a.tag)));
-  return [...asMeant, ...others.slice(0, Math.max(0, MOST_TAGS - new Set(asMeant.map(({ tag }) => tag)).size))];
+  const alsoSaid = ({ words, tag }: NotedTag) => said.flatMap((one) => (one.tag === tag && close(one.words) !== close(words) ? [one.words] : []));
+  return [...asMeant, ...others.slice(0, Math.max(0, MOST_TAGS - new Set(asMeant.map(({ tag }) => tag)).size)).map((one) => (alsoSaid(one).length > 0 ? { ...one, also: alsoSaid(one) } : one))];
+}
+
+/**
+ * Which of these tags, that a note has for something else in it, are right for
+ * one part of it as well. The part is asked about by itself, and without a yes
+ * the tag stays where it is.
+ */
+export async function whichAlso(assistant: Assistant, part: string, tags: readonly string[], own: readonly OwnTag[], transcript: StoredExchange[] = []): Promise<string[]> {
+  const { ask } = asker(assistant, transcript);
+  // One that they say the purpose of was asked about for each part already.
+  const isUsual = (tag: string) => STATEMENT[norm(tag)] !== undefined && !own.some((one) => norm(one.name) === norm(tag) && !isOpen(one));
+  const usual = tags.filter((tag) => isUsual(tag) && !SOUNDS_LIKE[norm(tag)]?.(part, part)).map((tag): NotedTag => ({ words: part, tag }));
+  const looked = usual.length > 0 ? await ask(secondLook(part, usual), saidWhen).catch(orNothing) : null;
+  const right = usual.filter((one, at) => {
+    const its = looked?.reply.statements.find(({ number }) => number === at + 1);
+    return its !== undefined && !(norm(one.tag) === "gift" && (NOT_GIVEN(its.words) || isOnlyTheDay(part, its))) && holds(one, its, part);
+  });
+  const theirs = byUse(own).filter(({ name }) => tags.includes(name));
+  const fitting = theirs.length > 0 ? await ask(fitRequest(part, theirs), fittingTags).catch(orNothing) : null;
+  return [...right.map(({ tag }) => tag), ...theirs.filter((_, at) => fitting?.reply.tags.find(({ number }) => number === at + 1)?.fits === true).map(({ name }) => name)];
 }
 
 /**

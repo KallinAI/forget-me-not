@@ -178,6 +178,33 @@ describe("reading a note of a whole paragraph", () => {
     expect(said(await read("Watched Amadeus again. They played the long version.", [form("Amadeus", { works: [film("Amadeus")] })]))).toEqual(["watched Amadeus"]);
   });
 
+  it("makes no show of a chore, where nobody writes a title in capitals", async () => {
+    /** What comes of a note that the model makes a show of, and which titles it is asked about once more. */
+    const watched = async (text: string, name: string, isOne: boolean, titles: string[] = []) => {
+      const { assistant } = standIn({ "": [form(`Watched ${name}`, { works: [{ name, what: "tv", progress: null, reaction: null }] })] });
+      const asked: string[] = [];
+      const extract: Assistant["extract"] = async (request) => {
+        if (request.shape !== "when") return assistant.extract(request);
+        const lines = [...(/<statements>\n([\s\S]*?)\n</.exec(request.text)?.[1] ?? "").matchAll(/^(\d+)\. (.*)$/gm)];
+        asked.push(...lines.flatMap(([, , line = ""]) => (line.includes("is called") ? [line] : [])));
+        return { value: { statements: lines.map(([, number, line = ""]) => ({ number: Number(number), words: "", when: line.includes("is called") && !isOne ? "never" : "today" })) }, model: "stand-in", usage: null };
+      };
+      const { entries } = await readOldNote({ ...assistant, extract }, { date: "2019-05-12", text }, { ...LOG, titles });
+      return { entries: entries.map(({ title }) => title), links: said(entries), asked };
+    };
+    const chores = "Did the windows first, then the stove. Slept like a stone.";
+    const windows = "The writer watched a show that is called “The Windows”.";
+    expect(await watched(chores, "The Windows", false)).toEqual({ entries: [null], links: [], asked: [windows] });
+    // Nor when it stands there in other words.
+    expect((await watched(chores, "Window and Stove", false)).links).toEqual([]);
+    expect(await watched("the bear again, then bed", "The Bear", true)).toEqual({ entries: ["Watched The Bear"], links: ["watched The Bear"], asked: ["The writer watched a show that is called “The Bear”."] });
+    // Nothing to ask where the note says so itself, or you have seen some of it before.
+    for (const text of ["watched the bear, then bed", "two episodes of the bear, then bed", "started the bear, then bed", '"the bear" again, then bed', "had the bear on, then bed"]) expect(await watched(text, "The Bear", false), text).toMatchObject({ links: [expect.stringContaining("watched The Bear")], asked: [] });
+    expect(await watched("the bear again, then bed", "The Bear", false, ["The Bear"])).toMatchObject({ links: ["watched The Bear"], asked: [] });
+    // Whoever writes names in capitals writes titles that way, too.
+    expect(await watched("Did the windows with Dana", "The Windows", true)).toMatchObject({ links: ["with Dana Whitfield"], asked: [] });
+  });
+
   it("goes by the note for how far you got with a book", async () => {
     const text = "I'm giving up on Infinite Jest, again. I started Project Hail Mary instead.";
     expect(said(await read(text, [form("Reading", { works: [book("Infinite Jest", { progress: "continued" }), book("Project Hail Mary", { progress: "continued" })] })]))).toEqual(["read Infinite Jest abandoned", "read Project Hail Mary started"]);

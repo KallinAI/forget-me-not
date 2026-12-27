@@ -1,4 +1,4 @@
-import { type ExtractedLink, type SaidWhen, saidWhen } from "@forget-me-not/schema";
+import { type ExtractedLink, type SaidWhen, saidWhen, type WorkMedium } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { literally, norm } from "./match.ts";
 import { isOnShow, sentencesOf, whoDid } from "./oldNoteRules.ts";
@@ -48,22 +48,25 @@ const DID: Partial<Record<ExtractedLink["role"], string>> = { with: "was with", 
 
 /** A book may be one to listen to, and then the model says that nobody read it. */
 const IS_HEARD = /\b(?:audio\s?-?books?|audible|listen(?:ed|ing|s)?)\b/i;
+const SORT: Record<WorkMedium, string> = { movie: "a film", tv: "a show", book: "a book", album: "an album", song: "a song", podcast: "a podcast", game: "a game", other: "something" };
 
-function statementOf({ role, name, medium }: ExtractedLink, text: string, aboutPhotos: boolean, isTown: boolean): string {
+function statementOf({ role, name, medium, workMedium }: ExtractedLink, text: string, aboutPhotos: boolean, isTown: boolean, isDoubtful: boolean): string {
   if (aboutPhotos && role === "with") return `${name} was there.`;
   if (isTown) return `The writer was in ${name}.`;
   const afar = role === "with" && medium ? BY[medium] : undefined;
   if (afar) return afar(name);
-  return `The writer ${role === "read" && IS_HEARD.test(text) ? "read or listened to" : (DID[role] ?? role)} ${name}.`;
+  const did = role === "read" && IS_HEARD.test(text) ? "read or listened to" : (DID[role] ?? role);
+  // "The writer watched The Windows" is true enough for the model of whoever cleaned them.
+  return isDoubtful ? `The writer ${did} ${SORT[workMedium ?? "other"]} that is called “${name}”.` : `The writer ${did} ${name}.`;
 }
 
 /** Of an entry it made of the note. "Vera's marathon" is nothing the writer did. */
 const didThis = (title: string) => `The writer did this: ${title.trim().replace(/[.!?…]+$/, "")}.`;
 
-export const whenRequest = (text: string, links: readonly ExtractedLink[], aboutPhotos = false, towns: readonly ExtractedLink[] = [], titles: readonly string[] = []): AssistantRequest => ({
+export const whenRequest = (text: string, links: readonly ExtractedLink[], aboutPhotos = false, towns: readonly ExtractedLink[] = [], titles: readonly string[] = [], doubtful: readonly ExtractedLink[] = []): AssistantRequest => ({
   shape: "when",
   instructions: aboutPhotos ? LOOKING_BACK : INSTRUCTIONS,
-  text: `<note>\n${text}\n</note>\n<statements>\n${[...links.map((link) => statementOf(link, text, aboutPhotos, towns.includes(link))), ...titles.map(didThis)].map((line, at) => `${at + 1}. ${line}`).join("\n")}\n</statements>`,
+  text: `<note>\n${text}\n</note>\n<statements>\n${[...links.map((link) => statementOf(link, text, aboutPhotos, towns.includes(link), doubtful.includes(link))), ...titles.map(didThis)].map((line, at) => `${at + 1}. ${line}`).join("\n")}\n</statements>`,
 });
 
 /** "I promised him a hot dog", "he's flying in for it": the very words it goes by speak of something still to come. */
@@ -281,8 +284,8 @@ export interface OtherDays {
  * of the answer. `unsure` is who and what the note only names, and `towns` what
  * it speaks of like one: those need the answer to say that they were there, or
  * that you were. Of the towns `onTheWay` it is enough that the answer has them
- * on no other day. `titles` is what the entries are called. The rest is for a
- * long note. `company` is everybody of whom it is known already that you were
+ * on no other day. `doubtful` is what may be no title at all. `titles` is what
+ * the entries are called. The rest is for a long note. `company` is everybody of whom it is known already that you were
  * together: only an answer that has them on another day counts against those.
  * People are asked about by themselves then, since in one long list with
  * everything else more of them were there. `listed` is what no reading of the
@@ -299,10 +302,11 @@ export async function notThatDay(
     unsure = [],
     towns = [],
     onTheWay = [],
+    doubtful = [],
     titles = [],
     company = null,
     listed = [],
-  }: { aboutPhotos?: boolean; unsure?: readonly ExtractedLink[]; towns?: readonly ExtractedLink[]; onTheWay?: readonly ExtractedLink[]; titles?: readonly string[]; company?: readonly ExtractedLink[] | null; listed?: readonly ExtractedLink[] } = {},
+  }: { aboutPhotos?: boolean; unsure?: readonly ExtractedLink[]; towns?: readonly ExtractedLink[]; onTheWay?: readonly ExtractedLink[]; doubtful?: readonly ExtractedLink[]; titles?: readonly string[]; company?: readonly ExtractedLink[] | null; listed?: readonly ExtractedLink[] } = {},
 ): Promise<OtherDays> {
   // A note about nothing but its own day is only asked about its towns, unless it does not say how you were with somebody: "My cousin Vera ran the marathon".
   const mayBe = unsure.length > 0 || mayBeElsewhen(text) || links.some(({ role, medium }) => role === "with" && medium === null);
@@ -313,7 +317,7 @@ export async function notThatDay(
   const askAbout = async (some: readonly ExtractedLink[], entries: readonly string[]) => {
     if (some.length + entries.length === 0) return;
     const answer = await asker(assistant, transcript)
-      .ask(whenRequest(text, some, aboutPhotos, towns, entries), saidWhen)
+      .ask(whenRequest(text, some, aboutPhotos, towns, entries, doubtful), saidWhen)
       .catch((problem: AssistantProblem) => {
         if (!problem.invalid) throw problem;
         return null;

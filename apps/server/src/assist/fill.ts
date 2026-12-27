@@ -1,7 +1,7 @@
 import { type CheckedEntry, entrySave, type HeldUpDTO, type ReadLink } from "@forget-me-not/schema";
-import { and, asc, eq, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, ne, notExists, notInArray, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { asked, type AskedAbout, entryLinks, notes } from "../db/schema.ts";
+import { asked, type AskedAbout, entries, entryLinks, entrySources, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { faultOf, kindOf } from "../faults.ts";
 import { lookNext } from "../older.ts";
@@ -21,6 +21,7 @@ import { isNobody } from "./mentioned.ts";
 import { nameNext, NAMING_VERSION } from "./nameEarlier.ts";
 import { seeToLists } from "./onLists.ts";
 import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, type Trouble } from "./provider.ts";
+import { isCutWithin } from "./pieces.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
 import { seeToBirthdays } from "./seeToBirthdays.ts";
 import type { OwnTag } from "./tagging.ts";
@@ -44,9 +45,11 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 14;
+export const READING_VERSION = 15;
 /** The last one that was better at every sort of note. The one after it knows better what is called a favorite, and the next who is nobody. */
 const BETTER_AT_ALL = 12;
+/** The first that leaves two things in one entry when a sentence tells of both and nothing tells them apart. */
+const IN_ONE_PIECE = 15;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -267,6 +270,33 @@ async function withNobody(tx: DbOrTx): Promise<string[]> {
   return found.rows.filter(({ name, told, owner_id }) => isNobody(name, told, works.rows.flatMap((work) => (work.owner_id === owner_id ? [work.name] : [])))).map(({ note }) => note);
 }
 
+/** Recent notes that were cut in the middle of a sentence, with nothing on either half to tell them apart. */
+async function cutInTwo(tx: DbOrTx): Promise<string[]> {
+  const parts = await tx
+    .select({ note: notes, says: sql<string>`coalesce(${entries.body}, ${entries.title}, '')` })
+    .from(notes)
+    .innerJoin(entrySources, eq(entrySources.noteId, notes.id))
+    .innerJoin(entries, eq(entries.id, entrySources.entryId))
+    .where(
+      and(
+        eq(notes.readState, "done"),
+        lt(notes.readVersion, IN_ONE_PIECE),
+        eq(notes.status, "used"),
+        isNull(notes.given),
+        sql`${notes.day} >= current_date - ${READ_AGAIN_DAYS}::int`,
+        notExists(tx.select({ id: entryLinks.id }).from(entryLinks).where(and(eq(entryLinks.entryId, entries.id), ne(entryLinks.role, "mentioned")))),
+      ),
+    );
+  const cut = new Set<string>();
+  for (const { note, says } of parts) {
+    const others = parts.filter((other) => other.note.id === note.id && other.says !== says);
+    if (others.length === 0 || cut.has(note.id)) continue;
+    const words = await wordsOfNote(tx, note);
+    if (others.some((other) => isCutWithin(words, says, other.says))) cut.add(note.id);
+  }
+  return [...cut];
+}
+
 /**
  * Entries that were put together from recent notes of which one is to be read
  * again. None that you changed, or said yourself is one thing, and none with a
@@ -299,7 +329,7 @@ const joinedBefore = (others: readonly string[]) => sql`
  */
 export async function readBetter(db: DbOrTx): Promise<number> {
   return db.transaction(async (tx) => {
-    const others = await withNobody(tx);
+    const others = [...(await withNobody(tx)), ...(await cutInTwo(tx))];
     const joined = await tx.execute<{ id: string; owner_id: string }>(joinedBefore(others));
     let count = 0;
     for (const { id, owner_id } of joined.rows) {

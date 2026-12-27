@@ -11,7 +11,7 @@ import type { DayMaterial } from "./prompt.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
 import type { OwnTag } from "./tagging.ts";
-import { detailParts, partFor, putTag, tagParts, tagsIn } from "./tagParts.ts";
+import { calledBoth, detailParts, inOnePiece, partFor, putTag, tagParts, tagsIn } from "./tagParts.ts";
 import { checkWishes, type KnownList, linesThatAsk, oneListEach, wishRequest, withoutWishes } from "./wishes.ts";
 import { isNewIn, writtenSince } from "./writtenSince.ts";
 
@@ -124,12 +124,24 @@ export async function readNote(
   const { title, parts: found } = told === "" ? { title: null, parts: [] } : await readParts(assistant, { date, text: own }, log, { told, transcript, aboutPhotos });
   // "Lunch with Dana, then a film with Sam" is one sentence for two entries. Then each needs a title that is only about itself.
   const isShared = found.length > 1 && found.some(({ words }) => words === "");
-  const parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), details: [], words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
+  let parts = found.map(({ title: its, words, ...more }): NotePart => (isShared ? { title: its, body: words || null, tags: tagsIn(words, log.tags), details: [], words, links: more.links, where: more.where, setAside: more.setAside } : whatIs(words, its, more)));
+  /** What each was called, also where its few words are its title now. */
+  const called = new Map(parts.map((part, at) => [part, found[at]?.title || null]));
   if (parts.length === 0) parts.push(whatIs(own, title));
 
   // Of a note that is all about when a birthday is, only a tag of their own can be right, such as "birthdays".
   const toTag = writtenSince(about || rest, before);
   if (toTag !== "") await tagParts(assistant, toTag, parts, log.inUse, transcript, { aboutPhotos, isOwnOnly: about === "" });
+  parts = inOnePiece(own, parts, (one, other) => {
+    const its = calledBoth(called.get(one) ?? null, called.get(other) ?? null, own);
+    const part = whatIs(`${one.words} ${other.words}`, its, { where: one.where ?? other.where, setAside: [...one.setAside, ...other.setAside] });
+    part.tags = [...new Set([...one.tags, ...other.tags])];
+    called.set(part, its);
+    return part;
+  });
+  // "Morning in the workshop": the reading knew that it was one thing.
+  const [only] = parts;
+  if (only && title && parts.length < found.length && parts.length === 1 && only.body !== null) only.title = title;
   // "Dana gave me a scarf. Put it on my gifts list."
   for (const { before: told, tag } of logged) {
     const part = told === null ? undefined : (partFor({ tag, words: told }, parts) ?? parts.at(-1));

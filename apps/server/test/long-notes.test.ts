@@ -188,6 +188,11 @@ describe("a long note", () => {
     const parts = async (sentence: string) => (await read(`${sentence} ${REST}`, { entries: [form("Listened to Blue", { works: [work("Blue", "album")] })], named: { music: ["Blue"] }, things: [["Worked from home", "Worked from home"]] })).words;
     expect(await parts("Worked from home, with Blue on repeat.")).toHaveLength(1);
     expect(await parts("Worked from home, and then listened to Blue in the bath.")).toEqual(["Worked from home,", `and then listened to Blue in the bath. ${REST}`]);
+    // Whoever was along for what came next is in the part with it, and not in one of their own.
+    const lake: Lined = { entries: [form("An evening at the lake", { people: ["Dana"], how: "in_person" })], named: { people: ["Dana"] }, things: [["Filled in the forms", "Did the forms"], ["then swam", "Swam until dark"]] };
+    const { words, titles } = await read(`Filled in the forms, then swam with Dana until dark. ${REST}`, lake);
+    expect(words).toEqual(["Filled in the forms,", `then swam with Dana until dark. ${REST}`]);
+    expect(titles).toEqual(["Did the forms", "Swam until dark"]);
   });
 
   it("is one part where two headings are about the same thing, and has no more parts than its length bears", async () => {

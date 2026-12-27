@@ -1,7 +1,7 @@
 import type { SaidWhen } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
-import { hinted, type OwnTag, partOfTag, whichFit, whichTags } from "../src/assist/tagging.ts";
+import { hinted, type OwnTag, partOfTag, runsInto, whichAlso, whichFit, whichTags } from "../src/assist/tagging.ts";
 
 /** What a note is tagged with: the model picks, looks at it once more, and rules have the last word. */
 
@@ -113,11 +113,12 @@ describe("what a note is tagged with", () => {
   });
 
   it("asks about what it read past, when the words nearly always mean a tag", async () => {
-    const asks = async (text: string) => /<statements>\n([\s\S]*?)\n</.exec((await tags(text)).asked.find(({ shape }) => shape === "when")?.text ?? "")?.[1] ?? null;
+    // Each by itself: beside something that the note is plainly about, the model says no to it once more.
+    const asks = async (text: string) => (await tags(text)).asked.flatMap(({ shape, text: request }) => (shape === "when" ? [/<statements>\n([\s\S]*?)\n</.exec(request)?.[1]] : [])).join("\n") || null;
     const party = "1. The writer was at a party or a celebration.";
     const present = "1. Somebody was given a present, or the writer bought one.";
     // On such a day there may be presents, too.
-    for (const text of ["Sarah's bday dinner, huge mess", "Birthday for Chloe, loud but fun", "Aisha's B-day, took her out", "Mom's 60th. Dad cried."]) expect(await asks(text), text).toBe(`${party}\n${present.replace("1.", "2.")}`);
+    for (const text of ["Sarah's bday dinner, huge mess", "Birthday for Chloe, loud but fun", "Aisha's B-day, took her out", "Mom's 60th. Dad cried."]) expect(await asks(text), text).toBe(`${party}\n${present}`);
     expect(await asks("Leo's birthday is on Friday")).toBe(present);
     // This one is a present without asking.
     for (const text of ["Got a card for Mom's birthday", "Walked by Dana's 3rd floor window"]) expect(await asks(text), text).toBeNull();
@@ -460,6 +461,58 @@ describe("what a note is tagged with", () => {
     const all = await tags(parts.join(" "), [], own, {}, [], alone, parts);
     expect(all.found).toEqual([{ words: parts[0], tag: "balcony" }]);
     expect((await tags(parts.join(" "), [], own, {}, [], () => [], parts)).asked.map(({ shape }) => shape)).toEqual(["about", "tags"]);
+  });
+
+  it("knows which other parts of a note the words for a tag are about", () => {
+    const its = ["Sanded the shelves before breakfast", "then put up the brackets in the hallway, one of them crooked. The varnish is still wet.", "Lunch with Dana at the pier."].map((words) => ({ words }));
+    expect(runsInto("Sanded the shelves before breakfast then put up the brackets", its, 0)).toEqual([1]);
+    expect(runsInto("Sanded the shelves before breakfast then put up the brackets", its, 1)).toEqual([0]);
+    // A small model leaves some of it out.
+    expect(runsInto("Sanded the shelves before... put up the brackets in the hallway, Lunch with Dana", its, 1)).toEqual([0, 2]);
+    expect(runsInto("Sanded the shelves before breakfast", its, 0)).toEqual([]);
+    expect(runsInto("put up the brackets in the hallway", its, 1)).toEqual([]);
+    // Two words, or some that stand everywhere, only happen to be there.
+    expect(runsInto("Sanded shelves, brackets, and it is all in the way", its, 1)).toEqual([]);
+  });
+
+  it("asks a part by itself whether a tag that is on another is right for it too", async () => {
+    const part = "Omar brought us a rug for the hallway";
+    const also = async (tags: string[], when: Record<string, SaidWhen["when"] | null> = {}, own: OwnTag[] = [], fits: string[] = [], copied = "") => {
+      const { assistant, asked } = standIn({ when, fits, copied });
+      return { got: await whichAlso(assistant, part, tags, own), asked };
+    };
+    const { got, asked } = await also(["gift", "home"], { present: "today" });
+    expect(got).toEqual(["gift"]);
+    expect(asked.map(({ shape }) => shape)).toEqual(["when"]);
+    expect(asked[0]?.text).toContain(`<note>\n${part}\n</note>`);
+    expect(asked[0]?.text).not.toContain("Lunch");
+    // No answer is no yes, and neither is what only sounds like a present.
+    expect((await also(["gift"], { present: null })).got).toEqual([]);
+    expect((await also(["gift"], { present: "today" }, [], [], "might get us a rug")).got).toEqual([]);
+    // One of their own goes by what it was used for, and one they say the purpose of was asked about before.
+    const own = [{ name: "garden", before: ["The tomatoes are in the ground"] }, { name: "birds", about: "birds I saw", before: [] }, { name: "gift", about: "presents I gave", before: [] }];
+    const theirs = await also(["garden", "birds", "gift"], { present: "today" }, own, ["garden"]);
+    expect(theirs.got).toEqual(["garden"]);
+    expect(theirs.asked.map(({ shape }) => shape)).toEqual(["fits"]);
+    expect((await also(["birds"], {}, own)).asked).toEqual([]);
+  });
+
+  it("keeps what else of a note says the same tag", async () => {
+    const text = "Got Ruth a lamp. The ferry was late again and full of bikes. Omar brought us a rug.";
+    const { found } = await tags(text, [{ words: "Got Ruth a lamp", tag: "gift" }, { words: "Omar brought us a rug", tag: "gift" }, { words: "got Ruth a lamp", tag: "gift" }]);
+    expect(found).toEqual([{ words: "Got Ruth a lamp", tag: "gift", also: ["Omar brought us a rug"] }]);
+  });
+
+  it("asks whenever something is getting better, or does somebody good", () => {
+    const isHealth = (text: string) => hinted(text).some(({ tag }) => tag === "health");
+    for (const text of ["The new splint is finally helping my wrist", "The tape eased my rib cage a little", "Sat in the sun, and my left shoulder feels a lot better", "My ankle is healing slowly", "Dad's knee has been getting worse", "An hour on the bench did my back good", "The cold soothes my throat"]) expect(isHealth(text), text).toBe(true);
+    for (const text of ["Omar helped my mother up the ladder", "The boathouse is on the back road", "Did my hands get cold out there", "That will help my chances", "My back yard looks better with a fence", "He gave me a hand with the boat", "The steps to the tower are hard on my legs"]) expect(isHealth(text), text).toBe(false);
+  });
+
+  it("asks whenever somebody did what people do in a gym", () => {
+    const isExercise = (text: string) => hinted(text).some(({ tag }) => tag === "exercise");
+    for (const text of ["Forty push-ups on the jetty", "Pull ups and squats before breakfast", "Went for a short run along the canal", "Went on a long bike ride to the pier", "Strength training at noon", "Jogged to the ferry and back"]) expect(isExercise(text), text).toBe(true);
+    for (const text of ["Went for a drive along the canal", "The weights of the old clock are gone", "He squatted by the kiln", "Went for a new fence"]) expect(isExercise(text), text).toBe(false);
   });
 
   it("puts on nothing that you said the purpose of when the answer makes no sense", async () => {
