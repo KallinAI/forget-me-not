@@ -7,8 +7,9 @@ import {
   useAudioRecorder,
   useAudioRecorderState,
 } from "expo-audio";
+import { usePreventRemove } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Linking, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, BackHandler, Linking, StyleSheet, Text, View } from "react-native";
 import { space, useTheme } from "@/lib/theme";
 import { useWhereAndWhen } from "./hooks";
 import { queue } from "./queue";
@@ -101,6 +102,37 @@ export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined
       setProblem(errorMessage(error));
       setPhase("failed");
     }
+  }
+
+  // Going back would throw away what was said so far, so it is asked about.
+  const letGo = usePreventRemove(phase === "recording", askFirst);
+  // The router does not hear of it when the widget opened this page and there is none under it.
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      askFirst();
+      return true;
+    });
+    return () => listener.remove();
+  }, [phase, day]);
+
+  function askFirst() {
+    Alert.alert(
+      "You are still recording",
+      "What you said so far is not saved yet.",
+      [
+        { text: "Discard", style: "destructive", onPress: discard },
+        { text: "Keep recording", style: "cancel" },
+        { text: "Stop and save", onPress: () => void stopAndKeep() },
+      ],
+      { cancelable: true },
+    );
+  }
+
+  function discard() {
+    setPhase("starting");
+    letGo();
+    onDone(false);
   }
 
   function again() {
