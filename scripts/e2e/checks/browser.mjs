@@ -1,4 +1,4 @@
-// What a browser adds to the pages: its Back button, windows of any size, and addresses that somebody types. In a real browser.
+// What a browser adds to the pages: its Back button, windows of any size, the name on its tab, and addresses that somebody types. In a real browser.
 //   node browser.mjs <base> <email> <stack log> <shots folder>
 import { createHash, randomUUID } from "node:crypto";
 import { open } from "./session.mjs";
@@ -136,6 +136,23 @@ await page.waitForTimeout(500);
 await page.keyboard.type("November", { delay: 10 });
 say("the question for a tag in the log can be answered without a tap on it", await has(box("Which tag?"), "November"), await box("Which tag?").inputValue());
 await page.setViewportSize({ width: 1280, height: 900 });
+
+// ── What the tab is called ────────────────────────────────────────────────
+const tab = (name) => until(async () => (await page.title()) === name, 40);
+const nell = randomUUID();
+await save("Rowing", "2018-10-14", { newThings: [{ id: nell, kind: "person", name: "Nell Brandt" }], links: [{ thingId: nell, role: "with", detail: { medium: "in_person" } }] });
+await page.goto(base, { waitUntil: "networkidle" });
+say("the tab of the start page has the name of the app", await tab("Forget Me Not"), await page.title());
+await link("Search your log").first().click();
+say("in the log it says so", await tab("Your log · Forget Me Not"), await page.title());
+await page.getByRole("link", { name: /Open Nell Brandt$/ }).filter({ visible: true }).first().click();
+say("on somebody's page it is their name", await tab("Nell Brandt · Forget Me Not"), await page.title());
+await back();
+say("and back in the log the log again", await tab("Your log · Forget Me Not"), await page.title());
+for (const [path, name] of [["/tag/outside", "#outside"], ["/day/2018-10-14", "Sun, Oct 14, 2018"], ["/import", "Import and export"], ["/nonsense", "No such page"]]) {
+  await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+  say(`opened by its address it says “${name}”`, await tab(`${name} · Forget Me Not`), await page.title());
+}
 
 // ── An address that leads nowhere ─────────────────────────────────────────
 const nowhere = "There is no page at this address.";

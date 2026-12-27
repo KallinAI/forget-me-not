@@ -106,11 +106,13 @@ await box("Notes").fill("Likes rye bread, and walks everywhere");
 await loseLogin();
 await comeBack();
 say("coming back to the tab is enough to hear that the login ended", await loginIsUp() && await seen(ENDED));
+say("and the tab does not say any more whose page it was", (await page.title()) === "Forget Me Not", await page.title());
 // Whatever the page was reading would be tried once more by now, and fail.
 await page.clock.fastForward(3000);
 await page.waitForTimeout(500);
 await context.addCookies(login);
 await comeBack();
+say("the tab has the name of the page again", await until(async () => (await page.title()) === "Nell Brandt · Forget Me Not", 20), await page.title());
 say("a half-written change is still open afterwards, and the page has no complaint", await until(async () => (await emailBox.count()) === 0 && (await box("Notes").inputValue().catch(() => "")) === "Likes rye bread, and walks everywhere") && !(await has(DID_NOT_GO)));
 await button("Save").click();
 say("and can be saved", await until(async () => (await box("Notes").count()) === 0) && await seen("Likes rye bread, and walks everywhere"));

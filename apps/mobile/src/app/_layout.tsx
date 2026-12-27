@@ -6,7 +6,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { BackHandler, Modal } from "react-native";
+import { BackHandler, Modal, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation, useDesktop } from "@/components/Navigation";
 import { OneTap } from "@/components/OneTap";
@@ -36,6 +36,16 @@ const queryClient = new QueryClient({
 export default function RootLayout() {
   const pagesOf = useWhosePages();
   return <QueryClientProvider client={queryClient}><PagesOf.Provider value={pagesOf}><OneTap><App /></OneTap></PagesOf.Provider></QueryClientProvider>;
+}
+
+const NAME = "Forget Me Not";
+
+/** Gives the browser's tab the title of the page that shows, and so its history and a bookmark. The router leaves that to the app. */
+function TabTitle({ page }: { page: string | undefined }) {
+  useEffect(() => {
+    if (Platform.OS === "web") document.title = page && page !== NAME ? `${page} · ${NAME}` : NAME;
+  }, [page]);
+  return null;
 }
 
 function App() {
@@ -110,9 +120,16 @@ function App() {
               headerShadowVisible: false,
               contentStyle: { backgroundColor: theme.background },
             }}
+            layout={({ state, descriptors, children }) => (
+              <>
+                {/* The login page over a page does not say whose that is. */}
+                <TabTitle page={underLogin ? undefined : descriptors[state.routes[state.index]?.key ?? ""]?.options.title} />
+                {children}
+              </>
+            )}
           >
             <Stack.Protected guard={pagesAreOpen}>
-              <Stack.Screen name="index" options={{ title: "Forget Me Not", headerShown: false }} />
+              <Stack.Screen name="index" options={{ title: NAME, headerShown: false }} />
               <Stack.Screen name="log" options={{ title: "Your log" }} />
               <Stack.Screen name="day/[date]" options={{ title: "Day" }} />
               <Stack.Screen name="questions" options={{ title: "Questions" }} />
