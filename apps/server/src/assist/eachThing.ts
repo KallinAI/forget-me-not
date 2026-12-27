@@ -80,7 +80,7 @@ const TO_SOMEONE = /\b(?:him|her|them)(?=\s+(?:an?|the|some|n|and|&|\+|two|three
 const FROM_SOMEONE = /\b(?:he|she|they)\s+(?:(?:n|and|&|\+)\s+\p{L}+\s+|\p{L}+\s+)?(?:gave|got|brought|sent|made|had|knit(?:ted)?|bought|slipped|handed)\b/iu;
 /** "From the both of us", "he got us a weekend away": that is us, and not me and whoever else comes up. */
 export const FROM_US = /\b(?:(?:from|off) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all) of )?us(?! (?:and|n|&|\+))|we(?:['’](?:ve|d)| have| had)? (?:(?:all|both|also|just|finally) )?(?:g(?:av|iv)en?|got|bought|brought|made|built|sent|knit(?:ted)?|found|ordered|chose|picked))(?!\p{L})/iu;
-export const TO_US = /\b(?:for|to|g(?:av|va)e|got|gets?|sent|mailed|left|brought|bought|made|knit(?:ted)?|handed|slipped) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all) of )?us(?! (?:and|n|&|\+))(?!\p{L})/iu;
+export const TO_US = /\b(?:for|to|g(?:av|va)e|got|gets?|sent|mailed|left|brought|bought|made|knit(?:ted)?|handed|slipped) (?:the )?(?:(?:all )?(?:both|two|three|four|five|all|each|every(?: single)? one|everyone) of )?us(?! (?:and|n|&|\+))(?!\p{L})/iu;
 /** "We brought Ruth a fern, a jar of honey, and built a shelf": whoever a list begins with gave all of it, up to where somebody else gives something. */
 const GIVES = /(?<!\p{L})(\p{L}+)(?:['’](?:ve|d|s))?\s+(?:(?:have|had|has|all|both|also|just|finally|then)\s+)*(?:g(?:av|iv)en?|got|bought|brought|made|built|sent|knit(?:ted)?|found|ordered|chose|picked)(?!\p{L})/giu;
 const isOnOurList = (thing: string, text: string) => {
@@ -108,7 +108,7 @@ const HANDED_ON = "(?:g(?:av|va|iv)en?|got|bought|brought|made|built|sent|mailed
  */
 function besideIt(thing: string, text: string, people: readonly string[]): { from: string[]; to: string[]; isAll: boolean } {
   const names = [...people].sort((a, b) => b.length - a.length);
-  const one = `(?:(?:my|our)\\s+(?:\\p{L}+\\s+)?)?(?:${[...names.map(literally), "me", "us"].join("|")})(?!\\p{L}|['’]\\p{L})`;
+  const one = `(?:(?:(?:the\\s+)?(?:both|two|three|four|five|all|each)|every(?:\\s+single)?\\s+one)\\s+of\\s+)?(?:(?:my|our)\\s+(?:\\p{L}+\\s+)?)?(?:${[...names.map(literally), "me", "us"].join("|")})(?!\\p{L}|['’]\\p{L})`;
   const some = `(${one}(?:(?:\\s*,\\s*${one})*\\s*(?:and|n|&|\\+)\\s*${one})?)`;
   // "From me and Dad" does not go on with "his watch from Mom", and "from Ruth and Omar" not with "gave me tulips".
   const others = `${some}(?!\\s+(?:${HANDED_ON}|had|has|was|is|came|loved|his|her|their|my|our|an?|the|some|two|three|\\d+)(?!\\p{L}))`;
@@ -210,7 +210,8 @@ export function checkEach(each: z.infer<typeof saidOfEach>["each"], flat: readon
       for (const [end, other, sure, isAll] of [[from, to, beside.from, beside.isAll], [to, from, beside.to, true]] as const) {
         const said = goes.get(end) ?? [];
         if (sure.length === 0 || (!isAll && said.some((one) => sure.some((its) => isSame(one, its))))) continue;
-        goes.set(end, sure.map((its) => said.find((one) => isSame(one, its)) ?? its)).set(other, (goes.get(other) ?? []).filter((one) => !sure.some((its) => isSame(one, its))));
+        // "Got each of us a sled" is for us, whatever the answer has. Of a name the answer may know more.
+        goes.set(end, sure.map((its) => (ME_OR_US.has(its) ? its : (said.find((one) => isSame(one, its)) ?? its)))).set(other, (goes.get(other) ?? []).filter((one) => !sure.some((its) => isSame(one, its))));
       }
     }
 

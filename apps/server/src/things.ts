@@ -45,6 +45,8 @@ export interface NamedThing {
   placeId: string | null;
   /** Somebody everyone has heard of, like the author of a book, and nobody you know. Said where the caller looks at that. */
   isPublic?: boolean;
+  /** A brother, a mother-in-law or a partner, who needs no last name. Said where the caller looks at that. */
+  isClose?: boolean;
 }
 
 /**

@@ -1,9 +1,10 @@
-import { fittingTags, noteAbout, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@forget-me-not/schema";
+import { daysBetween, fittingTags, holidayIn, holidaysSaid, isDay, noteAbout, type NotedTag, notedTags, type SaidWhen, saidWhen, TAG_STARTERS } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
+import { ANIMAL } from "./carsAndPets.ts";
 import { DISHES, EATEN, NO_PRESENT } from "./given.ts";
 import type { TagWithDetails } from "./held.ts";
 import { norm, SMALL, words } from "./match.ts";
-import { isMachine, NIGHT_AND_DAY } from "./oldNoteRules.ts";
+import { isMachine, isTheCar, NIGHT_AND_DAY } from "./oldNoteRules.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
 import { RELATION } from "./relations.ts";
@@ -252,8 +253,17 @@ const HEALS = new RegExp(
   "iu",
 );
 
+/** "Shoulder was a 3 out of 10", "my knee is down to a 2/10". */
+const OUT_OF_TEN = new RegExp(
+  `(?:(?:^|[.!?;:,(\\n]\\s*|(?<!\\p{L})(?:and|but|the|left|right)\\s+)|(?<!\\p{L})${WHOSE}\\s+(?:\\p{Ll}+\\s+)?)${BODY}(?:\\s+pain)?\\s+(?:(?:was|is|were|are|felt|feels|stayed|still|now|only|just|maybe|about|around|like|at|down to|up to|an?|solid)\\s+){1,6}\\d(?:\\.\\d)?\\s?(?:/|out of)\\s?10(?!\\d)`,
+  "iu",
+);
+
 /** "Caught a cold", "Omar gave me his cold", but not "had a cold beer" or "it got cold". */
 const A_COLD = /\b(?:caught|have|has|had|got|getting|with|gave (?:me|us|everybody)) (?:a|another|the same|his|her|their|that) (?:(?:bad|nasty|head|awful|terrible|summer) )?cold(?=\s*(?:$|[.!?;:,)\n]|(?:but|so|from|since|again|too|that|which|now|for|all|on|in|at|after|this|last|right)\b))/iu;
+
+/** "Dropped Pearl off for new tires": a car that goes by a name is still the car. */
+const carIn = (words: string, text = words): string | undefined => [...words.matchAll(/(?<![\p{L}'’])\p{Lu}\p{Ll}+/gu)].map(([name]) => name).find((name) => isTheCar(name, text));
 
 type Hint = RegExp | ((text: string) => string | undefined);
 /**
@@ -268,6 +278,7 @@ const HINTS: Record<string, Hint | Hint[]> = {
     HURTS,
     HURT,
     HEALS,
+    OUT_OF_TEN,
     A_COLD,
   ],
   exercise:
@@ -278,7 +289,13 @@ const HINTS: Record<string, Hint | Hint[]> = {
     /\b(?:[Dd]rove|[Tt]ook (?:the|a) (?:\p{Ll}+ )?(?:train|bus|ferry|boat|plane)) (?:(?:up|down|over|out|all the way) )?to (?:the )?(?!(?:Mom|Mum|Dad|Grandma|Grandpa)(?!\p{L}))\p{Lu}\p{L}+(?![\p{L}'’])/u,
   ],
   home: /\b(?:landlord|plumber|electrician|furnace|radiator|water heater|leak\p{L}*|movers|(?:help(?:ed)? me|started|been|finished) pack(?:ing)?|the lease|boxes|the lobby|the laundry room|the stairwell|doorman|smoke (?:alarm|detector)|the super)\b/iu,
-  car: /\b(?:mechanic|oil change|tires?|transmission|brakes|(?:my|our) car|the car (?:is|was|needs|broke|wouldn['’]?t|won['’]?t))\b/i,
+  car: [
+    /\b(?:mechanic|oil change|tires?|transmission|brakes|(?:my|our) car|the car (?:is|was|needs|broke|wouldn['’]?t|won['’]?t))\b/i,
+    // What only a car has or gets, also where nobody calls it one.
+    /\b(?:alternator|muffler|windshield|odometer|catalytic converter|jumper cables|car battery|spark plugs?|check engine|mpg|smog check|emissions test|tow(?:ed| truck)|(?:car|auto) (?:repair|shop|insurance|registration|wash)|(?:parking|speeding|red[- ]light) ticket|(?:fe(?:d|ed)|feeding) the (?:parking )?meter|the meter (?:(?:had|has|was) )?(?:expired|ran out|run out)|(?:gave|give|got|needs?|needed) (?:(?:me|us|him|her|them|it) )?a jump(?! (?:rope|scare|shot|ball)))\b/i,
+    /(?<!\b(?:washer|dryer|dishwasher|machine|mower|blower|computer|laptop|pc|printer|game|movie|film|show|app|generator|stove|grill|class|meeting)\s)\b(?:would|wo)n['’]?t (?:even )?start\b(?! (?:until|till|before|at|for|on)\b)/i,
+    (text) => carIn(text),
+  ],
   money: /\b(?:taxes|a loan|mortgage|refund)\b/i,
   pet: /\b(?:puppy|kitten|litter box|leash|the dog park)\b/i,
   cooking: [
@@ -321,10 +338,21 @@ const HINTS: Record<string, Hint | Hint[]> = {
   news: /\b(?:is engaged|got engaged|pregnant|passed away|getting married|laid off|had (?:the|a|her) baby)\b/i,
 };
 
+/** "The oars Omar got me for Christmas": what somebody was given something for. */
+const GIVEN_FOR_ONE = /(?<!\p{L})(?:got|gave|gotten|given|bought|sent|knit(?:ted)?|made)\s+(?:me|us|him|her|them|(?:my|our|his|her|their)\s+\p{L}+|\p{Lu}\p{L}+)(?!\p{L})[^.!?;\n]{0,80}?\sfor (?:last )?(?:christmas|xmas|hanukkah|easter|valentine['’]?s(?: day)?|diwali|eid)(?!\p{L})(?!\s+(?:dinner|lunch|brunch|breakfast|eve|day|morning|party)(?!\p{L}))/giu;
+/** Told in March, that is no holiday. In December it is, and so it is on the day after. */
+function isLongOver(words: string, day: string): boolean {
+  const named = holidaysSaid(words);
+  if (!isDay(day) || named.length === 0) return false;
+  const isNear = (from: string, to: string) => daysBetween(day, from) <= 45 && daysBetween(to, day) <= 3;
+  return !named.some((holiday) => [-1, 0, 1].map((years) => holidayIn(holiday, Number(day.slice(0, 4)) + years)).some(({ from, to }) => isNear(from, to)));
+}
+/** The signs of a present other than that it is a birthday or Christmas. */
+const PRESENTS = [HINTS.gift ?? []].flat().filter((hint) => hint !== A_DAY);
 const signOf = (hints: Hint | Hint[], text: string) => [hints].flat().reduce<string | undefined>((found, hint) => found ?? (typeof hint === "function" ? hint(text) : hint.exec(text)?.[0]), undefined);
-export const hinted = (text: string): NotedTag[] =>
+export const hinted = (text: string, day = ""): NotedTag[] =>
   Object.entries(HINTS).flatMap(([tag, hints]) => {
-    const said = signOf(hints, text);
+    const said = signOf(hints, tag === "holiday" ? text.replace(GIVEN_FOR_ONE, (its) => (isLongOver(its, day) ? " " : its)) : text);
     return said ? [{ words: said, tag }] : [];
   });
 
@@ -388,7 +416,7 @@ const goesOn = (text: string, words: string) => (words !== "" && !/[.!?]$/.test(
  * get that cabin for Mom's birthday".
  */
 const isOnlyTheDay = (text: string, { words, when }: Pick<SaidWhen, "when" | "words">) =>
-  signOf([HINTS.gift ?? []].flat().filter((hint) => hint !== A_DAY), text) === undefined &&
+  signOf(PRESENTS, text) === undefined &&
   (SOUNDS_LIKE.gift?.(words, text) ||
     !/\p{L}{3}/u.test(words.replace(new RegExp(A_DAY, "giu"), "").replace(/(?<!\p{L})(?:happy|merry|today|tonight|he|she|they|was|for \p{L}+|\p{L}+['’]s)(?!\p{L})/giu, "")) ||
     isIdea(words + goesOn(text, words.trim())) ||
@@ -407,16 +435,43 @@ const onlyOnceBack = (words: string, text: string) => {
 /** Unpacking a suitcase says nothing about the home it is done in. Boxes do, and furniture. */
 const UNPACKING = /\b(?:un)?pack(?:ed|ing|s)?\b/i;
 const MOVING_IN = /\b(?:box(?:es)?|mov(?:e|ed|ing|ers?)|kitchen|furniture|shel(?:f|ves)|dishes|(?:new|the|our|my) (?:place|apartment|flat|house|condo|room))\b/i;
+/** Whether the writer has no part in some words. In "my sister is away" only the sister is theirs. */
+const isWithoutMe = (words: string) => !/\b(?:i|we|me|us|our|my)\b/i.test(words.replace(new RegExp(`\\b(?:my|our) (?:\\p{Ll}+ )?${RELATION}(?:['’]s)?(?!\\p{L})`, "giu"), ""));
+
+const AWAY_FOR_WORK = /\b(?:for (?:her |his |their )?work|on business|(?:for |on )an? (?:\p{L}+ )?(?:work|business) trip)\b/iu;
+const IS_AWAY = "(?:['’]s|['’]re|['’]ll| is| are| was| were| has| had| will| left| went| flew| drove| goes| gets| got| travel(?:s|l?ed))";
+/** "She's", "Omar flew", "my sister is", and not "Flew". */
+const SOMEBODY_IS = new RegExp(`(?<!\\p{L})(?:(?:[Hh]e|[Ss]he|[Tt]hey)|(?:[Mm]y|[Oo]ur) (?:\\p{Ll}+ )?${RELATION}|(?!(?:It|This|That|There|Today|Tonight|Work|\\p{Lu}\\p{L}+day)(?!\\p{L}))\\p{Lu}\\p{L}+)${IS_AWAY}(?!\\p{L})`, "u");
+/** "Omar is in Duluth for work until Friday": that is Omar's job, and all that the words have to do with one. */
+const isTheirWork = (words: string) => {
+  const away = AWAY_FOR_WORK.exec(words);
+  if (!away) return false;
+  const clause = words.slice(0, away.index).split(/[.!?;,\n]|\b(?:while|because|since|but|and|so|when|that|though)\b/i).at(-1) ?? "";
+  return SOMEBODY_IS.test(clause) && isWithoutMe(clause) && !JOB.test(words.replace(away[0], ""));
+};
+
+/** "Out with his dog", "my sister's cat", and not "it's a cat". */
+const THEIR_PET = new RegExp(`(?<!\\p{L})(?:his|her|their|(?:(?:my|our|the) )?(?!(?:it|that|there|here|what|who|he|she|let|today|tonight|where|everyone|everybody)['’])\\p{L}+(?:['’]s|s['’])) (?:\\p{L}+ ){0,2}?${ANIMAL}s?(?!\\p{L})`, "iu");
+/** "Walked Dana's dog while she was away": then it was as good as yours for a day. */
+const LOOKED_AFTER = /^\W*(?:(?:and|then|also|just|finally|still|been|out)\s+)*(?:(?:dog|cat|pet)[- ]?s(?:at|itting)|look(?:ed|ing) after|watch(?:ed|ing)|walk(?:ed|ing)|fed|feeding|took|taking)\b/i;
+const isTheirPet = (words: string) => THEIR_PET.test(words) && isWithoutMe(words) && !LOOKED_AFTER.test(words);
+const OF_AN_ANIMAL = new RegExp(`(?<!\\p{L})(?:${ANIMAL}s?|vet|paws?|fur|leash|litter)(?!\\p{L})`, "iu");
+
+/** "Started a book on running", and nobody ran. */
+const ABOUT_A_WORK = /\b(?:(?:audio)?books?|novel|memoir|read(?:ing)?|chapters?|podcasts?|episodes?|documentar(?:y|ies)|movie|film|show|series)\b/i;
+const MOVED = /\b(?:ran|jogg(?:ed|ing)|swam|biked|biking|hik(?:ed|ing)|rowed|rowing|cycled|cycling|skied|climbed|lift(?:ed|ing)|walk(?:ed|ing)|(?:my|an?|the|our) (?:\p{Ll}+ )?(?:run|jog|swim|ride|hike|walk|workout)|miles?|laps?|km|\d+k|gym|treadmill|elliptical|rower|work(?:ed|ing) out|yoga|weights)\b/u;
+const isOnlyRead = (words: string) => ABOUT_A_WORK.test(words) && !MOVED.test(words.replace(/\b(?:about|on|of) (?:\p{L}+ )?\p{L}+ing\b/gu, ""));
 /** What only sounds like it, going by the words that were copied for it. */
 const SOUNDS_LIKE: Record<string, (words: string, text: string) => boolean> = {
   cooking: (words) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || ((THEIR_DISH.test(words) || (ATE.test(words) && !AT_THE_STOVE.test(words))) && !COOKED.test(words)),
   home: (words) => (/\b(?:she|he|they) (?:needs?|wants?|has|have)\b/i.test(words) && !/\b(?:i|we|my|our|me|us)\b/i.test(words)) || (UNPACKING.test(words) && !MOVING_IN.test(words)),
-  exercise: (words, text) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || isRunning(words, text),
+  exercise: (words, text) => (BY_OTHERS.test(words) && !BY_ME.test(words)) || isRunning(words, text) || isOnlyRead(words),
   travel: onlyOnceBack,
-  work: (words) => (words.replace(COMMUTE, "") !== words && !JOB.test(words.replace(COMMUTE, ""))) || (ON_THE_PHONE.test(words) && !MY_JOB.test(words)),
+  work: (words) => (words.replace(COMMUTE, "") !== words && !JOB.test(words.replace(COMMUTE, ""))) || (ON_THE_PHONE.test(words) && !MY_JOB.test(words)) || isTheirWork(words),
   health: (words) => /\bsick (?:of|and tired of)\b/i.test(words),
   gift: (words) => (/\b(?:my|our)sel(?:f|ves)\b/i.test(words) && !/\b(?:presents?|gave|for (?:his|her|their))\b/i.test(words)) || NOT_GIVEN(words) || (/^(?:i |we )?(?:just |all )?(?:called|phoned|rang|texted|visited|wished|sang)\b/i.test(words) && !HANDED_OVER.test(words)) || ONLY_WHOSE.test(words),
   car: (words) => /\b(?:bikes?|bicycle|scooter|stroller)\b/i.test(words) && !/\bcar\b/i.test(words),
+  pet: (words, text) => isTheirPet(words) || (carIn(words, text) !== undefined && !OF_AN_ANIMAL.test(words)),
   party: (words) => /\b(?:neighbou?rs?|upstairs|downstairs|next door)\b/i.test(words) && !/\b(?:we|i|us|me|invited)\b/i.test(words),
 };
 
@@ -500,7 +555,7 @@ export async function whichTags(
   text: string,
   own: readonly OwnTag[],
   transcript: StoredExchange[] = [],
-  { parts = [], aboutPhotos = false, isTitled = false }: { parts?: readonly string[]; aboutPhotos?: boolean; isTitled?: boolean } = {},
+  { parts = [], aboutPhotos = false, isTitled = false, day }: { parts?: readonly string[]; aboutPhotos?: boolean; isTitled?: boolean; day?: string } = {},
 ): Promise<FoundTag[]> {
   const asking = asker(assistant, transcript);
   const { ask } = asking;
@@ -518,7 +573,7 @@ export async function whichTags(
   const fits = new Map(mine.map(({ name }, at) => [name, fitting?.reply.tags.find(({ number }) => number === at + 1)]));
   /** "Drove up to Duluth" that has a tag "trip" of theirs needs no "travel" besides. */
   const isCovered = (words: string) => first.some((one) => fits.has(one.tag) && fits.get(one.tag)?.fits !== false && close(one.words).includes(close(words)));
-  const missed = hinted(text).flatMap(({ words, tag }) => {
+  const missed = hinted(text, day).flatMap(({ words, tag }) => {
     const its = known.find(({ name }) => norm(name) === tag);
     return its && !first.some((one) => one.tag === its.name) && !isCovered(words) ? [{ words, tag: its.name }] : [];
   });
@@ -539,7 +594,7 @@ export async function whichTags(
       // Of three presents in a note one may have been given long before, and the tag is right for the others.
       const others = said.filter(({ tag, words }) => tag === one.tag && !close(words).includes(close(its.words)) && !close(its.words).includes(close(words)));
       const isOneOfThem = others.length > 0 && others.length < said.filter(({ tag }) => tag === one.tag).length;
-      const isMore = isGift && its.words.trim() !== "" && text.includes(its.words) && hinted(text.replace(its.words, " … ")).some(({ tag }) => tag === "gift");
+      const isMore = isGift && its.words.trim() !== "" && text.includes(its.words) && signOf(PRESENTS, text.replace(its.words, " … ")) !== undefined;
       return !holds(one, its, text) && !(its.when === "before" && (isOneOfThem || isMore));
     }),
   );

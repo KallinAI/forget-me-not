@@ -20,6 +20,7 @@ import { TRIAL_OLD_TAGS, UNSEEN_OLD_TAGS, wrongInOldTags } from "../assist/oldTa
 import { readDay } from "../assist/read.ts";
 import { TRIAL_MIXED, UNSEEN_MIXED, wrongInMixed } from "../assist/mixedTrial.ts";
 import { TRIAL_NAMED, UNSEEN_NAMED, wrongInNamed } from "../assist/namedTrial.ts";
+import { TRIAL_SHOPS, UNSEEN_SHOPS, wrongInShops } from "../assist/shopTrial.ts";
 import { readNote } from "../assist/readNote.ts";
 import { TRIAL_DAYS as ALL_DAYS, type TrialDay } from "../assist/trial.ts";
 import { TAG_LOG, TAGS_ASKED, TRIAL_TAG_QUESTIONS, UNSEEN_TAG_QUESTIONS, wrongInTagQuestion } from "../assist/tagQuestionTrial.ts";
@@ -55,6 +56,7 @@ import { loadModelSettings } from "../env.ts";
  *   --rambling    long notes that drift off, and what their entries should be called
  *   --who         short notes, and nothing but who was there
  *   --named       notes, and everybody they name: who was there, who only comes up, and who is an author or an actor
+ *   --shops       notes that name shops and restaurants, many of them called after somebody
  *   --old-photos  what somebody writes about old photos
  *   --towns       notes that speak of a town, and whether the writer was there that day
  *   --together    the notes of a day, and which of them are about the same thing
@@ -74,8 +76,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "rambling" | "who" | "named" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "each" | "tag-questions" | "in-words";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--rambling", "--who", "--named", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--each", "--tag-questions", "--in-words"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "rambling" | "who" | "named" | "shops" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "each" | "tag-questions" | "in-words";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--rambling", "--who", "--named", "--shops", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--each", "--tag-questions", "--in-words"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -91,7 +93,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--rambling|--who|--named|--old-photos|--towns|--together|--tags|--own-tags|--older|--old-tags|--details|--each|--tag-questions|--in-words] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--rambling|--who|--named|--shops|--old-photos|--towns|--together|--tags|--own-tags|--older|--old-tags|--details|--each|--tag-questions|--in-words] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -147,6 +149,18 @@ if (instead === "named") {
     return { got: links.filter(({ kind }) => kind === "person"), wrong: result.wrong };
   });
   console.log(`${found} of the ${named} people they name are on their entries.`);
+  process.exit(0);
+}
+if (instead === "shops") {
+  let [facts, right] = [0, 0];
+  await tryEach(unseen ? UNSEEN_SHOPS : TRIAL_SHOPS, "notes that name shops and the like", (each) => each.text, async (each) => {
+    const { parts } = await readNote(assistant!, { date: each.date, text: each.text }, { ...NOBODY_YET, lists: [], inUse: [] });
+    const links = parts.flatMap((part) => part.links);
+    const result = wrongInShops(links, each);
+    [facts, right] = [facts + result.facts, right + result.right];
+    return { got: links.map(({ role, name, detail }) => [role, name, detail.medium, detail.reaction].filter(Boolean).join(" ")), wrong: result.wrong };
+  });
+  console.log(`Of who, where and what was in them, ${right} of ${facts} came out right (${Math.round((100 * right) / Math.max(facts, 1))}%).`);
   process.exit(0);
 }
 if (instead === "towns") {

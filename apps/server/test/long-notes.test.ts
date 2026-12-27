@@ -2,7 +2,6 @@ import type { Company, ExtractedNote, NamedInNote } from "@forget-me-not/schema"
 import { describe, expect, it } from "vitest";
 import { isLong } from "../src/assist/longNote.ts";
 import { type LogNames, readParts } from "../src/assist/oldNote.ts";
-import { isPet } from "../src/assist/oldNoteRules.ts";
 import { cutAt, cutsFor, headingOf, isSameHeading, placesOf, whereSaid } from "../src/assist/pieces.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "../src/assist/provider.ts";
 
@@ -35,7 +34,7 @@ interface Lined {
 }
 
 /** Reads a note with a stand-in model that says what is lined up, and that everything else happened that day. */
-async function read(text: string, { entries = [form("A day")], named = {}, how = {}, found = {}, things = [], when = {}, same = {} }: Lined = {}, options: Parameters<typeof readParts>[3] = {}) {
+async function read(text: string, { entries = [form("A day")], named = {}, how = {}, found = {}, things = [], when = {}, same = {} }: Lined = {}, options: Parameters<typeof readParts>[3] = {}, log: LogNames = LOG) {
   const asked: AssistantRequest[] = [];
   const { people = [], places = [], ...rest } = named instanceof AssistantProblem ? {} : named;
   const numbered = (some: string) => [...some.replace(/<note>[\s\S]*<\/note>/, "").matchAll(/^(\d+)\. (.*)$/gm)].map(([, number, name = ""]) => ({ number: Number(number), name }));
@@ -66,7 +65,7 @@ async function read(text: string, { entries = [form("A day")], named = {}, how =
       return { value, model: null, usage: null };
     },
   };
-  const { parts } = await readParts(assistant, { date: "2026-12-10", text }, LOG, options);
+  const { parts } = await readParts(assistant, { date: "2026-12-10", text }, log, options);
   const links = parts.map((part) => part.links.map(({ role, name, detail, isTown }) => [role, name, ...Object.values(detail), ...(isTown ? ["town"] : [])].join(" ")));
   return { asked, shapes: asked.map(({ shape }) => shape), parts, titles: parts.map(({ title }) => title), links, all: links.flat(), words: parts.map(({ words }) => words), aside: parts.flatMap(({ setAside }) => setAside) };
 }
@@ -329,6 +328,24 @@ describe("a long note", () => {
     expect(all).toEqual(["with Dana Whitfield in_person", "ate Cherry pie"]);
   });
 
+  it("keeps whoever was there and what you started where the entry they were in is said to be none", async () => {
+    const text = "Varnished both oars on the porch, two coats each. Omar fetched the turpentine from the boathouse while I sanded the grips. It took until dark, since the first coat would not dry in this damp. We also started Ted Lasso again while we waited, and got through three episodes of it. My hands still smell of all that, and so does the car.";
+    const oars: Lined = {
+      entries: [form("Evening with Omar", { people: ["Omar"], how: "in_person", works: [work("Ted Lasso", "tv")] })],
+      named: { people: ["Omar"], films: ["Ted Lasso"] },
+      things: [["Varnished both oars", "Varnished the oars"]],
+      when: { "this: Evening with Omar": "never: Omar fetched the turpentine" },
+    };
+    const some = async (more: Lined, words = text) => (await read(words, { ...oars, ...more })).all;
+    expect(await some({})).toEqual(["with Omar in_person", "watched Ted Lasso started"]);
+    // A plan stays one, whoever is in it.
+    expect(await some({ when: { "this: Evening with Omar": "later: Omar fetched the turpentine" } })).toEqual(["watched Ted Lasso started"]);
+    expect(await some({ how: { Omar: "another day" } })).toEqual(["watched Ted Lasso started"]);
+    // Of what is only spoken of, a "today" is not enough.
+    expect(await some({ how: { Omar: "another day" } }, text.replace(/We also started .* of it\./, "He went on about Ted Lasso and how nice everybody is in it."))).toEqual([]);
+    expect(await some({ how: { Omar: "another day" } }, text.replace(/We also started .* of it\./, "He had his Ted Lasso shirt on, the one with the whistle."))).toEqual([]);
+  });
+
   it("has seen to something that is for another day", async () => {
     const text = "I have two tickets for The National on the ninth of May. That took an hour and three tries, and my laptop is as old as my car. I baked bread after that and stood at the window until it was dark, and nobody called, and I did not mind it at all for once.";
     const called = async (title: string) => (await read(text, { entries: [form("A day"), form("A night")], things: [["I have two tickets", title], ["I baked bread after that", "Baked bread"]], when: { [title]: "later: I have two tickets for The National on the ninth of May" } })).titles;
@@ -490,6 +507,83 @@ describe("what a note only speaks of", () => {
   });
 });
 
+describe("a shop, news and a call, in the whole of a note", () => {
+  it("is two places where somebody went to both, though the reading has one", async () => {
+    expect(await both("Stopped by Home Depot and Menards for hinges.", { place: at("Home Depot") })).toEqual(["at Home Depot", "at Menards"]);
+    expect(await both("Returned the boots at Marshalls.", {})).toEqual(["at Marshalls"]);
+    // Words about old photos look back at one place.
+    expect((await read("Stopped by Home Depot and Menards for hinges.", { entries: [form("", { place: at("Home Depot") })] }, { aboutPhotos: true })).all).toEqual(["at Home Depot"]);
+  });
+
+  it("is the path that was walked, which is in no list", async () => {
+    expect(await both("Skated along the Canal Path with Omar.", { people: ["Omar"], how: "in_person" })).toEqual(["with Omar in_person", "at Canal Path"]);
+    // Not when it is spoken of, or when the model says it was another day.
+    expect(await both("The Canal Path is closed until May.", {})).toEqual([]);
+    expect((await read(`Skated along the Canal Path. ${REST}`, { when: { "Canal Path": "before" } })).all).toEqual([]);
+  });
+
+  it("is what was eaten there, however many there were and however good", async () => {
+    expect(await both("Two stale donuts and three coffees at Joe's Diner.", { place: at("Joe's Diner"), ate: plain("Two stale donuts"), drank: plain("three coffees") })).toEqual(["at Joe's Diner", "ate Donuts", "drank Coffee"]);
+    // The same one twice is one.
+    expect(await both("One mimosa with the waffles, then three mimosas without.", { ate: plain("waffles"), drank: plain("mimosa", "three mimosas") })).toEqual(["ate Waffles", "drank Mimosa"]);
+    // An order is no dish, and neither is what is in one.
+    expect(await both("Our Papa John's order came cold.", { ate: plain("Papa John's order") })).toEqual([]);
+    expect(await both("Baked rolls with Noor, who says the secret is cardamom.", { people: ["Noor"], how: "in_person", ate: plain("cardamom") })).toEqual(["with Noor in_person"]);
+  });
+
+  it("goes by the name that is over the door", async () => {
+    expect(await both("Ice cream at ben and jerrys before the matinee.", { place: at("ben and jerrys"), ate: plain("ice cream") })).toEqual(["at Ben & Jerry's", "ate Ice cream"]);
+    expect(await both("Met the choir at Hollis Locksmiths.", { place: at("Hollis Locksmith's") })).toEqual(["at Hollis Locksmiths"]);
+  });
+
+  it("is nobody, whoever it is called after", async () => {
+    const garage = "Oil change at Harold's Garage, an hour and a half.";
+    expect(await both(garage, { people: ["Harold"], how: "in_person", place: at("Harold's Garage") })).toEqual(["at Harold's Garage"]);
+    expect(await both("Took Pearl in for an oil change.", { people: ["Pearl"], how: "in_person" })).toEqual([]);
+    // Nobody has to say how you had to do with him either.
+    for (const text of [garage, `${garage} ${REST}`]) {
+      const { all, shapes } = await read(text, { entries: [form("Oil change", { place: at("Harold's Garage") })], named: { people: ["Harold"], places: ["Harold's Garage"] } });
+      expect([all, shapes.includes("company")]).toEqual([["at Harold's Garage"], false]);
+    }
+    expect(await both("Waffles at the Copper Spoon.", { place: at("Copper Spoon"), ate: plain("waffles") }, { named: { people: ["Spoon"], places: ["Copper Spoon"] } })).toEqual(["at Copper Spoon", "ate Waffles"]);
+  });
+
+  it("is no meal, when it is a shop or what was in the bag", async () => {
+    expect(await both("Trader Joe's before the rink.", { place: at("Trader Joe's"), ate: plain("Trader Joe's") })).toEqual(["at Trader Joe's"]);
+    expect(await both("Trader Joe's before the rink.", { ate: plain("Trader Joe's") })).toEqual([]);
+    expect(await both("Got dumplings and tulips at Trader Joe's.", { place: at("Trader Joe's"), ate: plain("Dumplings") })).toEqual(["at Trader Joe's"]);
+    expect(await both("Got dumplings at Trader Joe's for lunch.", { place: at("Trader Joe's"), ate: plain("Dumplings") })).toEqual(["at Trader Joe's", "ate Dumplings"]);
+  });
+
+  it("is no visit, when only a parcel came from there or it is a website", async () => {
+    expect(await both("A package from the Copper Spoon came at noon.", { place: at("Copper Spoon") })).toEqual([]);
+    // Nor is anybody called Spoon, whom the reading has not either.
+    expect(await both("A package from the Copper Spoon came at noon.", {})).toEqual([]);
+    expect(await both("Harold's Garage kept the van until Friday.", {})).toEqual([]);
+    expect(await both("Heard that a man at Menards tried the hinge, and Home Depot kept the door.", { place: at("Home Depot") })).toEqual(["at Home Depot"]);
+    expect(await both("Found a bench on Craigslist, forty dollars.", { place: at("Craigslist") })).toEqual([]);
+  });
+
+  it("is no show either, when it came in the mail", async () => {
+    expect(await both("Got a catalog from the Copper Spoon, a whole page of napkins.", { works: [work("Copper Spoon catalog", "other")] })).toEqual([]);
+    expect(await linksOf("The new timetable of the ferry is a mess.", { works: [work("the new timetable", "other")] })).toEqual([]);
+    expect(await linksOf("Watched the puppet circus by the ferry.", { works: [work("puppet circus", "other")] })).toEqual(["watched Puppet Circus"]);
+  });
+
+  it("is news, and nobody was with them", async () => {
+    expect(await both("Bettina had the baby last night, a girl.", { people: ["Bettina"], how: "in_person" })).toEqual([]);
+    expect(await both("Lunch with Bettina and her aunt. Bettina had the baby last week, a girl.", { people: ["Bettina"], how: "in_person" })).toEqual(["with Bettina in_person"]);
+  });
+
+  it("is a call where the note says so, whatever the reading made of it", async () => {
+    expect(await both("On a call with Bettina until six.", { people: ["Bettina"], how: "in_person" })).toEqual(["with Bettina call"]);
+    expect(await both("Gave Bettina a quick ring before the ferry.", { people: ["Bettina"], how: "in_person" })).toEqual(["with Bettina call"]);
+    expect(await both("On a video call with Bettina until six.", { people: ["Bettina"], how: "in_person" })).toEqual(["with Bettina video"]);
+    // Also where the reading leaves her out, and a model says that you were together.
+    expect((await read("Painted the porch while on a call with Bettina.", { entries: [form("Painted the porch")], named: { people: ["Bettina"] } })).all).toEqual(["with Bettina call"]);
+  });
+});
+
 describe("somebody or something that a long note only names", () => {
   /** What comes of what only the lists have, when the model says it was that day, going by the sentence it is in. */
   const named = async (sentence: string, some: Partial<Named>, more: Lined = {}) => (await read(`${sentence} ${REST}`, { named: some, ...more })).all;
@@ -511,7 +605,7 @@ describe("somebody or something that a long note only names", () => {
     expect(await named("Found peas from 2021 in the freezer.", { food: ["peas"] })).toEqual([]);
     expect(await named("Taught plate tectonics with graham crackers and frosting.", { food: ["graham crackers", "frosting"] })).toEqual([]);
     expect(await named("Did water aerobics with a lot of old ladies.", { drinks: ["water"] })).toEqual([]);
-    expect(await named("Had six coffees and found the old peas in the freezer.", { food: ["peas"], drinks: ["coffees"] })).toEqual(["drank Coffees"]);
+    expect(await named("Had six coffees and found the old peas in the freezer.", { food: ["peas"], drinks: ["coffees"] })).toEqual(["drank Coffee"]);
     expect(await named("It moved me even more than Bewilderment.", { books: ["Bewilderment"] })).toEqual([]);
     expect(await named("The kids sang something from The Lion King at the bus stop tonight.", { films: ["The Lion King"] })).toEqual([]);
     // Once the name stands there whole, a part of it says nothing.
@@ -524,6 +618,19 @@ describe("somebody or something that a long note only names", () => {
     // Nothing but the dish, next in the day.
     expect(await named("Church at nine, then chicken stew and rice, then I slept.", { food: ["chicken stew", "rice"] })).toEqual(["ate Chicken stew", "ate Rice"]);
     expect(await named("Church at nine, then we talked about rice.", { food: ["rice"] })).toEqual([]);
+    // Whoever beats somebody at a game played it, however many of them there were, and whoever is at some part of a book reads it.
+    expect(await named("Beat Omar and both of his aunts at canasta, by a mile.", { people: ["Omar"], games: ["canasta"] })).toEqual(["with Omar in_person", "played Canasta"]);
+    expect(await named("Beat the traffic and we were at Hive by noon.", { games: ["Hive"] })).toEqual([]);
+    expect(await named("At the part of Middlemarch where everybody owes somebody money.", { books: ["Middlemarch"] })).toEqual(["read Middlemarch"]);
+  });
+
+  it("is no scale and no chord", async () => {
+    const warmUp = await read(`Warmed up with arpeggios, a few chords and the F sharp scale before the choir got here. ${REST}`, { named: { music: ["the F sharp scale", "chords", "arpeggios"] } });
+    expect(warmUp.all).toEqual([]);
+    // Nothing is asked about any of it.
+    expect(warmUp.asked.filter(({ text }) => /writer .*(?:scale|chords|arpeggios)/i.test(text.replace(/<note>[\s\S]*<\/note>/, "")))).toEqual([]);
+    expect((await read(`Played the G minor scale with both hands. ${REST}`, { entries: [form("Practice", { works: [work("The G minor scale", "song")] })] })).all).toEqual([]);
+    expect(await named("Listened to Scales of Justice the whole way.", { music: ["Scales of Justice"] })).toEqual(["listened Scales of Justice"]);
   });
 
   it("is what the lists say it is, when the reading has it for something else", async () => {
@@ -532,6 +639,7 @@ describe("somebody or something that a long note only names", () => {
     expect((await read(text, { ...evening("movie"), named: { people: ["Omar"], games: ["Mario Kart"] } })).all).toEqual(["with Omar in_person", "played Mario Kart"]);
     // On both lists, the words before it settle it.
     expect((await read(text, { ...evening("movie"), named: { people: ["Omar"], films: ["Mario Kart"], games: ["Mario Kart"] } })).all).toEqual(["with Omar in_person", "played Mario Kart"]);
+    expect((await read(`Then I beat Omar and both of his aunts at Mario Kart. ${REST}`, { ...evening("movie"), named: { people: ["Omar"], films: ["Mario Kart"], games: ["Mario Kart"] } })).all).toEqual(["with Omar in_person", "played Mario Kart"]);
     expect((await read(`Then we watched Clue with Omar, twice. ${REST}`, { ...evening("movie", "Clue"), named: { people: ["Omar"], films: ["Clue"], games: ["Clue"] } })).all).toEqual(["with Omar in_person", "watched Clue"]);
     expect((await read(`Then we heard Wicked with Omar on the train. ${REST}`, { ...evening("book", "Wicked"), named: { people: ["Omar"], music: ["Wicked"] } })).all).toEqual(["with Omar in_person", "listened Wicked"]);
     // On two lists, and nothing before it says which: the reading knows best.
@@ -542,6 +650,26 @@ describe("somebody or something that a long note only names", () => {
     const twice = await read(text, { entries: [form("Evening with Omar", { people: ["Omar"], how: "in_person", works: [work("Mario Kart", "movie"), work("Mario Kart", "game")] })], named: { people: ["Omar"], games: ["Mario Kart"] } });
     expect(twice.all).toEqual(["with Omar in_person", "played Mario Kart"]);
     expect(twice.asked.filter(({ text: one }) => one.includes("The writer played Mario Kart.")).map(({ text: one }) => one.split("The writer played Mario Kart.").length - 1)).toEqual([1]);
+  });
+
+  it("is what the log has it for, where the note does not say", async () => {
+    const works = [{ name: "Piranesi: A Novel", medium: "book" }, { name: "Coraline", medium: "book" }, { name: "Coraline", medium: "movie" }] as const;
+    const reads = async (sentence: string, name: string, more: Lined = { named: { films: [name] } }) => {
+      const texts = [sentence, `${sentence} ${REST}`];
+      const [short, long] = await Promise.all(texts.map(async (text) => (await read(text, { entries: [form("A day", { works: [work(name)] })], ...more }, {}, { ...LOG, works })).all));
+      expect(long).toEqual(short);
+      return short;
+    };
+    expect(await reads("I'm at the part of Piranesi where the birds come back.", "Piranesi")).toEqual(["read Piranesi"]);
+    expect(await reads("Finished Piranesi on the ferry.", "Piranesi")).toEqual(["read Piranesi finished"]);
+    expect(await reads("I'm at the part of Piranesi where somebody goes to film school.", "Piranesi")).toEqual(["read Piranesi"]);
+    expect(await reads("Halfway through Piranesi and I have no idea what is going on.", "Piranesi")).toEqual(["read Piranesi"]);
+    // It says so, or could well be an evening out, or the log has both.
+    expect(await reads("Watched Piranesi with the windows open.", "Piranesi")).toEqual(["watched Piranesi"]);
+    expect(await reads("Finished Piranesi, the film is a slow one.", "Piranesi")).toEqual(["watched Piranesi finished"]);
+    expect(await reads("Piranesi at the Lantern Cinema.", "Piranesi")).toEqual(["watched Piranesi"]);
+    expect(await reads("Piranesi with the windows open.", "Piranesi")).toEqual(["watched Piranesi"]);
+    expect(await reads("Finished Coraline on the ferry.", "Coraline")).toEqual(["watched Coraline finished"]);
   });
 
   it("is no place, when it is a game or a play", async () => {
@@ -756,49 +884,6 @@ describe("somebody whom a short note names in passing", () => {
   });
 });
 
-describe("a pet", () => {
-  it("is known by what is said around its name", () => {
-    const pets: [string, string][] = [
-      ["Biscuit", "her cat biscuit sat in the mashed potatoes"],
-      ["Olive", "Her cat called Olive hid under the couch"],
-      ["Pickle", "met sofia and her puppy pickle"],
-      ["Miso", "Miso the cat came & sat on me"],
-      ["Pepper", "Pepper, our old dog, slept all day"],
-      ["Murphy", "Took Murphy to the vet because he ate half a glue stick"],
-      ["Bruno", "took bruno to the dog park"],
-      ["Biscuit", "Biscuit had surgery at the vet today, Nina drove us both home"],
-      ["Pepper", "Walked Pepper round the pond twice"],
-      ["Gravy", "gravy brought a live mouse in thru the window"],
-      ["Biscuit", "Biscuit barked all night"],
-      ["Ziggy", "Fixed Ziggy's leash"],
-    ];
-    for (const [name, text] of pets) expect([text, isPet(name, text)]).toEqual([text, true]);
-  });
-
-  it("is nobody who only stands next to one, or does what a pet would", () => {
-    const people: [string, string][] = [
-      ["Theo", "Walked the dog with Theo"],
-      ["Theo", "had a hot dog Theo made"],
-      ["Theo", "Theo drove us to the vet"],
-      ["Theo", "Went with Theo to the vet"],
-      ["Theo", "Walked the dog, Theo came along"],
-      ["Dana", "Dana the dog walker came by"],
-      ["Dana", "Dana, my old friend, called"],
-      ["Dana", "Fed Dana's cat"],
-      ["Ana", "Ana, her cat and I"],
-      ["Ana", "Ana, her dog, both kids and a cake"],
-      ["Sofia", "met sofia and her puppy pickle"],
-      ["Nina", "Biscuit had surgery at the vet today, Nina drove us both home"],
-      ["Grace", "Walked Grace to school"],
-      ["Mia", "walked Mia around campus"],
-      ["Omar", "Omar brought us a live lobster dinner"],
-      ["Priya", "Priya brought a cake"],
-      ["Joe", "Joe's tail light is out"],
-    ];
-    for (const [name, text] of people) expect([text, isPet(name, text)]).toEqual([text, false]);
-  });
-});
-
 describe("what others did, and where they were", () => {
   const named = async (sentence: string, some: Partial<Named>, more: Lined = {}) => (await read(`${sentence} ${REST}`, { named: some, ...more })).all;
   const place = async (sentence: string, name: string) => both(sentence, { place: at(name) });
@@ -868,7 +953,7 @@ describe("what others did, and where they were", () => {
 
   it("is what you ate when it was for you", async () => {
     expect(await named("He bought me a pretzel at the station.", { food: ["pretzel"] })).toEqual(["ate Pretzel"]);
-    expect(await named("Had six coffees and a gas station egg salad.", { food: ["egg salad"], drinks: ["coffees"] })).toEqual(["ate Egg salad", "drank Coffees"]);
+    expect(await named("Had six coffees and a gas station egg salad.", { food: ["egg salad"], drinks: ["coffees"] })).toEqual(["ate Egg salad", "drank Coffee"]);
     expect(await named("I'm eating my last pretzel on the step.", { food: ["pretzel"] })).toEqual(["ate Pretzel"]);
     expect(await named("I ate the apples that we picked.", { food: ["apples"] })).toEqual(["ate Apples"]);
   });

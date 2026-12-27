@@ -1,9 +1,10 @@
 import { listedNames, type ReadLink, saidWho, type WhoItIs } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
+import { isCalledAfter, OF_THEIRS } from "./calledAfter.ts";
 import { type Named, namesOf } from "./fromPhotos.ts";
 import { answerTo, eachOf, withTitle } from "./longNote.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
-import { isCrowd, isMachine, isPet, isSchool, withCapitals } from "./oldNoteRules.ts";
+import { isCrowd, isMachine, isPet, isSchool, isTheCar, mayBePet, withCapitals } from "./oldNoteRules.ts";
 import { wordsOf } from "./pieces.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
@@ -76,10 +77,6 @@ function namesFrom(listed: string): string[] {
 const OWN_S = new Set(
   "agnes alexis amos anders andreas angus atlas atticus augustus bess carlos cass charles chris claus columbus cornelius cyrus darius demetrius dennis des dolores doris elias ellis enis frances francis giles gladys gus hans hayes hughes ignatius ines inês inés iris isis jacques james jens jess jesus joss jules julius kostas klaus lars les lewis lois louis lucas luis lukas mags marcos marcus maris markus marius mathias matias mattias matthias mavis miles mills moses moss nicholas nicolas niklas nikos nils octavius otis phyllis pius rex rhys ross rufus russ silas stavros tess thaddeus thomas titus tobias travis ulises ulysses wes willis yannis".split(" "),
 );
-/** What follows somebody's name when that is about something of theirs. */
-const OF_THEIRS =
-  "(?:(?:new|old|first|last|big|little|whole|baby|birthday|wedding|\\d+(?:st|nd|rd|th))\\s+){0,2}(?:place|house|home|flat|apartment|room|office|yard|garage|couch|car|truck|bike|birthday|bday|wedding|shower|party|funeral|graduation|recital|show|game|gig|concert|class|office|desk|dog|cat|baby|bf|gf|kid|kids|hand|hands|voice|face|hair|laugh|recipe|cooking|soup|pie|cake|present|gift|text|call|email|letter|turn|idea|fault|sake|name|surgery|appointment|mom|mum|dad|parents|brother|sister|son|daughter|husband|wife|partner|boyfriend|girlfriend|cousin|nephew|niece|uncle|aunt|grandma|grandpa|friend|friends|family|roommate|boss|job)";
-
 /** "Tamika" for the "tamikas" of "tamikas recital", in a note that leaves out every apostrophe. */
 function withoutTheirS(name: string, text: string, people: readonly Named[]): string {
   const bare = name.replace(/s$/i, "");
@@ -96,7 +93,7 @@ function withoutTheirS(name: string, text: string, people: readonly Named[]): st
 function asNamed(name: string, text: string, people: readonly Named[]): string | null {
   if (name === "" || PRONOUNS.has(norm(name)) || IS_A_LETTER.test(name)) return null;
   const isMine = people.some((person) => namesOf(person).some((other) => norm(other) === norm(name)));
-  if (!isMine && (isCrowd(name) || isPet(name, text) || isMachine(name, text) || isSchool(name, text))) return null;
+  if (!isMine && (isCrowd(name) || isPet(name, text) || isTheCar(name, text) || isMachine(name, text) || isSchool(name, text))) return null;
   const there = wordsIn(text);
   const its = name.split(/\s+/);
   // The model finishes a name now and then: only what stands in the note is said.
@@ -134,8 +131,16 @@ export interface NamedPerson {
 /** Whom and what the log knows, as far as names go. */
 export interface KnownNames {
   people: readonly Named[];
+  places?: readonly Named[];
   /** What the books, films and the like in it are called. */
   titles?: readonly string[];
+}
+
+/** What there is on the entries of a note that somebody's name may be a part of. */
+interface OnEntries {
+  titles: readonly string[];
+  places: readonly string[];
+  dishes: readonly string[];
 }
 
 const isInLog = (name: string, people: readonly Named[]) => people.some((person) => namesOf(person).some((other) => norm(other) === norm(name)));
@@ -149,40 +154,65 @@ const isATitle = (name: string, { people, titles = [] }: KnownNames, onEntry: re
   words(name).length > 1 && !isInLog(name, people) && [...onEntry, ...titles].flatMap(asCalled).some((title) => title.join(" ") === words(name).join(" "));
 /** Whether a name that an older version put on an entry is nobody by the rules there are now. `titles` are those in the log. */
 export const isNobody = (name: string, text: string, titles: readonly string[]): boolean =>
-  isCrowd(name) || isMachine(name, text) || isSchool(name, text) || isATitle(name, { people: [], titles }, []);
+  isCrowd(name) || isTheCar(name, text) || isMachine(name, text) || isSchool(name, text) || isATitle(name, { people: [], titles }, []) || isCalledAfter(name, text, {});
+const startsWith = (all: readonly string[], some: readonly string[], at: number) => some.every((word, more) => all[at + more] === word);
 /**
- * Whether a first name is only half of a title: the "Harold" of "Harold and the
+ * Whether a name is only a part of a title: the "Harold" of "Harold and the
  * Purple Crayon" was no guest of yours. What is on the entries is a title, also
  * where you know a Harold.
  */
 function isOnlyTitle(name: string, text: string, { people, titles = [] }: KnownNames, onEntry: readonly string[]): boolean {
-  const [only = "", ...more] = words(name);
-  if (more.length > 0) return false;
-  const longer = (isInLog(name, people) ? onEntry : [...onEntry, ...titles]).flatMap(asCalled).filter((title) => title.length > 1 && title.includes(only));
+  const its = words(name);
+  const longer = (isInLog(name, people) ? onEntry : [...onEntry, ...titles]).flatMap(asCalled).filter((title) => title.length > its.length && title.some((_, at) => startsWith(title, its, at)));
   const told = wordsOf(text);
-  const inTitle = new Set(longer.flatMap((title) => told.flatMap((_, at) => (title.every((word, more) => told[at + more] === word) ? title.map((_, more) => at + more) : []))));
-  const stands = told.flatMap((word, at) => (word === only || word === `${only}s` ? [at] : []));
+  const inTitle = new Set(longer.flatMap((title) => told.flatMap((_, at) => (startsWith(told, title, at) ? title.map((_, more) => at + more) : []))));
+  const stands = told.flatMap((_, at) => (its.length > 0 && (startsWith(told, its, at) || startsWith(told, [...its.slice(0, -1), `${its.at(-1)}s`], at)) ? [at] : []));
   return stands.length > 0 && stands.every((at) => inTitle.has(at));
 }
 
-/** Everybody a note names, apart from characters and animals. `onEntry` are the titles on its entries. Fails with an AssistantProblem. */
-export async function whoIsNamed(assistant: Assistant, text: string, log: KnownNames, transcript: StoredExchange[] = [], onEntry: readonly string[] = []): Promise<NamedPerson[]> {
-  if (text.trim() === "") return [];
+/** Who signed your copy was there, however famous. */
+const metThem = (name: string, text: string) => new RegExp(`\\b(?:signed (?:my|our)|shook (?:my|our) hand|hugged (?:me|us)|(?:met|hugged|(?:talk|chatt|spok)\\p{L}* (?:to|with)|(?:selfie|photo|picture) with) (?:${literally(name)}|${literally(name.trim().split(/\s+/)[0] ?? name)}))(?!\\p{L})`, "iu").test(text);
+
+/** Everybody a note names, apart from characters and animals, and what the model made of every name on its list. Fails with an AssistantProblem. */
+async function whoIsNamed(assistant: Assistant, text: string, log: KnownNames, transcript: StoredExchange[], { titles, places, dishes }: OnEntries): Promise<{ named: NamedPerson[]; said: ReadonlyMap<string, WhoItIs> }> {
+  if (text.trim() === "") return { named: [], said: new Map() };
   const { people } = log;
   const listed = (await answerTo(assistant, everybodyRequest(text), listedNames, transcript))?.names ?? [];
-  const names = everybodyOn(listed, text, people).filter((name) => !isOnlyTitle(name, text, log, onEntry));
+  const names = everybodyOn(listed, text, people).filter((name) => !isOnlyTitle(name, text, log, titles) && !isCalledAfter(name, text, { places, dishes, known: log.places, people }));
   const whoAre = async (request: typeof whoRequest, names: readonly string[]) =>
     new Map<string, WhoItIs>((await eachOf(names, async () => (await asker(assistant, transcript).ask(request(text, names), saidWho)).reply.people)).map(([name, { is }]) => [name, is]));
   const said = await whoAre(whoRequest, names.filter((name) => !isSettled(name, people)));
   // "Started Jane Eyre" names a book, and "read some Mary Oliver" whoever wrote it.
-  const asTitles = names.filter((name) => isATitle(name, log, onEntry));
+  const asTitles = names.filter((name) => isATitle(name, log, titles));
   const inPerson = await whoAre(titleOrWhoRequest, asTitles.filter((name) => said.get(name) === "famous"));
-  return names.flatMap((name) => {
+  const named = names.flatMap((name) => {
     if (asTitles.includes(name) && inPerson.get(name) !== "famous") return [];
     const relationship = relationSaid(name, text);
     const is = said.get(name) ?? (isSettled(name, people) || relationship !== null ? "someone they know" : null);
     return is === "famous" || is === "someone they know" ? [{ name, isPublic: is === "famous" && relationship === null, relationship }] : [];
   });
+  return { named, said };
+}
+
+/** Whether the log may have somebody by a name: "Sam" is Sam Okafor. */
+const mayBeInLog = (name: string, people: readonly Named[]) =>
+  people.some((person) => namesOf(person).some((other) => norm(other) === norm(name) || (words(other)[0] === words(name)[0] && (words(other).length === 1 || words(name).length === 1))));
+
+/**
+ * Whether somebody whom the reading has at your side was not there, going by
+ * who that is: a film was on, a singer was on the stage, and a cat is nobody.
+ * Of hundreds of people who were there the model took none for a character, a
+ * few friends for somebody famous of the same first name, and a small child for
+ * an animal. So those two take more than its word.
+ */
+function wasNotThere({ role, name }: ReadLink, text: string, log: KnownNames, onEntry: readonly string[], said: ReadonlyMap<string, WhoItIs>): boolean {
+  if (role !== "with") return false;
+  if (isATitle(name, log, onEntry) || isOnlyTitle(name, text, log, onEntry)) return true;
+  if (mayBeInLog(name, log.people)) return false;
+  const is = [...said].find(([one]) => norm(one) === norm(name))?.[1];
+  if (is === undefined || relationSaid(name, text) !== null) return false;
+  if (is === "famous") return words(name).length > 1 && !metThem(name, text);
+  return is === "an animal" ? mayBePet(name, text) : is === "a character" || is === "no person";
 }
 
 /** Whether some words name somebody. */
@@ -201,8 +231,10 @@ export async function mentionParts(assistant: Assistant, text: string, parts: re
   // "Madison to Minneapolis": you were there, and there is nobody called that unless the note says it once more.
   const towns = parts.flatMap(({ links }) => links.filter(({ isTown }) => isTown));
   const isTown = (name: string) => towns.some((town) => norm(town.name) === norm(name)) && (text.match(new RegExp(literally(name), "giu"))?.length ?? 0) < 2;
-  const onEntry = parts.flatMap(({ links }) => links.filter(({ kind }) => kind === "work").map(({ name }) => name));
-  const named = (await whoIsNamed(assistant, text, log, transcript, onEntry)).filter(({ name }) => !isTown(name));
+  const onEntry = (kind: ReadLink["kind"]) => parts.flatMap(({ links }) => links.filter((link) => link.kind === kind).map(({ name }) => name));
+  const { named: all, said } = await whoIsNamed(assistant, text, log, transcript, { titles: onEntry("work"), places: onEntry("place"), dishes: onEntry("dish") });
+  const named = all.filter(({ name }) => !isTown(name));
+  for (const { links } of parts) links.splice(0, links.length, ...links.filter((link) => link.kind !== "person" || !wasNotThere(link, text, log, onEntry("work"), said)));
   for (const link of parts.flatMap(its)) {
     link.name = withItsS(withoutTheirS(link.name, text, people), named, text);
     const relationship = relationSaid(link.name, text) ?? named.find(({ name }) => isSameName(name, link.name))?.relationship;

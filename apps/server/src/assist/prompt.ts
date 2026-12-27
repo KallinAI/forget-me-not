@@ -107,7 +107,7 @@ export interface DayMaterial {
   turnedDown: string[];
   /** Questions from earlier runs on this day. A null answer means it was skipped. */
   asked: { text: string; answer: string | null }[];
-  people: { name: string; aliases: string[] }[];
+  people: { name: string; aliases: string[]; isClose?: boolean }[];
   /** `located`: the log knows where it is, so photos taken elsewhere are not of it. */
   places: { name: string; aliases: string[]; located?: boolean }[];
   /** Tags that are on something in the log. */

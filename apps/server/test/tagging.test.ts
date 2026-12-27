@@ -255,6 +255,8 @@ describe("what a note is tagged with", () => {
       "Ronan threw up in the car",
       "Omar gave me his cold, thanks a lot",
       "I caught a nasty cold on the ferry",
+      "Rowed for an hour. Shoulder was maybe a 3 out of 10.",
+      "My left knee is down to a 2/10",
     ])
       expect(signs(text), text).toBe(true);
     for (const text of [
@@ -269,6 +271,7 @@ describe("what a note is tagged with", () => {
       "Kept an eye on the soup",
       "We had a cold beer on the porch",
       "It got cold, so we went in",
+      "Back by nine, and the kites were a 9 out of 10",
     ])
       expect(signs(text), text).toBe(false);
   });
@@ -385,6 +388,11 @@ describe("what a note is tagged with", () => {
     expect(await looked(jam, toffees.words)).toContain("gift");
     expect(await looked("Ate the toffees Ruth had given me for Christmas", toffees.words)).not.toContain("gift");
     expect(await looked(jam, "")).not.toContain("gift");
+    // A birthday that is only spoken of is no sign of another one, and a present for it is.
+    const scissors = "Cut the ribbon with the scissors Ruth had given me for Christmas";
+    const about = async (more: string) => (await whichTags(standIn({ answer: [{ words: scissors, tag: "gift" }], when: { present: "before" }, copied: scissors }).assistant, `${scissors}. ${more} ${"It rained and we talked about nothing much. ".repeat(4)}`, [])).map(({ tag }) => tag);
+    expect(await about("Omar's birthday is in June.")).not.toContain("gift");
+    expect(await about("Omar got a drum for his birthday, from all of us.")).toContain("gift");
     // It speaks of all of them, or says nothing about which.
     expect(await got([kite, scarf], "Omar gave me a kite, and the scarf I gave her in 2019")).toEqual([]);
     expect(await got([kite, scarf], "")).toEqual([]);
@@ -507,6 +515,57 @@ describe("what a note is tagged with", () => {
     const isHealth = (text: string) => hinted(text).some(({ tag }) => tag === "health");
     for (const text of ["The new splint is finally helping my wrist", "The tape eased my rib cage a little", "Sat in the sun, and my left shoulder feels a lot better", "My ankle is healing slowly", "Dad's knee has been getting worse", "An hour on the bench did my back good", "The cold soothes my throat"]) expect(isHealth(text), text).toBe(true);
     for (const text of ["Omar helped my mother up the ladder", "The boathouse is on the back road", "Did my hands get cold out there", "That will help my chances", "My back yard looks better with a fence", "He gave me a hand with the boat", "The steps to the tower are hard on my legs"]) expect(isHealth(text), text).toBe(false);
+  });
+
+  it("asks about the car whenever something is said that only a car has or gets, also when it goes by a name", () => {
+    const isCar = (text: string) => hinted(text).some(({ tag }) => tag === "car");
+    for (const text of [
+      "Pearl wouldn't start again, so I took a taxi",
+      "she wont start, no idea why",
+      "Needed a jump at the pier",
+      "Another parking ticket, $40",
+      "Fed the meter twice today",
+      "The meter ran out during the matinee",
+      "Dropped Pearl off for new tires",
+      "Hit 90,000 miles on the odometer",
+      "Alternator is gone, $410",
+      "Two hours at the car wash with Leo",
+      "Parked Pearl by the boathouse and walked the rest",
+      "Pearl hit 90,000 miles and we all cheered",
+    ]) expect(isCar(text), text).toBe(true);
+    for (const text of ["The dishwasher wouldn't start", "The concert won't start until nine", "Pearl made pancakes", "Got a ticket for the ferry", "He gave me a jump rope", "We met at the harbor and walked", "A mile in ten minutes"]) expect(isCar(text), text).toBe(false);
+  });
+
+  it("does not take somebody else's trip for work or their pet for the writer's own", async () => {
+    const has = async (text: string, tag: string, words = text) => (await tags(text, [{ words, tag }], [], { job: "today", pet: "today" })).got.includes(tag);
+    for (const text of ["Omar is in Duluth for work until Friday", "A quiet dinner, since Theo's away for work", "Lars is in Winona on business all week", "My brother flew to Boston for work"]) expect(await has(text, "work"), text).toBe(false);
+    for (const text of ["Flew to Duluth for work", "Omar and I are in Duluth for work", "In Duluth for work, met the new clients", "She's away for work, and my boss wants the report by noon", "Omar flew with me to Duluth for work", "Omar is away for work, so his clients are mine for now"]) expect(await has(text, "work"), text).toBe(true);
+    for (const text of ["Lorcan was at the pier with his dog", "My sister's cat had kittens", "Omar's dog ate a shoe"]) expect(await has(text, "pet"), text).toBe(false);
+    for (const text of ["Walked Omar's dog around the lake", "Our dog ate a shoe", "Miso slept on my lap", "It's a kitten!", "Omar's dog is staying with us", "The vet says she is fine"]) expect(await has(text, "pet"), text).toBe(true);
+    // Pearl is the car.
+    expect(await has("Pearl wouldn't start this morning", "pet")).toBe(false);
+  });
+
+  it("takes what somebody was given for a holiday for one only around that time", async () => {
+    const isHoliday = (text: string, day?: string) => hinted(text, day).some(({ tag }) => tag === "holiday");
+    const oars = "The oars Omar got me for Christmas are too long.";
+    for (const day of [undefined, "2027", "2026-12-01", "2026-12-25", "2026-12-27"]) expect([day, isHoliday(oars, day)]).toEqual([day, true]);
+    for (const day of ["2027-01-06", "2026-07-04"]) expect([day, isHoliday(oars, day)]).toEqual([day, false]);
+    // One that is next year, and one that went on into this year.
+    expect(isHoliday("Bought Omar a kite for Valentine's Day.", "2026-12-31")).toBe(true);
+    expect(isHoliday("Omar got me a kite for Hanukkah.", "2025-01-03")).toBe(true);
+    // There was more to it, or nobody was given anything.
+    for (const text of ["Omar got me oars for Christmas, and we had our Christmas dinner today.", "Omar got me oars for Christmas dinner.", "Got a tree for Christmas."]) expect([text, isHoliday(text, "2027-01-06")]).toEqual([text, true]);
+    // The day comes along with the note.
+    const { assistant, asked } = standIn({ when: { holiday: "today" } });
+    expect((await whichTags(assistant, oars, [], [], { day: "2027-01-06" })).map(({ tag }) => tag)).not.toContain("holiday");
+    expect(asked.some(({ text }) => /celebrated a holiday/.test(text))).toBe(false);
+  });
+
+  it("does not take a book on running for a run", async () => {
+    const has = async (text: string) => (await tags(text, [{ words: text, tag: "exercise" }])).got.includes("exercise");
+    for (const text of ["Started a book about rowing", "Watched a documentary on climbers", "Two episodes of that show about swimmers"]) expect(await has(text), text).toBe(false);
+    for (const text of ["Listened to a podcast on my run", "Six miles and three episodes of that show", "Read a chapter on the elliptical", "Swam laps, then finished my book"]) expect(await has(text), text).toBe(true);
   });
 
   it("asks whenever somebody did what people do in a gym", () => {

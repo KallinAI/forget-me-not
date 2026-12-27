@@ -353,6 +353,15 @@ describe("the tags of an old note", () => {
     ]);
   });
 
+  it("are not those of a holiday that was long over, because of what somebody was given for it", async () => {
+    const tagsOf = async (date: string) => {
+      const { assistant } = standIn({ "": [form("The oars")] });
+      return (await readOldNote(assistant, { date, text: "The oars Omar got me for Christmas are too long." }, { ...LOG, inUse: [] })).entries.flatMap(({ tags }) => tags);
+    };
+    expect(await tagsOf("2019-05-12")).not.toContain("holiday");
+    expect(await tagsOf("2019-12-26")).toContain("holiday");
+  });
+
   it("are only looked for when it is said which there are", async () => {
     const { entries, asked } = await readWith(LOG);
     // Who was in it, as in any short note, and then everybody else it names.

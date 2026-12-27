@@ -1,9 +1,14 @@
 import { type Among, type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, ratingIn, type SAID_MEDIA, type WorkMedium } from "@forget-me-not/schema";
+import { asSignSays, hasCapitals, isCalledAfter, mayBeTheir } from "./calledAfter.ts";
+import { isInACar, isOfACar, isOfAPet, mayBeOfAPet } from "./carsAndPets.ts";
 import { BLANK, meant, namesOf } from "./fromPhotos.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { LogNames } from "./oldNote.ts";
 import { isOfTheFood, isPraised, reactionSaid } from "./reaction.ts";
 import { isNearly, isSaid } from "./reply.ts";
+import { isNews, isOnACall, isOnAScreen, isOnlyAName } from "./onlyNamed.ts";
+import { isOnlyBought } from "./shopsSaid.ts";
+import { spelledRight } from "./wellKnown.ts";
 
 /**
  * What a small model gets wrong about old notes, put right from the note's own
@@ -97,11 +102,20 @@ const NO_TITLE = /^(?:(?:(?:the |my |our )?(?:best|worst|greatest|funniest|sadde
 const KIND_OF_WORK = /\b(?:podcasts?|videos?|movies?|films?|shows?|books?|articles?|documentar(?:y|ies)|episodes?|songs?|albums?|games?|clips?|recaps?)\b/iu;
 const PLAYED = /\b(?:play(?:ed|ing)|rules|rounds?|won|lost|winn(?:er|ing)|losing|game night|came in (?:first|second|third|last))\b/i;
 
+/** "The F sharp scale", "arpeggios with both hands": what somebody practices, and no piece of music. */
+const PRACTICED =
+  /^(?:(?:an?|the|some|my|our|left|right|both|two|three|hands?|octaves?|[a-g](?:[- ]?(?:flat|sharp)|[b#♭♯])?|flat|sharp|major|minor|natural|harmonic|melodic|blues|pentatonic|chromatic|basic|bar|barre|open|power|finger|vocal)[\s-]+)*(?:scales?|chords?|arpeggios?|[eé]tudes?|warm-?ups?|(?:finger|breathing) exercises?|rudiments|triads?)(?:\s+(?:with|in|on|for)\s.*)?$/iu;
+const isPracticed = (name: string) => PRACTICED.test(name.trim());
+
+/** "Copper Spoon catalog", "the rink's new timetable": there is something to read in it, and it is no work of anybody's. */
+const OF_EVERYDAY = /(?<!\p{L})(?:catalog(?:ue)?|newsletter|flyer|brochure|pamphlet|manual|menu|coupon|voucher|gift card|e-?mail|letter|postcard|receipt|invoice|bill|form|survey|questionnaire|calendar|app|website|site|commercial|ad|advert(?:isement)?|certificate|itinerary|schedule|timetable|map)s?$/iu;
+
 /** Whether the note says that you did something with it, and not only that it came up. */
 function isDone(name: string, told: string, people: readonly string[], what: WorkMedium): boolean {
   // "Alexa" may be a song.
   if ((what === "game" || what === "other") && (A_MACHINE.test(name.trim()) || NAMED_LIKE_US.test(name.trim()))) return false;
-  if (NO_TITLE.test(name.trim()) && !new RegExp(`["“‘']${literally(name.trim())}`, "iu").test(told)) return false;
+  if (what === "other" && OF_EVERYDAY.test(name.trim())) return false;
+  if ((NO_TITLE.test(name.trim()) || isPracticed(name)) && !new RegExp(`["“‘']${literally(name.trim())}`, "iu").test(told)) return false;
   const all = standsIn(told, name);
   const capitals = (told.match(/(?<=[\p{L},]\s)\p{Lu}\p{Ll}/gu) ?? []).length > 0;
   // "Dune: Part Two" for "Dune 2" is a title put right. "Cabin rental" for a cabin someone rented is made up.
@@ -109,7 +123,7 @@ function isDone(name: string, told: string, people: readonly string[], what: Wor
   if (all.length === 0) return !capitals || words(name).some((word) => !SMALL.has(word) && standsIn(told, word).some(({ its }) => /[\p{Lu}\d]/u.test(its)));
   return all.some(({ before, its, after, next }) => {
     // "Brought her lilies": where names have capitals, a title without any is none. Canasta and chess never have one.
-    if (!(what === "game" && PLAYED.test(told)) && !/[\p{Lu}\d]/u.test(its) && !/["'“‘]\s*$/.test(before) && (capitals || /\b(?:an?|some|the most)\s+(?:\p{Ll}+\s+)?$/u.test(before))) return false;
+    if (!(what === "game" && (PLAYED.test(told) || WON_AT.test(before))) && !/[\p{Lu}\d]/u.test(its) && !/["'“‘]\s*$/.test(before) && (capitals || /\b(?:an?|some|the most)\s+(?:\p{Ll}+\s+)?$/u.test(before))) return false;
     if (ACTS.test(after) || IN_MY_HEAD.test(after) || (WATCHING.test(before) && A_TEAM.test(after))) return false;
     // "The two of us on the train, and then she left and I watched The Chase".
     if (I_DID.test(before)) return true;
@@ -128,8 +142,9 @@ function isDone(name: string, told: string, people: readonly string[], what: Wor
 /** What is only said of something to watch, read, hear or play. "Finished" is said of a fence as well, and counts right before a name (`DONE_WITH`). */
 const OF_A_WORK =
   /\b(?:(?:re)?watch(?:ed|ing)?|(?:re-?)?read(?:ing)?|listen(?:ed|ing)?|play(?:ed|ing)?|bing(?:ed?|e?ing)|stream(?:ed|ing)|movies?|films?|flicks?|cinema|theat(?:er|re)|shows?|series|seasons?|episodes?|eps?|finale|netflix|hbo|hulu|books?|novels?|memoirs?|chapters?|pages?|audio\s?books?|albums?|songs?|playlist|on (?:repeat|loop|tv|the radio)|podcasts?|games?|s\d+\s?e\d+)\b/iu;
-/** "Lost at Wingspan", "beat me at chess". */
-const WON_AT = /\b(?:won|lost|winning|losing|beat(?:s|en|ing)?(?: \p{L}+)?) at\s+$/iu;
+/** "Lost at Wingspan", "beat Omar and his cousin at chess". */
+export const BEAT_AT = "beat(?:s|en|ing)?(?:\\s+(?!(?:and|then|so|but)\\s+(?:i|we|then)(?!\\p{L}))[\\p{L}'’]+){0,6}\\s+at";
+const WON_AT = new RegExp(`\\b(?:(?:won|lost|winning|losing) at|${BEAT_AT})\\s+$`, "iu");
 /** "Put the new album on", "had Rumours on". */
 const PUT_ON = /\b(?:had|has|put|puts|left)\s+(?:the |some |my |our )?$/i;
 /**
@@ -221,10 +236,29 @@ const FROM_THEM = /\b(?:call|visit|text|message|email|letter)\s+from\s+$/i;
 /** "We heard Isla's orchestra", "Ben's soccer game": theirs, and they were in it. */
 const THEIR_SHOW = /^['’]s?\s+(?:\p{Ll}+\s+){0,2}?(?:orchestra|choir|band|recital|concert|show|play|game|match|meet|race|performance|gig|party|wedding|graduation|birthday|turn)\b/iu;
 
+/** Whether what the note says of somebody is that they had a baby, or died: news, and nobody was with them for that. */
+export function isNewsOf(name: string, told: string): boolean {
+  const sentences = sentencesOf(told);
+  const stands = standsIn(told, name);
+  const next = (after: string) => {
+    const at = sentences.findIndex((sentence) => after !== "" && sentence.endsWith(after));
+    return at < 0 ? [] : sentences.slice(at + 1, at + 4);
+  };
+  // "Lunch with Bettina. She and Ivo had the baby last week" is not only that.
+  return stands.some((stand) => isNews(stand, next(stand.after))) && !stands.some(({ before }) => /\b(?:with|saw|met|visited)\s+(?:my |our )?$/i.test(before));
+}
+/** Whether the note has somebody at the other end of a call, in so many words. Then no "together" of the model's counts. */
+export const isOnTheLine = (name: string, told: string): boolean => standsIn(told, name).some(isOnACall);
+/** Whether a place only comes up: its catalog, a mail from there. */
+export const isOnlyNamed = (place: string, told: string): boolean => {
+  const stands = standsIn(told, place);
+  return stands.length > 0 && stands.every(isOnlyAName);
+};
+
 /** Whether the note only speaks of someone: "Chloe wasn't there", "Liam recommended Parasite". */
 function onlySpokenOf(name: string, told: string): boolean {
   const stands = standsIn(told, name);
-  return stands.length > 0 && stands.every(({ before, after }) => (NOT_THERE_BEFORE.test(before) && !FROM_THEM.test(before) && !THEIR_SHOW.test(after)) || NOT_THERE_AFTER.test(after));
+  return isNewsOf(name, told) || stands.length > 0 && stands.every(({ before, after }) => (NOT_THERE_BEFORE.test(before) && !FROM_THEM.test(before) && !THEIR_SHOW.test(after)) || NOT_THERE_AFTER.test(after));
 }
 
 /** "Called about the drill", and not "called dibs" or "called it a night". */
@@ -256,6 +290,7 @@ const isFromThem = (name: string, told: string) => {
 /** How you were with someone, going by the sentence that names them. Null when it does not say. */
 function mediumOf(name: string, told: string, given: Medium | null, isOut: boolean): Medium | null {
   if (isFromThem(name, told)) return "message";
+  if (isOnTheLine(name, told) && !standsIn(told, name).some(({ before }) => VIDEO.test(before))) return "call";
   const about = standsIn(told, name).map(({ before, its, after }) => {
     const goesOn = count(before) + count(after) > RUNS_ON ? ([...after.matchAll(GOES_ON)].find(({ index }) => count(after.slice(0, index)) > 3)?.index ?? after.length) : after.length;
     return `${before}${its}${after.slice(0, goesOn)}`;
@@ -283,8 +318,7 @@ export function howWith(name: string, told: string, isOut: boolean): Medium | nu
   return medium === "in_person" && !isOut && !about.some((sentence) => MET_FOR_SURE.test(sentence)) ? null : medium;
 }
 
-/** Whether the note writes names in capitals at all, so that something without any is none: "two brothers from Omaha". */
-const hasCapitals = (told: string) => /(?<=[\p{L},]\s)\p{Lu}\p{Ll}/u.test(told);
+/** Without a capital in a note that has them: "two brothers from Omaha". */
 const isLower = (name: string, told: string) => {
   const stands = standsIn(told, name);
   return stands.length > 0 && hasCapitals(told) && stands.every(({ its }) => /^\p{Ll}/u.test(its));
@@ -295,24 +329,18 @@ const isSomeSort = (name: string, told: string) => {
   const stands = standsIn(told, name);
   return stands.length > 0 && stands.every(({ before, its }) => HAS_NO_NAME.test(before) && !/\p{Lu}/u.test(its));
 };
-const ANIMAL = "(?:dog|doggo|pup|puppy|cat|kitten|kitty|rabbit|bunny|hamster|guinea pig|parrot|pony|horse|retriever|labrador|poodle|terrier|corgi|beagle|dachshund)";
-const TO_THE_VET = "(?:the\\s+)?(?:vet|vet['’]s|vets|groomer|groomer['’]s|dog park|kennels?)(?![\\p{L}'’])";
-/** "Her cat habeas", but not "had a hot dog Theo made". */
-const PET_BEFORE = new RegExp(`(?<!\\b(?:hot|corn|chili)\\s)\\b${ANIMAL}\\s+(?:(?:called|named)\\s+)?$`, "iu");
-/** "Miso the cat", "Pepper, our old dog". Not "Dana the dog walker". */
-const PET_AFTER = new RegExp(`^,?\\s+(?:the|my|our)\\s+(?:\\p{L}+\\s+)?${ANIMAL}(?![\\p{L}'’-])(?!\\s+(?:and|lady|person|guy|sitter|walker|trainer|groomer|owner|people|mom|mum|dad|expert)\\b)`, "iu");
-/** "Took Murphy to the vet", "Biscuit had surgery at the vet". Theo, who drove you there, is somebody. */
-const AT_THE_VET = { before: /\b(?:took|take|taking|brought|bring|bringing|drove|rushed|carried|got)\s+$/iu, after: new RegExp(`^\\s+(?:back\\s+|straight\\s+)?(?:to|from)\\s+${TO_THE_VET}`, "iu"), had: new RegExp(`^\\s+(?:had|has|got|needs|needed|is|was|stayed)\\s+(?:\\p{L}+\\s+){0,3}?at\\s+${TO_THE_VET}`, "iu") };
-/** "Walked Pepper round the pond". */
-const WALKED = { before: /\bwalk(?:ed|ing|s)?\s+$/iu, after: /^\s+a?round the (?:block|pond|park|lake|field|neighbou?rhood)\b/iu };
-/** "Gravy brought a live mouse in", "Biscuit barked all night". */
-const LIKE_ONE = /^(?:\s+(?:\p{L}+ly\s+|also\s+|just\s+)?(?:bark(?:ed|s|ing)|purr(?:ed|s|ing)|meow(?:ed|s|ing)|(?:brought|dragged|caught|killed)\s+(?:(?:me|us|in|home)\s+)?(?:an?(?:other)?|two)\s+(?:(?:live|dead|half-dead)\s+)?(?:mouse|mice|squirrel|bird|rat|lizard|mole|rabbit))|['’]s\s+(?:leash|litter|kibble|paws?|fur|tail(?!\s+(?:light|pipe|gate))|collar|vet))(?![\p{L}])/iu;
 /** Whether a name is a dog's or a cat's, by the words around it. They are not people, however much they are family. */
-export const isPet = (name: string, told: string): boolean =>
-  standsIn(told, name).some(({ before, after }) => PET_BEFORE.test(before) || PET_AFTER.test(after) || (AT_THE_VET.before.test(before) && AT_THE_VET.after.test(after)) || AT_THE_VET.had.test(after) || (WALKED.before.test(before) && WALKED.after.test(after)) || LIKE_ONE.test(after));
+export const isPet = (name: string, told: string): boolean => standsIn(told, name).some(isOfAPet);
+/** Whether it may be one, where a model takes it for an animal: that it also does with a small child now and then. */
+export const mayBePet = (name: string, told: string): boolean => standsIn(told, name).some(mayBeOfAPet);
+/** "Pearl wouldn't start": a car that goes by a name. */
+export const isTheCar = (name: string, told: string): boolean => {
+  const stands = standsIn(told, name);
+  return stands.some(isOfACar) || (stands.length > 0 && stands.every(isInACar));
+};
 
 /** "Two brothers from Omaha", "the guy who opened the door": someone without a name. */
-const isNobody = (name: string, told: string, log: LogNames) => (isLower(name, told) || isSomeSort(name, told) || isCrowd(name) || isPet(name, told) || isMachine(name, told) || isSchool(name, told)) && !new RegExp(`^(?:my |our )?${RELATIVE}`, "iu").test(name.trim()) && meant(name, log.people).length === 0;
+const isNobody = (name: string, told: string, log: LogNames) => (isLower(name, told) || isSomeSort(name, told) || isCrowd(name) || isPet(name, told) || isTheCar(name, told) || isMachine(name, told) || isSchool(name, told)) && !new RegExp(`^(?:my |our )?${RELATIVE}`, "iu").test(name.trim()) && meant(name, log.people).length === 0;
 /** "The donation center", "the dog park": what sort of place it was, and not what it is called. */
 const isSortOf = (name: string, told: string) => isLower(name, told) && !/[\p{Lu}\d]/u.test(standsIn(told, name)[0]?.its ?? "") && SORT_OF_PLACE.has(words(name).at(-1) ?? "");
 
@@ -345,7 +373,10 @@ export function homeOf(place: string, log: LogNames): string[] {
   const owner = HOME_OF.exec(place.trim())?.[1];
   if (!owner || !/['’]/.test(place) || meant(place, log.places).length > 0) return [];
   const owners = owner.split(/\s+(?:and|&)\s+/i);
-  const isKnown = owners.every((one) => meant(one, log.people).length > 0 || new RegExp(`^${RELATIVE}$`, "iu").test(one));
+  const isMine = (one: string) => log.people.some((person) => namesOf(person).some((name) => norm(name) === norm(one)));
+  // "Wendy's" is where the Wendy in your log lives, and otherwise a restaurant. "Trader Joe's" is no Joe's, whomever you know.
+  if (spelledRight(place) !== null && !owners.every(isMine)) return [];
+  const isKnown = owners.every((one) => mayBeTheir(one, log.people) || new RegExp(`^${RELATIVE}$`, "iu").test(one));
   return isKnown || /\s(?:house|place|home|apartment|apt|flat)$/i.test(place) ? owners : [];
 }
 
@@ -386,9 +417,9 @@ const WITH_PARENTS = /\b(?:with|took|brought|hosted|visited|visiting|saw|met|inv
 const PARENT = /(?<![\p{L}])(?:Mom|Mum|Dad|Mama|Papa)(?![\p{L}'’])/gu;
 /** "Leo turned five today": whose birthday it was. */
 const TURNED = /(?<![\p{L}'’])(\p{Lu}\p{Ll}+) turn(?:ed|s) (?:one|two|three|four|five|six|seven|eight|nine|ten|\p{Ll}+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty(?:-\p{Ll}+)?|\d{1,3})\b(?!\s*(?:°|degrees|o['’]clock|pages))/gu;
-/** "Little Timmy tried", "Mrs. Henderson dropped off": in capitals within a sentence, and doing something there. Not "Teresa from Omaha brought pie", and no Baker where Joan Baker fell asleep. */
+/** "Little Timmy tried", "Mrs. Henderson dropped off": in capitals within a sentence, and doing something there. Not "Teresa from Omaha brought pie", no Baker where Joan Baker fell asleep, and no Spoon where something from the Copper Spoon came. */
 const DOING =
-  /(?:(?<=\p{Ll},?\s)(?<!\b(?:from|in|at|near|of)\s)(?<!(?:^|[.!?…"“”(\n]\s*)(?!(?:Then|And|But|So|Also|When|While|As|After|Before|Because|Since|Today|Tonight|Later|Meanwhile|Maybe|Little|Poor|Old|Uncle|Aunt|Auntie|Cousin|My|Our|The|\p{L}+ly)\s)\p{Lu}\p{Ll}+\s)|(?=(?:Mrs?|Ms|Miss|Dr)\.?\s)|(?=\p{Lu}\p{Ll}+ (?:and|&) ))((?:(?:Mrs?|Ms|Miss|Dr)\.?\s+)?\p{Lu}\p{Ll}+)(?: (?:and|&) (\p{Lu}\p{Ll}+))? (?:made|brought|cooked|baked|grilled|came|hosted|joined|stopped by|dropped (?:by|off)|showed up|insisted|kept|tried|watched|hugged|laughed|cried|slept|fell|tripped|won|lost|told (?:us|(?:the|his|her|that|a|one of (?:his|her)) (?:\p{Ll}+ )?(?:story|stories|joke|jokes)))\b/gu;
+  /(?:(?<=\p{Ll},?\s)(?<!\b(?:from|in|at|near|of)\s)(?<!(?<!\p{L})[Tt]he\s(?:\p{Lu}[\p{L}'’]+\s)+|\p{Lu}\p{Ll}+['’]s\s)(?<!(?:^|[.!?…"“”(\n]\s*)(?!(?:Then|And|But|So|Also|When|While|As|After|Before|Because|Since|Today|Tonight|Later|Meanwhile|Maybe|Little|Poor|Old|Uncle|Aunt|Auntie|Cousin|My|Our|The|\p{L}+ly)\s)\p{Lu}\p{Ll}+\s)|(?=(?:Mrs?|Ms|Miss|Dr)\.?\s)|(?=\p{Lu}\p{Ll}+ (?:and|&) ))((?:(?:Mrs?|Ms|Miss|Dr)\.?\s+)?\p{Lu}\p{Ll}+)(?: (?:and|&) (\p{Lu}\p{Ll}+))? (?:made|brought|cooked|baked|grilled|came|hosted|joined|stopped by|dropped (?:by|off)|showed up|insisted|kept|tried|watched|hugged|laughed|cried|slept|fell|tripped|won|lost|told (?:us|(?:the|his|her|that|a|one of (?:his|her)) (?:\p{Ll}+ )?(?:story|stories|joke|jokes)))\b/gu;
 
 /** "Ben's graduation party", "Theo's first day": whoever a day was about. */
 const THEIR_DAY = new RegExp(
@@ -461,12 +492,6 @@ const WHERE_ABOUTS = /\s+(?:(?:just )?outside(?: of)?|near|next to|across from|j
 
 /** "The cake was from Dinkel's", "Ben brought bagels from Manny's": where something came from, and not where you were. */
 const CAME_FROM = /\b(?:(?:was|were|is|are|came|comes) (?:\p{L}+ly |all |both |just )?|brought\b[^.;!?]*\s)from\s+(?:the )?$/iu;
-/** "The odometer in Pearl says 90,000": that is the car. */
-const OF_MILEAGE = /\b(?:mileage|mpg|odometer|miles (?:per|to the|a) gallon)\b/i;
-export const isTheCar = (name: string, told: string): boolean => {
-  const stands = standsIn(told, name);
-  return stands.length > 0 && stands.every(({ before, after }) => /\bin\s+$/i.test(before) && OF_MILEAGE.test(before + after));
-};
 const onlyCameFrom = (place: string, told: string) => {
   const stands = standsIn(told, place);
   return stands.length > 0 && stands.every(({ before }) => CAME_FROM.test(before) || RANG.test(before));
@@ -483,7 +508,7 @@ const PRAISE_AHEAD = /^(?:(?:some|a|an|the|my|our|really|very|so|good|great|nice
 /** "A slice of", "two bowls of", "leftover". */
 const PORTION = /^(?:(?:an?|the|my|some|one|two|three|four|five|six|a few|a couple of|half an?|whole|entire|\d+)\s+)*(?:(?:slice|piece|bowl|plate|cup|glass|mug|pint|bottle|can|scoop|bite|bit|side|order|pile|stack|handful|round|bunch|sleeve|box|bag|jar|pack|packet|tub|pot|pan|tray|basket|bucket|thermos|carton|loaf|loave|helping)s?\s+of\s+|(?:leftover|homemade|home-made)\s+)(?:the |my |some )?(?=\p{L})/iu;
 const NO_DISH =
-  /^(?:mass|(?:(?:an?|the|my|one|two|three|four|five|six|ten|\d+|half|quarter|another|extra|big|small|little|huge|tiny|whole|first|second|third|last)[\s-]+)*(?:bowls?|plates?|cups?|slices?|pieces?|portions?|helpings?|bites?|courses?)(?:\s+(?:once|twice|\p{L}+ times) a day)?|(?:(?:\p{L}+|\d+)[\s-]+)?(?:food|meals?|dinner|lunch|breakfasts?|brunch|supper|snacks?|something|everything|leftovers|appetizers?|tasting menu|buffet|banquet|potluck|feast))$/iu;
+  /^(?:mass|(?:(?:an?|the|my|one|two|three|four|five|six|ten|\d+|half|quarter|another|extra|big|small|little|huge|tiny|whole|first|second|third|last)[\s-]+)*(?:bowls?|plates?|cups?|slices?|pieces?|portions?|helpings?|bites?|courses?)(?:\s+(?:once|twice|\p{L}+ times) a day)?|(?:(?:\p{L}+|\d+)[\s-]+)?(?:food|meals?|dinner|lunch|breakfasts?|brunch|supper|snacks?|something|everything|leftovers|appetizers?|tasting menu|buffet|banquet|potluck|feast)|(?:\S.*\s)?(?:orders?|take-?out|delivery|carry-?out|groceries))$/iu;
 /** "Good wine pairing" is wine, and "short ribs from the New York Times" are short ribs. */
 const dishName = (name: string) => name.replace(PRAISE_AHEAD, "").replace(PORTION, "").replace(/(?<=\p{L})\s+from\s+.*$/iu, "").replace(/\s+pairing$/i, "").replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 /** Names in a note without capitals get theirs. */
@@ -590,9 +615,9 @@ const MADE_FOR_US = /\b(?:made|did|cooked|baked|brought|served|shared|grilled|ha
 const WE_BOTH = /\b(?:me|i|us|(?:my|me)self) and (?:my |our |the )?\p{L}+\s+(?:had|got|ordered|ate|chose|picked|went for)\b[^.,;!?]*$/iu;
 const isTheirFood = (before: string, after: string) => THEIR_FOOD.test(before) && !MADE_FOR_US.test(before) && !WE_BOTH.test(before) && !isPraised(after);
 
-/** "Craving tacos", "we ran out of coffee", "she wouldn't touch her wine": nothing anybody had. */
+/** "Craving tacos", "we ran out of coffee", "she wouldn't touch her wine", "the secret is cardamom": nothing anybody had. */
 const NOT_HAD =
-  /\b(?:(?:craving|in the mood for|hungry for|starving for|dreaming (?:of|about)|out of|no more|allergic to|sick of)\s+(?:some |any |a |the |good |real )*|(?:(?:would|did|could|wo|do|does)n['’]t|refused to|refuses to|never) (?:even )?(?:touch|eat|drink|order|try)\s+(?:(?:some|any|a|the|her|his|their|my|our) )?)$/i;
+  /\b(?:(?:craving|in the mood for|hungry for|starving for|dreaming (?:of|about)|out of|no more|allergic to|sick of)\s+(?:some |any |a |the |good |real )*|(?:(?:would|did|could|wo|do|does)n['’]t|refused to|refuses to|never) (?:even )?(?:touch|eat|drink|order|try)\s+(?:(?:some|any|a|the|her|his|their|my|our) )?|secret(?:\s+ingredients?)?\s+(?:is|was|are|were)\s+(?:(?:just|only|an?|the|some|lots of|extra|more|plenty of)\s+)*)$/i;
 /** "Picked apples with Dana", "she had me do six kilo of broad beans": in your hands, and not yet on a plate. */
 const WORKED_ON = /\b(?:pick(?:ed|ing)(?! up\b)|plant(?:ed|ing)|water(?:ed|ing)|harvest(?:ed|ing)|carv(?:ed|ing)|dy(?:ed|eing)|peel(?:ed|ing)|shell(?:ed|ing)|chopp(?:ed|ing)|sold|selling|(?:had|made) (?:me|us) (?:do|make|cook|peel|chop|prep|cut|shell))\s+(?:(?!and\b)[\p{L}\d.]+\s+){0,4}$/iu;
 
@@ -655,8 +680,13 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
   const real = <T extends { name: string }>(some: readonly T[]) => some.filter(({ name }) => isSaid(name, said));
   /** What is spoken of in any of them: past the next one, praise is no longer of the one before. */
   const inIt = real(entries.flatMap(({ ate, drank, works }) => [...ate, ...drank, ...works])).map(({ name }) => name);
+  /** What somebody's name may only be a part of: "Harold's Garage". */
+  const called = { places: entries.flatMap(({ place }) => (place ? [place.name] : [])), known: log.places, people: log.people };
 
-  const made = entries.map((entry) => {
+  const made = entries.map((read) => {
+    // "The Copper Spoon catalog" and "a bench from Craigslist" are nowhere that somebody was.
+    const isVisit = !read.place || log.places.some((known) => namesOf(known).some((name) => norm(name) === norm(read.place?.name ?? ""))) || !isOnAScreen(norm(read.place.name));
+    const entry = read.place && (!isVisit || isOnlyNamed(read.place.name, told)) ? { ...read, place: null } : read;
     // "Thai place off 5th St" is no more of a name than "Thai place", and "near the park" is none at all.
     const isKnown = log.places.some((known) => namesOf(known).some((name) => norm(name) === norm(entry.place?.name ?? "")));
     const isNowhere = !entry.place || onlyCameFrom(entry.place.name, told) || isTheCar(entry.place.name, told) || (!isKnown && ((all(entry.place.name, SORT_OF_PLACE) && isWhatSortOfPlace(entry.place.name, told)) || (isAll ? isSortOf(entry.place.name, told) : hasNoName(entry.place.name, told)))) || !isKnown && isSomewhere(entry.place.name.replace(/(?:^|\s+)(?:off|near|by|on|around|next to|in)\s+.*$/i, ""), told);
@@ -666,7 +696,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
     const people = [...entry.people.flatMap((names) => names.split(/\s*(?:,|&|\+|\band\b)\s*/)), ...hosts].map((name) => asItStands(name.trim(), told, log)).filter(Boolean);
     const once = [...new Set(people)].filter((name, _, all) => !all.some((other) => isLessOf(name, other, told, log)));
     const [company, works] = [real(once.map((name) => ({ name }))), real(entry.works)];
-    const there = company.filter(({ name }) => !(isAll && (onlySpokenOf(name, told) || isTheirs(name, told))) && !isNobody(name, told, log) && !isWhereItWas(name, told, log));
+    const there = company.filter(({ name }) => !(isAll && (onlySpokenOf(name, told) || isTheirs(name, told))) && !isNobody(name, told, log) && !isWhereItWas(name, told, log) && !isCalledAfter(name, told, called));
     const done = works.map((work) => ({ ...work, what: seenOr(work.what, work.name, told, entry.place !== null) })).filter(({ name, what }) => isDone(name, told, named, what));
     // "Pizza" in "Pizza Palace" was not on the table, and neither were the kids.
     const menu = place ? told.replace(new RegExp(literally(place.name), "giu"), " ") : told;
@@ -675,11 +705,11 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
         .map((dish) => (place && dish.name !== place.name ? { ...dish, name: dish.name.replace(place.name, "").replace(/^[\s(]+|[\s)]+$/g, "") } : dish))
         .filter(({ name }) => {
           const stands = standsIn(told, name);
-          if (words(name).length === 0 || NO_DISH.test(name.trim()) || words(name).some((word) => CROWD.has(word)) || stands.some(({ after }) => IS_WHERE.test(after) || WHICH_ONE.test(after)) || (stands.length > 0 && standsIn(menu, name).length === 0)) return false;
+          if (words(name).length === 0 || NO_DISH.test(name.trim()) || spelledRight(name) !== null || words(name).some((word) => CROWD.has(word)) || stands.some(({ after }) => IS_WHERE.test(after) || WHICH_ONE.test(after)) || (stands.length > 0 && standsIn(menu, name).length === 0)) return false;
           const isTalkedOf = ({ before }: { before: string }) => FOOD_TALK.test(before) || FOOD_FOR.test(before);
           // A long note may well speak of a dish and have it later on.
           if (isAll ? stands.some(isTalkedOf) : stands.length > 0 && stands.every(isTalkedOf)) return false;
-          return stands.length === 0 || !stands.every(({ before, after }) => NOT_HAD.test(before) || WORKED_ON.test(before) || isTheirFood(before, after) || isPresent(before, after));
+          return stands.length === 0 || !stands.every((stand) => NOT_HAD.test(stand.before) || WORKED_ON.test(stand.before) || isTheirFood(stand.before, stand.after) || isPresent(stand.before, stand.after) || isOnlyBought(stand));
         });
     const [ate, drank] = [eaten(entry.ate), eaten(entry.drank)];
     const others = [...[...there, ...done, ...ate, ...drank, ...(place ? [place] : [])].map(({ name }) => name), ...inIt];
@@ -689,7 +719,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
     const judged = <T extends { name: string; reaction: ExtractedLink["reaction"] }>(some: readonly T[], among: Among) => some.map((one) => howItWas(one, told, others.filter((name) => name !== one.name && isBetween(name)), among, isAll));
     const links: ExtractedLink[] = [
       ...there.map(({ name }) => ({ ...BLANK, role: "with" as const, name: withCapitals(name), medium: mediumOf(name, told, entry.how, isOut) })),
-      ...judged(place && hosts.length === 0 ? real([place]) : [], "place").map((where) => (isOfTheFood(where.name, told, had) ? { ...where, reaction: null } : where)).map((where) => ({ ...BLANK, role: "at" as const, ...where, name: withCapitals(withThe(where.name, told)) })),
+      ...judged(place && hosts.length === 0 ? real([place]) : [], "place").map((where) => (isOfTheFood(where.name, told, had) ? { ...where, reaction: null } : where)).map((where) => ({ ...BLANK, role: "at" as const, ...where, name: spelledRight(where.name) ?? withCapitals(withThe(asSignSays(where.name, told), told)) })),
       ...judged(ate, "dish").map((dish) => ({ ...BLANK, role: "ate" as const, ...dish, name: dishName(dish.name) })),
       ...judged(drank, "dish").map((drink) => ({ ...BLANK, role: "drank" as const, ...drink, name: dishName(drink.name) })),
       ...done.map(({ name, what, progress, reaction }) => ({
@@ -718,7 +748,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
   const there = new Set(left.flatMap(({ links }) => links).filter(({ role }) => role === "with").flatMap(({ name }) => words(name)));
   const elsewhere = new Set(entries.flatMap(({ place, works }) => [...(place ? [place] : []), ...works]).flatMap(({ name }) => words(name)));
   for (const { name, wasThere } of seenIn(told, log)) {
-    if (words(name).every((word) => there.has(word) || elsewhere.has(word)) || isCrowd(name) || isOnShow(name, told) || (isAll && onlySpokenOf(name, told))) continue;
+    if (words(name).every((word) => there.has(word) || elsewhere.has(word)) || isCrowd(name) || isOnShow(name, told) || isCalledAfter(name, told, called) || (isAll && onlySpokenOf(name, told))) continue;
     const same = left.flatMap(({ links }) => links).filter((link) => link.role === "with" && isLessOf(link.name, name, told, log));
     for (const link of same) link.name = withCapitals(name);
     if (same.length === 0) left[0]?.links.unshift({ ...BLANK, role: "with", name, medium: mediumOf(name, told, null, wasThere) });

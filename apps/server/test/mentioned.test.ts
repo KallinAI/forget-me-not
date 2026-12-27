@@ -254,6 +254,43 @@ describe("everybody a note names", () => {
     expect(await all("Started David Copperfield on the train.", "David Copperfield", "read")).toEqual([]);
   });
 
+  it("knows who was not there after all: on a stage, made up, or an animal", async () => {
+    const all = async (text: string, there: string[], said: Parameters<typeof perfect>[0], { people = [], works = [] }: { people?: string[]; works?: string[] } = {}) => {
+      const part = { words: text, links: [...there.map((name) => link("with", name)), ...works.map((name): ReadLink => ({ role: "watched", kind: "work", name, medium: null, detail: {} }))] };
+      await mentionParts(perfect(said), text, [part], { people: people.map((name) => person(name)) });
+      return part.links.filter(({ kind }) => kind === "person").map(({ role, name, isPublic }) => `${role} ${name}${isPublic ? " *" : ""}`);
+    };
+    const DANA = { Dana: "someone they know" } as const;
+    expect(await all("Phoebe Bridgers by the lake with Dana, two hours and no encore.", ["Phoebe Bridgers", "Dana"], { "Phoebe Bridgers": "famous", ...DANA })).toEqual(["with Dana", "mentioned Phoebe Bridgers *"]);
+    // One name alone may be anybody's, and whoever signed your copy was there.
+    expect(await all("Elvis patched the trailer, finally.", ["Elvis"], { Elvis: "famous" })).toEqual(["with Elvis"]);
+    expect(await all("Ann Patchett read for an hour. Then she signed my copy and asked about the rowing.", ["Ann Patchett"], { "Ann Patchett": "famous" })).toEqual(["with Ann Patchett"]);
+    expect(await all("Lunch with Fiona Apple from the choir.", ["Fiona Apple"], { "Fiona Apple": "famous" }, { people: ["Fiona Apple"] })).toEqual(["with Fiona Apple"]);
+    expect(await all("My cousin Fiona Apple came for lunch.", ["Fiona Apple"], { "Fiona Apple": "famous" })).toEqual(["with Fiona Apple"]);
+    // Whatever the model says of a title, it is none of the guests.
+    expect(await all("Forrest Gump with Dana.", ["Forrest Gump", "Dana"], { "Forrest Gump": "someone they know", ...DANA }, { works: ["Forrest Gump"] })).toEqual(["with Dana"]);
+    expect(await all("Harold and the Purple Crayon with Dana.", ["Harold", "Dana"], { Harold: "someone they know", ...DANA }, { works: ["Harold and the Purple Crayon"] })).toEqual(["with Dana"]);
+    expect(await all("The Unlikely Pilgrimage of Harold Fry with Dana, on her porch.", ["Harold Fry", "Dana"], { "Harold Fry": "someone they know", ...DANA }, { works: ["The Unlikely Pilgrimage of Harold Fry"] })).toEqual(["with Dana"]);
+    expect(await all("Harold and the Purple Crayon with Harold.", ["Harold"], { Harold: "someone they know" }, { works: ["Harold and the Purple Crayon"] })).toEqual(["with Harold"]);
+    // Neither is somebody in a story, or an animal where the note has it do what they do.
+    expect(await all("Two chapters with Watson and Dana.", ["Watson", "Dana"], { Watson: "a character", ...DANA })).toEqual(["with Dana"]);
+    expect(await all("Two chapters with Watson and Dana.", ["Watson", "Dana"], { Watson: "a character", ...DANA }, { people: ["Watson"] })).toEqual(["with Watson", "with Dana"]);
+    expect(await all("Miso came for the week, in a laundry basket. He purrs like a tractor.", ["Miso"], { Miso: "an animal" })).toEqual([]);
+    expect(await all("Juno up all night, and the doctor said it is her ear.", ["Juno"], { Juno: "an animal" })).toEqual(["with Juno"]);
+  });
+
+  it("does not take the car for somebody, nor a shop for whoever it is called after", async () => {
+    const all = async (text: string, name: string, places: string[] = []) => {
+      const part = { words: text, links: places.map((place): ReadLink => ({ role: "at", kind: "place", name: place, medium: null, detail: {} })) };
+      await mentionParts(perfect({ [name]: "someone they know" }), text, [part], { people: [] });
+      return part.links.filter(({ kind }) => kind === "person").map(({ role, name: its }) => `${role} ${its}`);
+    };
+    expect(await all("Pearl wouldn't start, so we rowed.", "Pearl")).toEqual([]);
+    expect(await all("Pearl wouldn't come, so we rowed.", "Pearl")).toEqual(["mentioned Pearl"]);
+    expect(await all("Stopped at Trader Joe's for tulips.", "Joe", ["Trader Joe's"])).toEqual([]);
+    expect(await all("Stopped at Trader Joe's for tulips, and Joe called.", "Joe", ["Trader Joe's"])).toEqual(["mentioned Joe"]);
+  });
+
   it("does not take a town you were in for somebody", async () => {
     const all = async (text: string, ...towns: string[]) => {
       const part = { words: text, links: towns.map((name): ReadLink => ({ role: "at", kind: "place", name, medium: null, detail: {}, isTown: true })) };

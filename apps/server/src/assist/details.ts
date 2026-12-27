@@ -2,7 +2,7 @@ import { type ReadDetail, saidDetails, saidOfEach, TAG_STARTERS, type TagValueSa
 import type { StoredExchange } from "../db/schema.ts";
 import { sameNameThings } from "../things.ts";
 import { checkEach, eachRequest, FROM_US, TO_US } from "./eachThing.ts";
-import { overlookedPresents } from "./given.ts";
+import { isARoom, overlookedPresents } from "./given.ts";
 import { aboutOf, endOf, EVERYBODY, fullest, heldAgainst, I_WAS_GIVEN, IS_SOMEBODYS, isLeftOut, KIND_OF_ANSWER, onlyAfter, type TagWithDetails } from "./held.ts";
 import { type BuiltLink, type KnownThing, literally, nameKey, norm, resolveName, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
@@ -60,9 +60,11 @@ const ITS_PRESENT = /\s+(?:gifts?|presents?)$/i;
 const ONLY_WHERE = /^at (?:the|my|our|his|her|their|\p{Lu}\p{L}*['’]s)(?!\p{L})/iu;
 const ASKS_WHERE = /\b(?:where|seats?|spot|place|location|room|table|section|side|position|area)\b/i;
 const ASKS_SOURCE = /\b(?:where|from|shop|store|source|origin|brand|maker|seller|bought|got)\b/i;
+/** "A used one was $9 with the strap" says something of it, and not what it was. */
+const SAYS_OF_IT = /^(?:the |an? )?(?:\p{L}+ )?ones? (?:was|were|is|are|cost|costs|came|comes|ran|runs)(?!\p{L})/iu;
 /** Whether it answers something else than what is asked. "From the village fair" says where it came from. */
 const isBeside = (said: string, detail: string, text: string) =>
-  (ONLY_WHEN.test(said) && !ASKS_WHEN.test(detail)) || (ONLY_WHERE.test(said) && !ASKS_WHERE.test(detail)) || (!ASKS_SOURCE.test(detail) && onlyAfter("from (?:the |an? )", said, text));
+  SAYS_OF_IT.test(said) || (ONLY_WHEN.test(said) && !ASKS_WHEN.test(detail)) || (ONLY_WHERE.test(said) && !ASKS_WHERE.test(detail)) || (!ASKS_SOURCE.test(detail) && onlyAfter("from (?:the |an? )", said, text));
 /** Next to another answer, "with Tessa" is who came along, and "the one with the gold lid" or "mine are green" says which one it is. */
 const isWithIt = (said: string, text: string) => (/^\p{Lu}/u.test(said) && onlyAfter("with ", said, text)) || onlyAfter("one with (?:the |an? )?", said, text) || onlyAfter("(?:mine|ours|his|hers|theirs|they|it) (?:is|are|was|were) ", said, text);
 
@@ -110,7 +112,8 @@ export function checkDetails(found: readonly { detail: string; said: readonly st
   const named = found.filter(({ detail }) => people.some(({ name }) => norm(name) === norm(detail))).flatMap(({ said }) => said);
   const all = tag.details.flatMap(({ name, kind }) => {
     const its = found.filter(({ detail }) => norm(detail) === norm(name)).flatMap(({ said }) => said);
-    const held = its.flatMap(apart).flatMap((said) => heldAgainst(said, kind, text) ?? []);
+    // "A lamp for the porch" is for nobody.
+    const held = its.flatMap(apart).flatMap((said) => (kind === "person" && isARoom(said) ? [] : (heldAgainst(said, kind, text) ?? [])));
     const isNamed = held.some((said) => !EVERYBODY.test(said) && said !== "me" && said !== "us");
     const isOccasion = kind === "words" && ASKS_OCCASION.test(name);
     // "My birthday present, a kite" is a kite, and by itself nobody knows what it was.

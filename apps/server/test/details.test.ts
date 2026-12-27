@@ -304,6 +304,30 @@ describe("a note that tells of several things with one tag", () => {
     expect((await readEach(text, { "What it is": ["two wine glasses", "a plant", "a corkscrew"], ...both }, [glasses, plant, corkscrew])).lines).toEqual(["two wine glasses + corkscrew: me > Marcus + Leah, wedding", "plant: me > Leah's mom"]);
   });
 
+  it("knows whom something was for that everybody got one of", async () => {
+    for (const [words, to] of [
+      ["Ruth and Omar got each of us a sled", "us"],
+      ["Ruth and Omar got the two of us a sled", "us"],
+      ["Ruth and Omar brought us each a sled", "us"],
+    ] as const) {
+      const text = `${words}, and Dana had a teapot for me.`;
+      const flat = { "What it is": ["a sled", "a teapot"], From: ["Ruth", "Omar", "Dana"], To: ["me"] };
+      const teapot: Each = ["Dana had a teapot for me", { From: ["Dana"], To: ["me"] }];
+      const right = [`sled: Ruth + Omar > ${to}`, "teapot: Dana > me"];
+      expect((await readEach(text, flat, [[words, { From: ["Ruth", "Omar"], To: ["me"] }], teapot])).lines, words).toEqual(right);
+      // A small model takes whoever "got" something for the ones it was for.
+      expect((await readEach(text, flat, [[words, { From: ["me"], To: ["Ruth", "Omar"] }], teapot])).lines, words).toEqual(right);
+    }
+    // Or says of all of them what is true of the last.
+    const sleds = { "What it is": ["a sled", "a teapot"], From: ["Ruth", "Dana"], To: ["me"] };
+    const dana: Each[] = [["Dana had a teapot for me", { From: ["Dana"], To: ["me"] }], ["Dana had a teapot for me", { From: ["Dana"], To: ["me"] }]];
+    expect((await readEach("Ruth got each of us a sled, and Dana had a teapot for me.", sleds, dana)).lines).toEqual(["sled: Ruth > us", "teapot: Dana > me"]);
+    const kids = "Ruth got the kids a drum, and Dana had a teapot for me.";
+    const flat = { "What it is": ["a drum", "a teapot"], From: ["Ruth", "Dana"], To: ["kids", "me"] };
+    expect((await readEach(kids, flat, [["Ruth got the kids a drum", { From: ["Ruth"], To: ["the kids"] }], ["Dana had a teapot for me", { From: ["Dana"], To: ["me"] }]])).lines).toEqual(["drum: Ruth > kids", "teapot: Dana > me"]);
+    expect((await readEach(kids, flat, [["Ruth got the kids a drum", { From: ["the kids"], To: ["Ruth"] }], ["Dana had a teapot for me", { From: ["Dana"], To: ["me"] }]])).lines).toEqual(["drum: Ruth > kids", "teapot: Dana > me"]);
+  });
+
   it("turns round what the words say the other way", async () => {
     const text = "Traded gifts with Dana: I got a linen apron, she got the earrings";
     const flat = { "What it is": ["a linen apron", "the earrings"], From: ["me", "Dana"], To: ["Dana", "me"] };
@@ -577,6 +601,12 @@ describe("a note that tells of several things with one tag", () => {
     expect((await readEach("Got a record and a scarf for the two of them, for Christmas", { "What it is": ["a record", "a scarf"], Occasion: ["Christmas"] }, none.map(([, details]) => ["Got a record", { ...details, From: [], To: [] }]))).lines).toEqual(["record + scarf: ? > ?, Christmas"]);
   });
 
+  it("does not take what another one would cost for what was done", () => {
+    const car = own("car", { "What was done": "words", Cost: "words" });
+    for (const said of ["A used one was $9 with the strap", "new ones cost $40", "The next one ran a little more"]) expect(check(`Patched the roof rack. ${said}.`, { "What was done": ["Patched the roof rack", said] }, car), said).toEqual(["What was done: Patched the roof rack"]);
+    expect(check("One tire was flat, patched it", { "What was done": ["patched it"] }, car)).toEqual(["What was done: patched it"]);
+  });
+
   it("says a price once for what it was paid for", async () => {
     const car = own("car", { "What was done": "words", Cost: "words" });
     const both = "New battery and new wipers, $210 for both";
@@ -677,6 +707,57 @@ describe("presents that a first answer reads past", () => {
     expect(more("From Ruth: $200, and she slipped me $20", ["$200"])).toEqual(["$20"]);
     // Each once, in the order the note has them.
     expect(more("Omar gave us a goat. From Ruth: $200. Dana sent us a lamb.")).toEqual(["goat", "$200", "lamb"]);
+  });
+});
+
+describe("an occasion that is said once", () => {
+  const readParts = async (words: string[], said: Record<string, Record<string, string[]>>) => {
+    const extract: Assistant["extract"] = async ({ text }) => {
+      const [, its = {}] = Object.entries(said).find(([begins]) => text.includes(`\n${begins}`)) ?? [];
+      return { value: { details: Object.entries(its).map(([detail, all]) => ({ detail, said: all })) }, model: null, usage: null };
+    };
+    const parts = words.map((its) => ({ title: null, words: its, links: [], tags: ["gift"], details: [] as ReadDetail[] }));
+    await detailParts({ provider: "test", model: "stand-in", extract }, words.join(" "), parts, []);
+    return parts.map(({ details }) => details.map(({ detail, words: its }) => `${detail}: ${its}`).join(", "));
+  };
+
+  it("goes for every present in the note, in whichever part of it that is told", async () => {
+    const kite = "Ruth had a kite for me.";
+    const drum = "After the pancakes I gave Leo a drum, and he never stopped.";
+    const about = { [kite]: { "What it is": ["a kite"], From: ["Ruth"], To: ["me"] }, [drum]: { "What it is": ["a drum"], From: ["me"], To: ["Leo"] } };
+    const plain = ["What it is: kite, From: Ruth, To: me", "What it is: drum, From: me, To: Leo"];
+    const withIt = (occasion: string) => plain.map((line) => `${line}, Occasion: ${occasion}`);
+    expect(await readParts([`Christmas on the ferry, and nobody got seasick. ${kite}`, drum], { "Christmas on the ferry": { ...about[kite], Occasion: ["Christmas"] }, [drum]: about[drum]! })).toEqual(withIt("Christmas"));
+    // Also where neither of the two answers has it.
+    expect(await readParts([`Hanukkah at the boathouse. ${kite}`, drum], { "Hanukkah at the boathouse": about[kite]!, [drum]: about[drum]! })).toEqual(withIt("Hanukkah"));
+    expect(await readParts([kite, drum], about)).toEqual(plain);
+  });
+
+  it("is about one present alone where it is said of that", async () => {
+    const kite = "Got Omar a kite for his birthday.";
+    const drum = "Then I gave Leo a drum, and he never stopped.";
+    const its = { [kite]: { "What it is": ["a kite"], From: ["me"], To: ["Omar"], Occasion: ["his birthday"] }, [drum]: { "What it is": ["a drum"], From: ["me"], To: ["Leo"] } };
+    expect(await readParts([kite, drum], its)).toEqual(["What it is: kite, From: me, To: Omar, Occasion: birthday", "What it is: drum, From: me, To: Leo"]);
+    // Said of the first one in the same breath, or of two different days, it goes for no other.
+    const teapot = "A teapot from Ruth for Christmas.";
+    expect(await readParts([teapot, drum], { [teapot]: { "What it is": ["A teapot"], From: ["Ruth"], To: ["me"], Occasion: ["Christmas"] }, [drum]: its[drum]! })).toEqual(["What it is: teapot, From: Ruth, To: me, Occasion: Christmas", "What it is: drum, From: me, To: Leo"]);
+    const lamp = "For Christmas Ruth gave me a lamp.";
+    expect(await readParts([lamp, drum], { [lamp]: { "What it is": ["a lamp"], From: ["Ruth"], To: ["me"], Occasion: ["Christmas"] }, [drum]: its[drum]! })).toEqual(["What it is: lamp, From: Ruth, To: me, Occasion: Christmas", "What it is: drum, From: me, To: Leo"]);
+    // Nor does one that comes up in the middle of the day, when no answer has it.
+    const long = "Rowed until noon. Pancakes at the pier. Christmas on the ferry is what Omar wants next. Ruth had a kite for me.";
+    expect(await readParts([long, drum], { [long]: { "What it is": ["a kite"], From: ["Ruth"], To: ["me"] }, [drum]: its[drum]! })).toEqual(["What it is: kite, From: Ruth, To: me", "What it is: drum, From: me, To: Leo"]);
+    const [boat, late] = ["Christmas on the boat. Ruth had a kite for me.", "Then Easter at the pier, where I gave Leo a drum. Omar had a bell for me."];
+    expect(await readParts([boat, late], { [boat]: { "What it is": ["a kite"], From: ["Ruth"], To: ["me"], Occasion: ["Christmas"] }, [late]: { "What it is": ["a drum", "a bell"], To: ["Leo", "me"], Occasion: ["Easter"] } })).toEqual([
+      expect.stringContaining("Occasion: Christmas"),
+      expect.not.stringContaining("Christmas"),
+    ]);
+    const twice = "Christmas is over and Easter is far. Ruth had a kite for me.";
+    expect(await readParts([twice, drum], { [twice]: { "What it is": ["a kite"], From: ["Ruth"], To: ["me"], Occasion: ["Christmas", "Easter"] }, [drum]: its[drum]! }).then((lines) => lines[1])).toEqual("What it is: drum, From: me, To: Leo");
+    // And what comes after them is of the last one, or of none.
+    const last = "Omar had a bell for me. That was our Christmas.";
+    expect(await readParts([drum, last], { [drum]: its[drum]!, [last]: { "What it is": ["a bell"], From: ["Omar"], To: ["me"], Occasion: ["Christmas"] } }).then((lines) => lines[0])).toEqual("What it is: drum, From: me, To: Leo");
+    const after = `${drum} We talked about Christmas until late.`;
+    expect(await readParts([kite, after], { ...its, [after]: its[drum]! })).toEqual(["What it is: kite, From: me, To: Omar, Occasion: birthday", "What it is: drum, From: me, To: Leo"]);
   });
 });
 
@@ -800,6 +881,18 @@ describe("whoever only gets something", () => {
     // Without anybody who gave or got it, or with another tag, that says nothing.
     expect(await left(boots, [withThem("Dana Whitfield")], { "What it is": ["the good boots"] })).toEqual(["with Dana Whitfield"]);
     expect(await left("Ordered stamps for Dana", [withThem("Dana Whitfield")], { Who: ["Dana"] }, "letters")).toEqual(["with Dana Whitfield"]);
+    // A lamp for the porch is for nobody, and no present.
+    const porch = async (text: string, said: Record<string, string[]>) => {
+      const extract: Assistant["extract"] = async () => ({ value: { details: Object.entries(said).map(([detail, its]) => ({ detail, said: its })) }, model: null, usage: null });
+      const part = { title: null, words: "", links: [], tags: ["home", "gift"], details: [] as ReadDetail[] };
+      await detailParts({ provider: "test", model: "stand-in", extract }, text, [part], [letters], [], people);
+      return [...part.tags, ...part.details.map(({ detail, words }) => `${detail}: ${words}`)];
+    };
+    expect(await porch("Dana found a brass lantern for our porch.", { "What it is": ["a brass lantern"], From: ["Dana"], To: ["our porch"] })).toEqual(["home"]);
+    expect(await porch("Got a brass lantern for the back porch, finally.", { "What it is": ["a brass lantern"], From: ["me"], To: ["back porch"] })).toEqual(["home"]);
+    expect(await porch("Dana got us a brass lantern for the porch.", { "What it is": ["a brass lantern"], From: ["Dana"], To: ["us", "porch"] })).toEqual(["home", "gift", "What it is: brass lantern", "From: Dana", "To: us"]);
+    expect(await porch("A brass lantern for the porch from Dana.", { "What it is": ["A brass lantern"], From: ["Dana"], To: ["the porch"] })).toEqual(["home", "gift", "What it is: brass lantern", "From: Dana"]);
+    expect(await porch("Got Dana a brass lantern for her porch.", { "What it is": ["a brass lantern"], From: ["me"], To: ["Dana"] })).toEqual(["home", "gift", "What it is: brass lantern", "From: me", "To: Dana"]);
     // A shop on such a list is where it was bought.
     const shop = { kind: "place", role: "at", name: "Target", known: false, detail: {} } as unknown as ReadLink;
     expect(await left("Shopping done!\nTarget - slippers for Dana", [shop], { "What it is": ["slippers"], To: ["Dana"] })).toEqual(["at Target"]);

@@ -10,7 +10,7 @@ import { asJustWritten, heldAgainst, linesOf, type RightLog, type RightSearch, s
 import { daysToGoOver, goOver } from "../assist/night.ts";
 import { type Assistant, createAssistant } from "../assist/provider.ts";
 import { createDb, runMigrations } from "../db/client.ts";
-import { entries, entrySources, inTelling, notes } from "../db/schema.ts";
+import { asked, entries, entrySources, inTelling, listItems, lists, notes, things } from "../db/schema.ts";
 import { loadEnv, loadModelSettings } from "../env.ts";
 import { hydrateEntries } from "../queries.ts";
 import { searchLog } from "../search.ts";
@@ -33,7 +33,8 @@ import { searchLog } from "../search.ts";
  * that a second run asks only what is asked in another way by now. `--afresh`
  * asks everything again, and with `--times` each run has answers of its own.
  * With `--as-is` no note is read again: it says what is wrong in the log as it
- * is, which is where mistakes of older versions show.
+ * is, which is where mistakes of older versions show. `--show` says what is on
+ * the entries of each note, what it put on lists, and what is asked about it.
  */
 
 const { values, positionals } = parseArgs({
@@ -118,6 +119,12 @@ for (let run = 1; run <= Number(values.times); run += 1) {
       const rows = await db.select({ row: entries }).from(entries).innerJoin(entrySources, eq(entrySources.entryId, entries.id)).where(eq(entrySources.noteId, noteId)).orderBy(asc(entries.createdAt), ...inTelling);
       return hydrateEntries(db, ownerId, rows.map(({ row }) => row));
     };
+    /** What a note put on lists, and what is asked about it. */
+    const besides = async (noteId: string) => {
+      const puts = await db.select({ list: lists.name, line: listItems.line, thing: things.name }).from(listItems).innerJoin(lists, eq(lists.id, listItems.listId)).leftJoin(things, eq(things.id, listItems.thingId)).where(eq(listItems.noteId, noteId));
+      const asks = await db.select({ text: asked.text, state: asked.state }).from(asked).where(eq(asked.noteId, noteId)).orderBy(asc(asked.position));
+      return [...puts.map(({ list, line, thing }) => `on ${list}: ${line ?? thing}`), ...asks.flatMap(({ text, state }) => (text ? [`asks: ${text}${state === "open" ? "" : ` (${state})`}`] : []))];
+    };
     for (const { id, text } of values["as-is"] ? [] : its) {
       asks.length = 0;
       const began = Date.now();
@@ -143,6 +150,7 @@ for (let run = 1; run <= Number(values.times); run += 1) {
       for (const line of held.missed) console.log(`    missing: ${line}`);
       for (const line of held.extra) console.log(`    one too many: ${line}`);
       if (values.show) for (const entry of now) console.log(`    is: ${entry.title}\n        ${linesOf(entry).join("\n        ")}`);
+      if (values.show && note) for (const line of await besides(note.id)) console.log(`    ${line}`);
     }
 
     if (values.only === "") {

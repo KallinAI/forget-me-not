@@ -9,6 +9,7 @@ import { hintOf } from "../things.ts";
 import type { FilledList } from "./filled.ts";
 import type { KnownThing } from "./match.ts";
 import type { DayMaterial } from "./prompt.ts";
+import { isCloseFamily, isPartner } from "./relations.ts";
 import { isOver, type OwnTag } from "./tagging.ts";
 import type { OwnList } from "./wishDrafts.ts";
 
@@ -32,6 +33,7 @@ export async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThi
     .where(eq(things.ownerId, ownerId))
     .orderBy(asc(things.name), asc(things.id));
   const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+  const partners = rows.filter(({ kind, data }) => kind === "person" && isPartner(text(data.relationship))).flatMap(({ name, aliases }) => [name.split(/\s+/)[0] ?? name, name, ...aliases]);
   return rows.map((row) => ({
     id: row.id,
     kind: row.kind,
@@ -42,6 +44,7 @@ export async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThi
     medium: row.kind === "work" ? (text(row.data.medium) as WorkMedium | null) : null,
     ...(row.kind === "place" && row.data.category !== undefined ? { isTown: row.data.category === "city" } : {}),
     ...(row.kind === "person" && row.data.public === true ? { isPublic: true } : {}),
+    ...(row.kind === "person" && isCloseFamily(text(row.data.relationship), partners) ? { isClose: true } : {}),
     hint: hintOf(row, row.placeName),
   }));
 }
@@ -67,11 +70,11 @@ async function onlyInThose(db: DbOrTx, ownerId: string): Promise<Set<string>> {
   return new Set(found.rows.map(({ id }) => id));
 }
 
-/** The people, places and tags there are to know a name by, and the titles that are nobody's. Whoever everyone has heard of is no one of yours, so a first name is never theirs. */
-export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayMaterial, "people" | "places" | "tags"> & { titles: string[] }> {
+/** The people, places and tags there are to know a name by, the titles that are nobody's, and what they are of. Whoever everyone has heard of is no one of yours, so a first name is never theirs. */
+export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayMaterial, "people" | "places" | "tags"> & { titles: string[]; works: { name: string; medium: WorkMedium | null }[] }> {
   const unsure = await onlyInThose(db, ownerId);
   const mine = (await knownThings(db, ownerId)).filter(({ id }) => !unsure.has(id));
-  const named = (kind: ThingKind) => mine.filter((thing) => thing.kind === kind && !thing.isPublic).map(({ name, aliases, located }) => ({ name, aliases, located }));
+  const named = (kind: ThingKind) => mine.filter((thing) => thing.kind === kind && !thing.isPublic).map(({ name, aliases, located, isClose }) => ({ name, aliases, located, ...(isClose ? { isClose } : {}) }));
   // Tags of entries only. A shelf of books that was imported says nothing about a day.
   const inUse = await db
     .selectDistinct({ name: tags.name })
@@ -79,7 +82,7 @@ export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayM
     .innerJoin(taggings, and(eq(taggings.tagId, tags.id), eq(taggings.targetType, "entry")))
     .where(eq(tags.ownerId, ownerId))
     .orderBy(asc(tags.name));
-  return { people: named("person"), places: named("place"), tags: inUse.map((tag) => tag.name), titles: named("work").flatMap(({ name, aliases }) => [name, ...aliases]) };
+  return { people: named("person"), places: named("place"), tags: inUse.map((tag) => tag.name), titles: named("work").flatMap(({ name, aliases }) => [name, ...aliases]), works: mine.filter(({ kind }) => kind === "work").map(({ name, medium }) => ({ name, medium })) };
 }
 
 /** More tags than this, and the ones that are seldom used are left out. */

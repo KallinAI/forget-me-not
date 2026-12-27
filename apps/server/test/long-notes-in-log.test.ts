@@ -52,6 +52,15 @@ describe("a long note", () => {
     expect((await day("2026-02-04")).entries).toHaveLength(3);
   });
 
+  it("has a book for the one the log has, where the note does not say that it is one", async () => {
+    const id = randomUUID();
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2026-02-17", title: "Piranesi from the library", newThings: [{ id, kind: "work", name: "Piranesi", data: { medium: "book", creators: [] } }], links: [{ thingId: id, role: "read" }] }, 201);
+    await ctx.settled();
+    lined.notes.set("At the part of Piranesi", [form("Piranesi", { works: [work("Piranesi", "movie")] })]);
+    await write("2026-02-18", "At the part of Piranesi where the birds come back.");
+    expect((await day("2026-02-18")).entries.map(said)).toEqual([["read Piranesi"]]);
+  });
+
   it("goes back to one entry in just your words", async () => {
     lineUp();
     const note = await write("2026-02-05", LONG);

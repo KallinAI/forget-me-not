@@ -129,7 +129,13 @@ export function heldAgainst(said: string, kind: DetailKind, text: string): strin
 export const GIVES = /^(?:give[ns]?|gave|giving|brings?|brought|buys?|bought|makes?|made|sends?|sent|knit(?:ted)?|hand(?:ed)?)$/;
 export const GETS = /^(?:gets?|got|gotten|getting|receive[ds]?|unwrap(?:ped)?)$/;
 const BETWEEN = /^(?:ever|already|actually|really|usually|even|also|just|last|first|always|recently|both|once)$/;
-const SOMEBODY = /^(?:me|us|him|her|them|my|our|his|their|you|everybody|everyone)$/;
+const FOR_SOMEBODY = new RegExp(
+  "^(?:(?:me|us|him|her|them|my|our|his|their|you|everybody|everyone)(?= |$)" +
+    // "Got each of us a kite", "gave the two of them a lamp".
+    "|(?:(?:the )?(?:each|both|all|two|three|four|five)|every(?: single)? one|everyone) of (?:me|us|him|her|them|my|our|his|their|the|you)(?= |$)" +
+    // "Got the kids a drum", and not "got the kids to bed".
+    "|(?:the|both|all)(?: the)? (?:whole )?(?:kids|children|boys|girls|twins|baby|grandkids|cousins|nephews|nieces|neighbou?rs|parents|grandparents|family|team|class|couple|newlyweds) (?:an?|the|some|two|three|four|five|\\d+|each|matching|new|tickets)(?= |$))",
+);
 export const token = (word: string) => words(word)[0] ?? word.toLowerCase();
 /** The dot in "Dr. Chen gave me" ends nothing. */
 const DOT_IN_NAME = /(?<!\p{L})(\p{L}|[dms]r|mrs|ms|st|jr|prof)\.(?=\s)/giu;
@@ -153,7 +159,7 @@ export function endOf(text: string, name: string, people: readonly string[], isD
     while (BETWEEN.test(said[next] ?? "")) next++;
     const verb = said[next] ?? "";
     if (GIVES.test(verb)) return "from";
-    const isSomebody = SOMEBODY.test(said[next + 1] ?? "") || names.has(said[next + 1] ?? "");
+    const isSomebody = FOR_SOMEBODY.test(said.slice(next + 1, next + 8).join(" ")) || names.has(said[next + 1] ?? "");
     if (isDrawn && verb === "had" && isSomebody) return "from";
     // "What did Sam get me" is from Sam, and "what did Mom get for her birthday" is not from Mom.
     if (GETS.test(verb)) return isSomebody ? "from" : "to";

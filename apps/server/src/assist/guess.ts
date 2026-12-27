@@ -140,8 +140,8 @@ function openIn(one: BuiltLink, mine: readonly KnownThing[], decided: Readonly<R
   const known = mine.find(({ id }) => id === thing.id);
   if (!known) return null;
   if (sameNameThings([known], want).length > 0) {
-    // One goes by just "Sam", and there is a Sam Okafor too.
-    const others = words(said).length > 1 || saysWho ? [] : nearNames(mine, want).filter((other) => other.id !== known.id);
+    // One goes by just "Sam", and there is a Sam Okafor too. A brother is meant by his first name whoever else has it.
+    const others = words(said).length > 1 || saysWho || known.isClose ? [] : nearNames(mine, want).filter((other) => other.id !== known.id);
     if (others.length > 0) return { among: [known, ...others] };
     return before.strangers.has(known.id) && !saysWho ? { among: [], fresh: true } : null;
   }

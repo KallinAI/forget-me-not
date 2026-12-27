@@ -550,6 +550,23 @@ describe("a question", () => {
     expect(said((await day(date)).entries[0])).toEqual(["mentioned Dana Whitfield"]);
   });
 
+  it("is not asked how you were with whoever you live with, and somebody with a last name is not your brother", async () => {
+    const [wife, brother] = [randomUUID(), randomUUID()];
+    const newThings = [{ id: wife, kind: "person", name: "Odile Moll", data: { relationship: "wife" } }, { id: brother, kind: "person", name: "Lars", data: { relationship: "my stepbrother, and a rower" } }];
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2020-01-02", title: "The whole family", newThings, links: newThings.map(({ id }) => ({ thingId: id, role: "mentioned" })) }, 201);
+    const date = "2026-06-20";
+    lined.notes.set("Told Odile", [form("Told Odile", { people: ["Odile Moll"] })]);
+    lined.notes.set("Sanded the hull", [form("Sanded the hull", { people: ["Lars Holm"], how: "in_person" })]);
+    lined.notes.set("Rowed home", [form("Rowed home", { people: ["Lars"], how: "in_person" })]);
+    await write(date, "Told Odile Moll about the boat");
+    await write(date, "Sanded the hull with Lars Holm from the boathouse");
+    await write(date, "Rowed home with Lars");
+    const view = await day(date);
+    expect(view.entries.map(said)).toEqual([["with Odile Moll in_person"], ["with Lars Holm in_person"], ["with Lars in_person"]]);
+    expect(view.entries.map((entry) => entry.links[0]?.thing.id === brother)).toEqual([false, false, true]);
+    expect(view.asked).toEqual([]);
+  });
+
   it("is asked about who was there when a meal only says we, and takes names you type", async () => {
     const date = "2026-03-07";
     lined.notes.set("We had dinner", [form("Dinner at Joe's", { place: at("Joe's") })]);

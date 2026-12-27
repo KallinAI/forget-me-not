@@ -31,6 +31,20 @@ describe("tags from what a note says", () => {
     expect(lunch?.links.length).toBeGreaterThan(0);
   });
 
+  it("are not those of a holiday that is long over, because of what somebody was given for it", async () => {
+    const holidayOn = async (date: string, text: string) => {
+      await write(date, text);
+      return (await day(date)).entries.map(({ tags }) => tags.includes("holiday"));
+    };
+    const oars = "The oars Omar got me for Christmas are too long.";
+    expect(await holidayOn("2025-08-11", oars)).toEqual([false]);
+    expect(await holidayOn("2025-12-26", oars)).toEqual([true]);
+    // Easter is one, and what was told after that is not about it.
+    lined.notes.set("Easter lunch", [form("Easter lunch with Dana", { people: ["Dana"], how: "in_person" }), form("Rowed with Sam Reyes", { people: ["Sam Reyes"], how: "in_person" })]);
+    lined.tags.set("Easter lunch with Dana", ["holiday"]);
+    expect(await holidayOn("2025-04-20", "Easter lunch with Dana. Rowed with Sam Reyes, with the oars Omar got me for Christmas.")).toEqual([true, false]);
+  });
+
   it("go together with the ones you write yourself", async () => {
     lined.notes.set("Planted garlic", [form("Planted garlic")]);
     lined.tags.set("Planted garlic", ["home", "garden"]);

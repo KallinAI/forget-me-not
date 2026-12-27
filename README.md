@@ -55,6 +55,7 @@ Being worked on, in this order:
 - [x] The same for the last two sorts of entries: one of several that came of the same note, and one that was put together from several notes. The other entries of the note stay as they are, and each note can still be taken out. What you wrote in an entry also stays now when a note that you took out of it is read again
 - [x] Questions about what is still ahead: "What are we doing on Friday?", "Am I free on Saturday?", "What's coming up?" and "What do we want to plant next year?" find what you wrote about those days, whatever you called them. An entry that says "the oven comes on the 29th" is about next Tuesday. Before, the app looked for the word "Tuesday". And the start page says when an entry is being filled in, as the other pages do
 - [x] What a sentence tells in one breath stays one entry: "sanded the shelves, then put up the brackets". A tag goes on every part of a note that it is right for, not only on the first. And in a note without capitals nothing you did passes for a film or a show any more
+- [x] No shop, car or cat passes for a person any more. Harold's may be a garage, Pearl the car and Biscuit the cat, when the note says so. And whoever was only in the news, on the phone or part of a plan was not with you. In notes that somebody else made up, 178 of 187 things are right now, where it was 154. In more of them, written after the rules were made, it was 146 of 179 and before that 142, so with new notes it helps less. This was the last round of rules for the mistakes of the small model, since the owner is looking for a better one
 - [x] A walk through every page with a private copy of the owner's log, on a wide screen and at phone size. Nothing was broken, and small things are put right: on a phone the ways to the day before and after no longer move from one day to the next, asking for a list that is there already says so, deleting an entry says what stays on your lists, and a server that does not answer is no longer taken for nobody being logged in
 
 What the first real day asked for, in this order:
@@ -126,7 +127,7 @@ Waiting on the owner:
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
 - Saying whether films should have posters too. That takes a free key from a film catalog
-- An Anthropic key. The owner wants to use a stronger model than the local one. Setting the key is all it takes, see step 5 under [Host it yourself](#host-it-yourself), and [Picking this up](#picking-this-up) says what to try first
+- A key for a better model than the local one, from Anthropic or OpenAI. Setting the key is all it takes, see step 5 under [Host it yourself](#host-it-yourself), and [Picking this up](#picking-this-up) says what to try first
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
 
@@ -321,9 +322,9 @@ Two small files with settings are not in the repository: `.env`, and `apps/mobil
 
 ```bash
 pnpm db:dev                               # the server tests need it
-pnpm typecheck && pnpm test               # about 3,900 tests, half a minute
+pnpm typecheck && pnpm test               # about 4,600 tests, a minute or two
 pnpm --filter @forget-me-not/mobile build:web      # the browser app, when the app changed
-scripts/e2e/check.py                      # clicks through all of it in Chrome, on throwaway servers: two and a half minutes
+scripts/e2e/check.py                      # clicks through all of it in Chrome, on throwaway servers: four minutes
 pnpm --filter @forget-me-not/server model:try --who --show MODEL_URL=... MODEL_NAME=...    # or with ANTHROPIC_API_KEY set
 
 scripts/copy-log.sh                       # a private copy of the real log, for the next line
@@ -343,19 +344,20 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 |---|---|---|---|
 | Days told in one go | | 140 of 141 facts | |
 | Parts of old notes | `--notes` | 144 of 150 | 68 of 70 |
-| Short notes, who was there | `--who` | 72 of 80 | |
-| Everybody a note names | `--named` | 45 of 47 | 28 of 54, with 147 of 156 people found |
-| Whole notes of a day | `--long` | 15 of 16 | 13 of 14 |
-| Notes with plans and memories in them | `--other-days` | 26 of 30 | 16 of 18 |
+| Short notes, who was there | `--who` | 75 of 80 | |
+| Everybody a note names | `--named` | 44 of 47 | 31 of 54, with 147 of 156 people found |
+| Shops, cars, pets and dishes that are called like people | `--shops` | 54 of 56 | 25 of 48, with 70 of 90 facts |
+| Whole notes of a day | `--long` | 16 of 16 | 12 of 14 |
+| Notes with plans and memories in them | `--other-days` | 30 of 30 | 16 of 18 |
 | Long notes that drift | `--rambling` | 419 of 456 facts in the last 110 | |
 | Words about old photos | `--old-photos` | 23 of 24 | |
 | Towns | `--towns` | 53 of 53 | 25 of 26 |
 | Notes about one thing, joined | `--together` | all 50 pairs, none wrongly | |
-| Tags | `--tags` | 199 of 214 | 55 of 56 |
+| Tags | `--tags` | 198 of 214 | 51 of 56 |
 | Tags with a purpose in the owner's words | `--own-tags` | 31 of 35 | 29 of 36 |
 | Older entries for a tag | `--older` | 118 of 126 | 28 of 30 |
 | Old notes to tag | `--old-tags` | 204 of 207 | 113 of 121 |
-| Details of tags | `--details` | 60 of 63 | 26 of 28 |
+| Details of tags | `--details` | 61 of 63 | 25 of 28 |
 | Several presents in one note | `--each` | 35 of 35 | |
 | Lists that fill themselves | `--filled` | 31 of 31 | 18 of 18 |
 | Something for a list | `--lists` | 27 of 27 | 24 of 24 |
@@ -388,7 +390,9 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 
 **What to do next**, in this order
 
-1. Set the key and run the sets above with Claude, `--who` first. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and Claude's thinking comes on top. Notes are asked about with the effort set to `low` (in `anthropic.ts`), so compare that with `medium`. Where Claude does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps.
+No more rules for the mistakes of the local model: the owner said so on 2026-12-27, since a better one will not make most of them. What the app's own rules get wrong is still worth mending, and so is searching, which asks no model. When the owner asks for it, every few days, their newest entries are gone through by hand and put right.
+
+1. Set the key and run the sets above with the better model, `--who` first. Sixty more notes by two others, with searches and questions, are kept outside of this repository, and nobody who works on the rules has read them. They are for holding two models against each other once. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and the thinking of a model like Claude comes on top. Claude is asked about notes with the effort set to `low` (in `anthropic.ts`), so compare that with `medium`. Where the better model does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps.
 2. Decide who reads what. Either Claude reads every note, or the local model reads each right away and Claude goes over the week, which is the owner's idea. The second needs a setting for a second model, a list of what it changed, and a way back. [PLAN.md](PLAN.md#9-models) says what is there for it already.
 3. A week of real days with photos and the calendar connected. It is the last check of phase 2, and shows what the made-up notes do not.
 4. What the owner asks for after that. The list of what is left out so far is in [PLAN.md](PLAN.md#12-deferred).

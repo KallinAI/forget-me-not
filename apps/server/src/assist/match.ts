@@ -84,6 +84,30 @@ function ofItsSort<T extends NamedThing>(near: T[], want: Wanted): T[] {
   return yours.length > 0 ? yours : famous.filter(({ name, aliases }) => [name, ...aliases].some((other) => wanted.includes(words(other).at(-1) ?? "")));
 }
 
+/** What a family calls somebody is no first name: "Grandma Jo" may well be the "Grandma" of the log. */
+const IS_NO_NAME = /^(?:mom|mum|mam|ma|mama|mamma|mommy|mummy|mother|dad|da|daddy|papa|pa|pop|pops|father|nana|nan|nanna|gran\p{L}*|oma|opa|abuel\p{L}+|nonn[ao]|aunt\p{L}*|uncle|brother|sister|bro|sis)$/iu;
+/** Whether a whole name is somebody else's, since the one in the log by that first name is as good as family: nobody writes "Lars Holm" of their brother Lars. */
+export function isNamesake(name: string, { name: theirs, aliases, isClose = false }: Pick<NamedThing, "name" | "aliases" | "isClose">): boolean {
+  const said = words(name);
+  if (!isClose || said.length < 2) return false;
+  return [theirs, ...aliases].every((one) => words(one).length === 1) && [theirs, ...aliases].some((one) => words(one)[0] === said[0] && !IS_NO_NAME.test(one.trim()));
+}
+
+/** "TTMC", "LotR", and in a note without capitals "ttmc": three letters or more that are no word. "Heat" is one. */
+const LETTERS_ONLY = /^\p{L}(?:\.?\p{L}){2,}\.?$/u;
+const IS_NO_WORD = /\p{Lu}.*\p{Lu}|[b-df-hj-np-tv-z]{3}/u;
+/** Whether a title is only said by its first letters: "TTMC" for "The Thursday Murder Club", with the "the" or without, and for either side of a colon. */
+export function isInitialsOf(short: string, title: string): boolean {
+  const letters = short.trim();
+  if (!LETTERS_ONLY.test(letters) || !IS_NO_WORD.test(letters)) return false;
+  const wanted = letters.replaceAll(".", "").toLowerCase();
+  return [title, ...title.split(/\s*[:–—(]\s*|\s+-\s+/)].some((piece) => {
+    const its = piece.toLowerCase().split(/[^\p{L}\p{N}'’]+/u).filter((word) => word !== "");
+    const first = its.map((word) => word[0]).join("");
+    return first === wanted || (/^(?:the|an?)$/.test(its[0] ?? "") && first.slice(1) === wanted);
+  });
+}
+
 /**
  * Things that might be meant by a name without going by exactly that name: a
  * first name for a full one, a short name for a longer one, or the other way round.
@@ -94,9 +118,10 @@ export function nearNames<T extends NamedThing>(mine: readonly T[], want: Wanted
     (thing) =>
       thing.kind === want.kind &&
       (want.kind !== "dish" || thing.placeId === want.placeId) &&
+      !(want.kind === "person" && isNamesake(want.name, thing)) &&
       [thing.name, ...thing.aliases].some((name) => {
         const theirs = words(name);
-        return within(wanted, theirs) || within(theirs, wanted);
+        return within(wanted, theirs) || within(theirs, wanted) || (want.kind === "work" && (isInitialsOf(want.name, name) || isInitialsOf(name, want.name)));
       }),
   );
   return ofItsSort(near, want);

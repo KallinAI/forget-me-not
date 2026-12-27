@@ -1,5 +1,5 @@
 import type { CheckedEntry, CheckedLink } from "@forget-me-not/schema";
-import { norm, words } from "./match.ts";
+import { isNamesake, norm, words } from "./match.ts";
 import type { DayMaterial, PhotoGroup } from "./prompt.ts";
 
 /**
@@ -9,7 +9,7 @@ import type { DayMaterial, PhotoGroup } from "./prompt.ts";
  * marked as coming from them, so you can see it was not something you said.
  */
 
-export type Named = { name: string; aliases: string[] };
+export type Named = { name: string; aliases: string[]; isClose?: boolean };
 export const namesOf = (thing: Named) => [thing.name, ...thing.aliases];
 
 const holds = (outer: string[], inner: string[]) => inner.length > 0 && inner.every((word) => outer.includes(word));
@@ -19,7 +19,7 @@ export function meant<T extends Named>(name: string, known: readonly T[]): T[] {
   const exact = known.filter((thing) => namesOf(thing).some((other) => norm(other) === norm(name)));
   if (exact.length > 0) return exact;
   const wanted = words(name);
-  return known.filter((thing) => namesOf(thing).some((other) => holds(words(other), wanted) || holds(wanted, words(other))));
+  return known.filter((thing) => !isNamesake(name, thing) && namesOf(thing).some((other) => holds(words(other), wanted) || holds(wanted, words(other))));
 }
 
 /** Every "with" is a call, a video call or a message, so no photo shows it. */

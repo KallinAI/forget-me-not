@@ -131,7 +131,7 @@ export async function readNote(
 
   // Of a note that is all about when a birthday is, only a tag of their own can be right, such as "birthdays".
   const toTag = writtenSince(about || rest, before);
-  if (toTag !== "") await tagParts(assistant, toTag, parts, log.inUse, transcript, { aboutPhotos, isOwnOnly: about === "" });
+  if (toTag !== "") await tagParts(assistant, toTag, parts, log.inUse, transcript, { aboutPhotos, isOwnOnly: about === "", day: date });
   parts = inOnePiece(own, parts, (one, other) => {
     const its = calledBoth(called.get(one) ?? null, called.get(other) ?? null, own);
     const part = whatIs(`${one.words} ${other.words}`, its, { where: one.where ?? other.where, setAside: [...one.setAside, ...other.setAside] });

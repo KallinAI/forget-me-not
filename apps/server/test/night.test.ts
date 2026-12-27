@@ -537,6 +537,25 @@ describe("a better reading", () => {
     expect(said((await day(before)).entries[0])).toEqual(["read Bel Canto finished"]);
   });
 
+  it("reads once more what took the car or a shop for somebody", async () => {
+    const date = recent(12);
+    const all = [["Pearl wouldn't start, so we took the ferry", "Pearl"], ["Stopped at Trader Joe's for tulips", "Trader Joe"], ["Rowed with Ivo", "Ivo"]] as const;
+    for (const [text, name] of all) {
+      lined.notes.set(text, [form("", name === "Ivo" ? { people: ["Ivo"], how: "in_person" } : {})]);
+      await write(date, text);
+      if (name === "Ivo") continue;
+      const wrong = (await day(date)).entries.find((one) => (one.body ?? one.title ?? "").startsWith(text.slice(0, 10)));
+      const [made] = await ctx.db.insert(things).values({ ownerId, kind: "person", name, source: "note" }).returning({ id: things.id });
+      await ctx.db.insert(entryLinks).values({ entryId: wrong?.id ?? "", thingId: made?.id ?? "", role: "with", detail: { medium: "in_person" } });
+    }
+    const people = async () => (await day(date)).entries.flatMap(said).filter((link) => link.startsWith("with")).sort();
+    expect(await people()).toEqual(["with Ivo in_person", "with Pearl in_person", "with Trader Joe in_person"]);
+    await allBefore(date, READING_VERSION - 1);
+    await again();
+    expect([...read].sort()).toEqual([all[0][0], all[1][0]]);
+    expect(await people()).toEqual(["with Ivo in_person"]);
+  });
+
   it("nor by a tag that it had given one of them itself", async () => {
     const [before, date] = [recent(11), recent(10)];
     await write(before, "Bouldering with Dana #climbing");

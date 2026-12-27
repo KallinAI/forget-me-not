@@ -28,6 +28,24 @@ export const isFamily = (name: string) => words(name).length === 1 && FAMILY.has
 
 const isRelation = (word: string) => new RegExp(`^${RELATION}s?$`, "iu").test(word);
 
+const PARTNER = "husband|wife|spouse|partner|fianc[eé]e?";
+const CLOSE = `${PARTNER}|boyfriend|girlfriend|mom|mum|mother|dad|father|parent|step(?:mom|mum|mother|dad|father|parent|brother|sister|son|daughter)|(?:half[- ])?(?:brother|sister)|sibling|twin|son|daughter|kid|child`;
+/**
+ * Whether somebody is one of these to the writer. "My stepbrother, and Omar's
+ * barber" says two things, and one of them is enough. A business partner or an
+ * old roommate is none.
+ */
+const isTo = (sort: string, whose = "my|our") => {
+  const said = new RegExp(`^(?:(?:${whose})\\s+)?(?:(?:little|big|older|younger|oldest|youngest|eldest|middle|only|twin|baby|current)\\s+)*(?:${sort})(?:-in-law)?$`, "iu");
+  return (relationship: string | null | undefined): boolean => (relationship ?? "").split(/[,;/]|\s(?:and|&)\s/i).some((one) => said.test(one.replace(/^\s*(?:and|&)\s/i, "").trim()));
+};
+/** Whoever you share a home with. That you were with them needs no asking. */
+export const livesWithYou = isTo(`${PARTNER}|roommate|roomie|flatmate|housemate`);
+export const isPartner = isTo(`${PARTNER}|boyfriend|girlfriend`);
+/** Family that has no need of a last name, the partner's included: "Dana's brother", where Dana is among `partners`. */
+export const isCloseFamily = (relationship: string | null | undefined, partners: readonly string[] = []): boolean =>
+  isTo(CLOSE, ["my", "our", "my (?:husband|wife|spouse|partner|fianc[eé]e?|boyfriend|girlfriend)['’]s", ...partners.map((name) => `${literally(name)}['’]s?`)].join("|"))(relationship);
+
 /** "Dreamt that my dentist was", "Mr. Collins is my manager, I swear": nothing to go by. */
 const NOT_SO = /\b(?:dream(?:t|ed|s|ing)?|nightmare|wish(?:es|ed)?|if only|basically|i swear|as if)\b/i;
 

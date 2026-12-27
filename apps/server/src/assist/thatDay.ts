@@ -1,7 +1,7 @@
 import { type ExtractedLink, type SaidWhen, saidWhen, type WorkMedium } from "@forget-me-not/schema";
 import type { StoredExchange } from "../db/schema.ts";
 import { literally, norm } from "./match.ts";
-import { isOnShow, sentencesOf, whoDid } from "./oldNoteRules.ts";
+import { BEAT_AT, isOnShow, sentencesOf, whoDid } from "./oldNoteRules.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { cameCold, isPraised } from "./reaction.ts";
 import { asker } from "./read.ts";
@@ -77,6 +77,20 @@ const ARRANGED = new RegExp(`(?:\\b(?:am|is|are)|['’](?:m|s|re))\\s+(?:\\p{L}+
 const HAPPENED = /\b(?:\p{L}{3,}ed|saw|met|went|had|ate|drank|did|got|came|made|took|left|spoke|read|flew|drove|ran|told|with)\b/iu;
 /** "Kendra wants to trade Saturdays so I said fine": it was settled that day. */
 const AGREED = /\b(?:so|and|but)\s+(?:i|we)\s+(?:said|told (?:him|her|them)|agreed|answered|replied)\b/i;
+/** "Lorcan told us he is opening a bakery in May": what he told is still to come, and that he told it was that day. */
+const TOLD_IT = /\b(?:told|tells|telling)\s+(?:me|us|(?:me|us) and \p{L}+|everyone|everybody|all of us|the (?:whole |entire )?\p{L}+)\b|\b(?:announce[ds]?|announcing|broke (?:the|his|her|their|some) (?:\p{L}+ )?news|let (?:me|us|everyone|everybody) know|(?:shared|had) (?:the |his |her |their |some )?(?:\p{L}+ )?news)\b/iu;
+/** What some words say of somebody, without what they told of. "Mom told me that Lorcan is moving" leaves him in the plan. */
+const besidesNews = (name: string, words: string): string => {
+  const [told, at] = [TOLD_IT.exec(words), placeOf(name, words)];
+  return told && at >= 0 && at < told.index ? words.slice(0, told.index) : words;
+};
+const GOT_THERE =
+  /(?<!\p{L})(?:(?:when|after|before|once|as soon as)\s+(?:i|we)\s+[^,.;!?]{0,20}?(?:got|came|went|arrived|walked|sat|was|were)|at (?:work|the office|school|practice|rehearsal|the gym|church|(?:break|brunch|lun|din)\p{L}+|the \p{L}+)|over (?:breakfast|brunch|lunch|dinner|coffee|drinks|tea)|(?:during|after) (?:practice|rehearsal|class|lunch|dinner|the \p{L}+))(?!\p{L})/iu;
+/** "At rehearsal Omar asked me about the goose coming along in May": the goose is still to come, and he was there to ask. */
+const askedThere = (name: string, text: string): boolean => {
+  const asked = new RegExp(`(?<!\\p{L})${literally(name.trim())}\\s+(?:(?:also|then|just|finally)\\s+)?(?:asked|told|offered|stopped)\\s+(?:me|us)(?!\\p{L})`, "iu");
+  return sentencesOf(text).some((sentence) => GOT_THERE.test(sentence.slice(0, Math.max(0, sentence.search(asked)))));
+};
 const isToCome = (words: string) => !AGREED.test(words) && (PROMISED.test(words) || ARRANGED.test(words) || (TO_COME.test(words) && !HAPPENED.test(words)));
 /** "Grandpa used to call every Sunday". */
 const BACK_THEN = /\b(?:used to|always|every|ago|back then|when (?:i|we) (?:was|were))\b/i;
@@ -93,7 +107,7 @@ const BOOKED = new RegExp(`\\b(?:tickets?|table|reserv\\p{L}+|booked|signed (?:m
 
 /** "Tickets for the play Theo keeps asking about", "the cookbook that Nora raved about": why you got it, and not who was there. */
 const GOT = /\b(?:tickets?|passes|table|reserv\p{L}+|booked|signed (?:me |us )?up)\b/iu;
-const GOT_WHAT = /\b(?:bought|ordered|got|picked up|found)\b(?:(?!\b(?:because|since|so|as|and|while|when|for|but|after|before)\b)[^.!?;,])*\s$/i;
+const GOT_WHAT = /\b(?:bought|ordered|got(?!\s+(?:to|home|back|there|here|in|into|up|out|off|on|away|around)\b)|picked up|found)\b(?:(?!\b(?:because|since|so|as|and|while|when|for|but|after|before)\b)[^.!?;,])*\s$/i;
 const WISHED = /^(?:\s+(?!and\b|with\b)[\p{L}'’]+){0,4}?\s+(?:want(?:s|ed|ing)?|begg(?:ed|ing)|ask(?:s|ed|ing)|recommend(?:s|ed|ing)|suggest(?:s|ed|ing)|talk(?:s|ed|ing)|rav(?:es?|ed|ing)|sen(?:t|ding)|dream(?:s|ed|t|ing)|told)\b/iu;
 /** "It'll be great to see Theo", "I haven't seen Nora since": the very words say that you did not. */
 const NOT_YET = /(?:\b(?:will|would|going to|gonna)|['’](?:ll|d)) be (?:\p{L}+ ){1,3}?(?:to|having|seeing)\b[^.!?;]*$|\b(?:can['’]?t|cannot|can hardly) wait (?:to|for)\b[^.!?;]*$|\blooking forward to\b[^.!?;]*$|\b(?:have|has|we['’]ve|i['’]ve)(?:n['’]?t| not| hardly| barely| rarely) (?:really |even |been )*(?:se(?:en|eing)|met|talked|spoken|heard)\b[^.!?;]*$/iu;
@@ -116,6 +130,13 @@ const placeOf = (name: string, words: string) => (firstOf(name) === "" ? -1 : wo
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 
+/** "Omar and I can patch the punt" is still to come. "Omar and I could hear it from the pier" was that day. */
+const COULD =
+  "(?:(?:both|also|\\p{L}+ly)\\s+)?(?:can|could|will|should|might|may|(?:are|['’]re)\\s+(?:going to|gonna|planning to|supposed to)|need to|ought to|plan to)\\s+(?!(?:not|never|always|still|hardly|barely|only|just|finally|now|both|all|hear|see|smell|feel|taste|tell|say|use|have|be|relate|agree|confirm)(?!\\p{L}))\\p{L}";
+const AND_I_COULD = new RegExp(`^\\s+(?:and|or|&|n)\\s+(?:i|me)\\s+${COULD}`, "iu");
+const ME_AND = /(?<!\p{L})(?:i|me)\s+(?:and|or|&|n)\s+$/iu;
+const THEN_COULD = new RegExp(`^\\s+${COULD}`, "iu");
+
 const isWhy = (before: string, after: string) => NOT_YET.test(before) || ((GOT.test(before) || GOT_WHAT.test(before)) && WISHED.test(after));
 
 /** Somebody who only comes up, going by what stands right before and after the name. */
@@ -124,6 +145,8 @@ function onlyComesUp(name: string, words: string, text = ""): boolean {
   const at = placeOf(name, its);
   if (at < 0) return false;
   const [before, after] = [its.slice(0, at), its.slice(at + firstOf(name).length)];
+  const last = after.replace(new RegExp(`^\\s+${literally(name.trim().split(/\s+/).slice(1).join(" "))}(?!\\p{L})`, "iu"), "");
+  if (AND_I_COULD.test(last) || (ME_AND.test(before) && THEN_COULD.test(last))) return true;
   // The words are often half a sentence ("with Priya", "the show that Theo wanted to see"), and the other half says why: "Got tickets for".
   const from = (sentence: string) => sentence.toLowerCase().indexOf(its.toLowerCase());
   const sentences = sentencesOf(text).map(flat).filter((sentence) => from(sentence) >= 0);
@@ -194,7 +217,7 @@ function neverCameTo(name: string, words: string, text: string): boolean {
 const HAD_IT =
   /\b(?:ate|eat(?:ing|en)?|had(?! (?:me|us|him|her|them|to)\b)|having|(?:bought|got|poured|fed|cooked) (?:me|us)|lunch|dinner|breakfast|brunch|supper|snack(?:s|ed|ing)?|dessert|drank|drink(?:s|ing)?|sipp(?:ed|ing)|ordered|shared|split|tried(?! to\b)|devoured|inhaled|finished|(?:bowls?|plates?|helpings?|slices?|cups?|glass(?:es)?|pints?) of|leftovers?|made|cooked|baked|grilled|takeout)\b/i;
 const DID_IT =
-  /(?<!\b(?:to|never|not|like (?:i|we)['’]?(?:ve| have| had)?|\p{L}+n['’]?t|should|could|would|will|must|might)\s+(?:(?:even|really|actually|ever)\s+)?)\b(?:(?:re)?watch(?:ed|ing)?|saw|seen|(?:re-?)?read(?:ing)?|listen(?:ed|ing)?|heard|play(?:ed|ing|s)?|cheat(?:s|ed)? at|beat (?:me|us|him|her|them) at|(?:going|coming|went|came) back to|finish(?:ed|ing)?|start(?:ed|ing)?|episodes?|eps|chapters?|on (?:repeat|loop)|binged?|won|lost)\b/iu;
+  /(?<!\b(?:to|never|not|like (?:i|we)['’]?(?:ve| have| had)?|\p{L}+n['’]?t|should|could|would|will|must|might)\s+(?:(?:even|really|actually|ever)\s+)?)\b(?:(?:re)?watch(?:ed|ing)?|saw|seen|(?:re-?)?read(?:ing)?|listen(?:ed|ing)?|heard|play(?:ed|ing|s)?|cheat(?:s|ed)? at|beat (?:me|us|him|her|them) at|(?:at|on|up to|got to|reached) the (?:\p{L}+ )?(?:part|bit|scene|end|beginning|middle|chapter) (?:of|in|where)|(?:going|coming|went|came) back to|finish(?:ed|ing)?|start(?:ed|ing)?|episodes?|eps|chapters?|on (?:repeat|loop)|binged?|won|lost)\b/iu;
 const PLAYED = /\b(?:play(?:ed|ing)|rounds?|won|lost|losing|winning)\b/i;
 /** "Asked the doctor whether he could still play Mario Kart". */
 const MAY_PLAY = /\b(?:can|could|may|might|would|will|should)\s+(?:still\s+|ever\s+|even\s+)?play\s+(?:the\s+)?$/i;
@@ -211,7 +234,7 @@ const ONE_MORE = /^(?:(?:an?|some|two|three|four|five|six|\d+|half)\s|(?!(?:i|we
  */
 function saysSo({ role, name }: Pick<ExtractedLink, "role" | "name">, text: string, names: readonly string[]): boolean {
   // "Dominoes at the Lorne. Norrie was late. We played for two hours."
-  if (role === "played" && PLAYED.test(text)) return true;
+  if (role === "played" && (PLAYED.test(text) || new RegExp(`\\b${BEAT_AT}\\s+(?:the\\s+)?${name.trim().split(/\s+/).map(literally).join("\\s+")}(?!\\p{L})`, "iu").test(text))) return true;
   const pieces = piecesOf(text);
   const isFood = role === "ate" || role === "drank";
   // "Turkey sandwich.", and nothing else.
@@ -240,7 +263,7 @@ export function isElsewhen({ role, medium, name }: Pick<ExtractedLink, "role" | 
   const isFromAfar = role === "with" && medium !== null && medium !== "in_person";
   // "He brings it up every time we talk" is of no call in particular.
   if (isFromAfar && EVERY_TIME.test(words) && !isOfThatDay(words)) return true;
-  if (when === "today") return (!isFromAfar && isToCome(words)) || (role === "with" ? onlyComesUp(name, words, text) : neverCameTo(name, words, text));
+  if (when === "today") return (!isFromAfar && !(role === "with" && askedThere(name, text)) && isToCome(role === "with" ? besidesNews(name, words) : words)) || (role === "with" ? onlyComesUp(name, words, text) : neverCameTo(name, words, text));
   if (when === "later" && role === "with" && saidBack(name, text)) return false;
   if (role === "ate" || role === "drank") {
     // Words that are not about the dish say nothing of it. What stands around it does: "the pasta class next month", "Mom made her lasagna, and Dad told how they met in 1978".
@@ -276,6 +299,8 @@ export interface OtherDays {
   sure: ReadonlySet<ExtractedLink>;
   /** For each entry it was asked about, by where it stands among them, whether it is none of that day. */
   entries: ReadonlyMap<number, boolean>;
+  /** The ones it has on no other day either: "Dinner with Omar", where the note calls it no dinner. */
+  never: ReadonlySet<number>;
 }
 
 /**
@@ -354,5 +379,5 @@ export async function notThatDay(
       return its !== undefined && onlyComesUp(link.name, its);
     }),
   );
-  return { links: others, sure: new Set(all.filter((link) => !others.has(link) && answers.get(link)?.when === "today")), entries: new Map(called.flatMap((_, at): [number, boolean][] => { const said = answers.get(at); return said ? [[at, isNoneOfIt(said, called[at])]] : []; })) };
+  return { links: others, sure: new Set(all.filter((link) => !others.has(link) && answers.get(link)?.when === "today" && (link.role === "ate" || link.role === "drank" || saysSo(link, text, people)))), entries: new Map(called.flatMap((_, at): [number, boolean][] => { const said = answers.get(at); return said ? [[at, isNoneOfIt(said, called[at])]] : []; })), never: new Set(called.flatMap((_, at) => (answers.get(at)?.when === "never" ? [at] : []))) };
 }

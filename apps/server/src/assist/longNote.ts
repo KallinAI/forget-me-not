@@ -2,7 +2,7 @@ import { type Company, type ExtractedLink, type ExtractedNote, judgedIn, type Li
 import type { ZodType } from "zod";
 import type { StoredExchange } from "../db/schema.ts";
 import { literally, norm, words } from "./match.ts";
-import { isCrowd } from "./oldNoteRules.ts";
+import { BEAT_AT, isCrowd, sentencesOf } from "./oldNoteRules.ts";
 import { placesOf } from "./pieces.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
 import { judgesIt } from "./reaction.ts";
@@ -245,7 +245,7 @@ const SHELVES: readonly [keyof NamedInNote, LinkRole, readonly WorkMedium[], (na
   ["games", "played", ["game"], () => "game"],
 ];
 /** "Then he beat me at", "two rounds of". */
-const PLAYED_AT = /\b(?:play(?:ed|ing|s)?|(?:beat|beats|beating) (?:me|us|him|her|them|everyone)(?: \p{L}+)? (?:at|in)|(?:won|lost|losing|winning)(?: \p{L}+){0,2} (?:at|in)|(?:rounds?|games?|hands?) of)\s+(?:the |some |a bit of |more )*$/iu;
+const PLAYED_AT = new RegExp(`\\b(?:play(?:ed|ing|s)?|(?:beat|beats|beating) (?:me|us|him|her|them|everyone)(?: \\p{L}+)? in|${BEAT_AT}|(?:won|lost|losing|winning)(?: \\p{L}+){0,2} (?:at|in)|(?:rounds?|games?|hands?) of)\\s+(?:the |some |a bit of |more )*$`, "iu");
 /** "He beat me at Mario Kart" is no film: which of the lists has a title says what it is, or the words before it when several do. */
 export function onItsShelf(links: readonly ExtractedLink[], named: NamedInNote | null, told: string): ExtractedLink[] {
   const put = links.map((link) => {
@@ -257,6 +257,27 @@ export function onItsShelf(links: readonly ExtractedLink[], named: NamedInNote |
     return Object.assign(link, { role: shelf[1], workMedium: shelf[3](link.name, told) });
   });
   return put.filter((link, at) => link.workMedium === null || put.findIndex((other) => other.workMedium !== null && other.role === link.role && norm(other.name) === norm(link.name)) === at);
+}
+
+/** "I'm at the part of Circe where", "finished Circe": what is gone through a bit at a time, whatever it is. */
+const PART_OF_IT =
+  /(?<!\p{L})(?:(?:at|on|up to|got to|reached) the (?:\p{L}+ )?(?:part|bit|scene|end|beginning|middle) (?:of|in)|finish(?:ed|ing)?|start(?:ed|ing)?|(?:done|through) with|(?:half ?way|most of the way|part ?way|a third|\d+ ?%|deep) (?:through|into)|in the middle of|(?:back|down) to|still on|(?:another|the last|a) (?:bit|hour|chunk|third|half) of|more of|continued|kept going with)\s+(?:the\s+)?$/iu;
+/** Words that say which of the two it was. */
+const SAYS_WHICH =
+  /(?<!\p{L})(?:(?:re-?)?watch(?:ed|es|ing)?|saw|seen|seeing|(?:movie|film)s?(?!\s+(?:school|set|stars?|crew|students?|makers?|industry)(?!\p{L}))|cinema|theat(?:er|re)|screen(?:ing)?|trailer|episodes?|eps|seasons?|series|shows?|netflix|hulu|tv|(?:re-?)?read(?:s|ing)?|books?|novel|chapters?|pages?|audiobook|library|listen(?:ed|ing)?|heard|albums?|songs?|records?|podcasts?|soundtrack|vinyl|play(?:ed|ing|s)?|games?|rounds?|won|lost)(?!\p{L})/iu;
+/**
+ * "I'm at the part of Circe where she meets him" does not say whether that is
+ * the book or the film, and a small model picks one. Where the log has only one
+ * of them, that is what it is.
+ */
+export function asInLog(link: ExtractedLink, told: string, works: readonly { name: string; medium: WorkMedium | null }[] = []): ExtractedLink {
+  const its = works.filter(({ name }) => [name, name.split(/\s*[:(]/)[0] ?? ""].some((title) => norm(title) === norm(link.name)));
+  const [medium, ...others] = new Set(its.map((work) => work.medium));
+  const shelf = medium && others.length === 0 ? SHELVES.find(([, , kinds]) => kinds.includes(medium)) : undefined;
+  if (link.workMedium === null || !medium || !shelf || shelf[1] === link.role) return link;
+  const stands = sentencesOf(told).flatMap((sentence) => placesOf(sentence, link.name).map((at) => ({ before: sentence.slice(0, at), after: sentence.slice(at + link.name.length) })));
+  const isOpen = stands.some(({ before }) => PART_OF_IT.test(before)) && !stands.some(({ before, after }) => SAYS_WHICH.test(before) || SAYS_WHICH.test(after));
+  return isOpen ? Object.assign(link, { role: shelf[1], workMedium: medium }) : link;
 }
 
 /**

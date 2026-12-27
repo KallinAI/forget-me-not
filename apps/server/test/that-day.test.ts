@@ -174,6 +174,12 @@ describe("what in a note was not that day", () => {
     expect(isElsewhen(dish, { when: "today", words: "I promised him a hot dog" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Nick is flying in just for it" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Ran into Nick, who is flying in for it" })).toBe(false);
+    // What somebody tells you is still to come, and not that they told you.
+    expect(isElsewhen(person, { when: "today", words: "Nick told us he is opening a bakery in May" })).toBe(false);
+    expect(isElsewhen(person, { when: "today", words: "Nick announced that they're all sailing to Iceland next summer" })).toBe(false);
+    expect(isElsewhen(person, { when: "today", words: "Nick broke the big news, he is joining the ballet in June" })).toBe(false);
+    expect(isElsewhen(person, { when: "today", words: "Dana told me that Nick is opening a bakery in May" })).toBe(true);
+    expect(isElsewhen(person, { when: "today", words: "Told everyone that Nick is joining the ballet in June" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Bought the tickets for the show in February with Nick" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Dinner with Nick, and we booked a table for next week" })).toBe(false);
     // Why you got something is not who was there.
@@ -185,11 +191,20 @@ describe("what in a note was not that day", () => {
     expect(isElsewhen(person, { when: "today", words: "It will be good to see Nick again, with how busy we've all been" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "I haven't seen Nick since they moved" })).toBe(true);
     expect(isElsewhen(person, { when: "today", words: "Hadn't seen Nick in ten years, and then he was standing in front of me" })).toBe(false);
+    // What the two of you could do is no day you did it.
+    for (const words of ["Nick and I can patch the punt", "me and Nick should row there in May", "Nick and I are going to need a bigger boat"]) expect([words, isElsewhen(person, { when: "today", words })]).toEqual([words, true]);
+    expect(isElsewhen({ ...person, name: "Dana Whitfield" }, { when: "today", words: "Dana Whitfield and I could enter the regatta" })).toBe(true);
+    // Getting somewhere is no thing you got because somebody wanted it.
+    expect(isElsewhen(person, { when: "today", words: "When we got to the jetty Nick wanted to row right away" })).toBe(false);
+    for (const words of ["Nick and I could hear the band from the pier", "Nick and I can hardly feel our arms", "Nick and I couldn't stop laughing", "Nick and I should have brought a tarp", "Nick came by and I can row again"]) expect([words, isElsewhen(person, { when: "today", words })]).toEqual([words, false]);
     // The model copies half a sentence, and the other half is why the name comes up.
     const half = (words: string, text: string) => isElsewhen(person, { when: "today", words }, text);
     expect(half("the festival that Nick has been begging me to go to", "Long day. Today I got the passes for the festival that Nick has been begging me to go to. Ouch.")).toBe(true);
     expect(half("to see Nick again", "It will be good to see Nick again.")).toBe(true);
     expect(half("Nick talked about his trip for an hour", "Got the tickets for Saturday, then Nick talked about his trip for an hour.")).toBe(false);
+    // What he asked is still to come, and he was there to ask it.
+    expect(half("Nick asked me about Dana's goose coming along in May", "At rehearsal Nick asked me about Dana's goose coming along in May.")).toBe(false);
+    expect(half("Nick asked me about Dana's goose coming along in May", "Nick asked me about Dana's goose coming along in May.")).toBe(true);
     // All that was copied is "with Nick", and the rest of the sentence says what for.
     expect(half("with Nick", "Bought the tickets for the show in February with Nick")).toBe(true);
     expect(half("with Nick", "Booked a table for Saturday, then had coffee with Nick.")).toBe(false);

@@ -23,6 +23,7 @@ import { seeToLists } from "./onLists.ts";
 import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, type Trouble } from "./provider.ts";
 import { isCutWithin } from "./pieces.ts";
 import { type NotePart, type NoteReading, readNote } from "./readNote.ts";
+import { livesWithYou } from "./relations.ts";
 import { seeToBirthdays } from "./seeToBirthdays.ts";
 import type { OwnTag } from "./tagging.ts";
 import { withStarters } from "./wishDrafts.ts";
@@ -45,8 +46,8 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 15;
-/** The last one that was better at every sort of note. The one after it knows better what is called a favorite, and the next who is nobody. */
+export const READING_VERSION = 16;
+/** The last one that was better at every sort of note. The one after it knows better what is called a favorite, and the next who is nobody, as does the last one: the car, and whoever a shop is called after. */
 const BETTER_AT_ALL = 12;
 /** The first that leaves two things in one entry when a sentence tells of both and nothing tells them apart. */
 const IN_ONE_PIECE = 15;
@@ -83,8 +84,16 @@ const wasThere = (part: NotePart): NotePart => ({
 
 const isPerson = ({ role, kind }: Pick<ReadLink, "role" | "kind">) => role === "with" || (role === "mentioned" && kind === "person");
 
+/** Whoever you live with was there in person, where nothing says otherwise. To ask that every other day would be silly. */
+const atHome = (one: BuiltLink, mine: readonly KnownThing[]): BuiltLink => {
+  const { link, candidates } = one;
+  const isHere = link.role === "with" && !link.detail.medium && !candidates && livesWithYou(mine.find(({ id }) => id === link.thing.id)?.hint);
+  return isHere ? { ...one, link: { ...link, detail: { ...link.detail, medium: "in_person" } } } : one;
+};
+
 /** One part of a note as an entry to save, and what it leaves to ask about names. */
-function drafted(note: NoteRow, entryId: string, { title, body, tags, details }: NotePart, built: readonly BuiltLink[], mine: readonly KnownThing[], decided: Record<string, string>) {
+function drafted(note: NoteRow, entryId: string, { title, body, tags, details }: NotePart, read: readonly BuiltLink[], mine: readonly KnownThing[], decided: Record<string, string>) {
+  const built = read.map((one) => atHome(one, mine));
   const doubts: Doubt[] = [];
   const at = placeIn(built);
   const placeId = at?.link.thing.id ?? null;

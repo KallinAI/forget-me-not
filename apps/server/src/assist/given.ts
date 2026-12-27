@@ -16,6 +16,13 @@ export const DISHES = "(?:chili|soup|stew|pasta|lasagna|curry|risotto|pancakes|w
 /** What somebody is handed to eat, and is no present: "brought him a cheeseburger". A pizza oven may well be one. */
 export const EATEN = `(?:${DISHES}|(?:cheese|ham)?burgers?|sandwich(?:es)?|tamales|burritos?|hot ?dogs?|fries|nachos|popsicles?|ice cream|milkshakes?|donuts?|doughnuts?|bagels?|croissants?|snacks?|steaks?|slices?|bites?)(?!\\p{L}| (?:makers?|ovens?|stones?|dish(?:es)?|stands?|pots?|kni(?:fe|ves)|tins?|pans?|box(?:es)?|cutters?|(?:cook)?books?|press|machines?|kits?|bowls?|molds?|baskets?|slicers?)(?!\\p{L}))`;
 
+const ROOM =
+  "(?:(?:(?:living|dining|guest|spare|laundry|waiting|class|play|sun|break|rec)[- ]?|bed|bath|powder |mud)?rooms?|kitchen(?:ette)?|hall(?:way)?|entry(?:way)?|office|desk|den|nursery|studio|house|home|apartment|flat|condo|place|building|garage|garden|yard|backyard|porch|patio|balcony|deck|shed|attic|basement|cellar|closet|pantry|stairs|staircase|landing|wall|shelf|mantel(?:piece)?|window(?:sill)?|door|table|fridge|car|van|truck|boat|cabin|cottage|tent|trailer)";
+/** Whether what stands where somebody's name should be is a room, or a thing: "a lamp for the porch". */
+export const isARoom = (said: string): boolean => new RegExp(`^(?:(?:the|my|our|his|her|their)\\s+)?(?:(?:new|old|front|back|upstairs|downstairs|little|big)\\s+)?${ROOM}$`, "iu").test(said.trim());
+/** Whether a thing was got for a room and nobody gave it: "found a lamp for the porch" is no present. "Ruth got us a lamp for the porch" is one, and so is "a lamp for the porch from Ruth". */
+export const isForARoom = (thing: string, text: string): boolean => new RegExp(`(?<!\\p{L})${literally(thing)}\\s+for\\s+(?:the|my|our|his|her|their)\\s+(?:\\p{L}+\\s+)?${ROOM}(?!\\p{L}|\\s+from\\s)`, "iu").test(text);
+
 const SUM = "([$£€]\\d(?:[\\d.,]*\\d)?|(?:\\d+|ten|twenty|thirty|forty|fifty|sixty|an? hundred|two hundred) (?:bucks|dollars|euros|quid|pounds))";
 export const RELATIVE = "m[ou]m|mama|dad|papa|gran(?:dma|dpa|ny|ma|pa)?|gram|nana?|lola|lolo|oma|opa|sis|bro|aunt(?:ie)?|uncle|cousin";
 /** "$40 from Aunt Carol", "From Ruth: $200", "she slipped me $100". Not "$40 from the ATM", and "gloves, $55" is a price. */
