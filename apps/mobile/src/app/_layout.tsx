@@ -13,7 +13,7 @@ import { OneTap } from "@/components/OneTap";
 import { useSyncTriggers } from "@/capture/hooks";
 import { queue } from "@/capture/queue";
 import { isGone } from "@/lib/api";
-import { authClient } from "@/lib/auth";
+import { authClient, mayHaveLogin } from "@/lib/auth";
 import { refreshLog } from "@/lib/refresh";
 import { PagesOf, useUserId, useWhosePages } from "@/lib/whosePages";
 import { refreshEvening } from "@/notify/evening";
@@ -50,13 +50,17 @@ function App() {
   const ended = pagesAreOpen && !loggedIn;
   const underLogin = ended && !OPEN_TO_ALL.includes(path);
 
-  // Only the first login check holds the app back, and only while the phone knows of
-  // no login: the server can take minutes to answer on a bad connection, and if it says
-  // that the login has ended, the login page comes up then. The check runs again every
-  // time you come back to the page, and blanking the app then would rebuild the login
-  // screen and lose the code step while you were fetching the code from your email.
+  // Only the first login check holds the app back, and on a phone only until it is known
+  // whether that has a login: the server can take minutes to answer on a bad connection,
+  // and if it says that the login has ended, the login page comes up then. The check runs
+  // again every time you come back to the page, and blanking the app then would rebuild the
+  // login screen and lose the code step while you were fetching the code from your email.
   const [checked, setChecked] = useState(false);
-  const checking = isPending && !loggedIn;
+  const [hasNoLogin, setHasNoLogin] = useState(false);
+  const checking = isPending && !loggedIn && !hasNoLogin;
+  useEffect(() => {
+    void mayHaveLogin().then((may) => setHasNoLogin(!may), () => {});
+  }, []);
   useEffect(() => {
     if (checking || loggedIn !== pagesAreOpen || (!loaded && !fontError)) return;
     setChecked(true);

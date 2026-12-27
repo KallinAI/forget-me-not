@@ -18,6 +18,9 @@ export const authClient = createAuthClient({
 /** Asks the server whether this login still holds. When it does not, the login page comes up. */
 export const lookAtLogin = (): void => authClient.$store.notify("$sessionSignal");
 
+/** Whether there may be a login that only the server knows of. A browser does not say. A phone without one has nothing to ask about. */
+export const mayHaveLogin = async (): Promise<boolean> => Platform.OS === "web" || Boolean(await authClient.getCookie());
+
 /** Headers that identify the logged-in user on requests the app makes itself. */
 export async function sessionHeaders(): Promise<Record<string, string>> {
   if (Platform.OS === "web") return {};
