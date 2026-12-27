@@ -86,9 +86,13 @@ await button("Save").click();
 await dana.fill("Dana Whitfield, from");
 say("what you are typing stays when the entry is asked about anew, and so does the cursor", await seen("with Theo") && await dana.inputValue({ timeout: 1000 }).catch(() => "") === "Dana Whitfield, from" && await dana.evaluate((its) => its === document.activeElement));
 await shot("people-typing");
+await page.goto(`${base}/day/${second}`, { waitUntil: "networkidle" });
+await page.goto(`${base}/day/${added}`, { waitUntil: "networkidle" });
+say("it is there again after you left the page", await until(async () => await dana.inputValue({ timeout: 1000 }).catch(() => "") === "Dana Whitfield, from"));
 await dana.fill("Dana Whitfield");
 await dana.press("Enter");
 say("and it is the answer to that question", await gone("Who is Dana?", true) && await seen("with Dana Whitfield") && await has("Who is Theo?", true), said((await day(added)).entries[0]));
+say("nothing of it is kept then", await page.evaluate(() => Object.keys(localStorage).every((key) => !key.startsWith("unsent"))));
 
 // ── One of two ─────────────────────────────────────────────────────────────
 await met("Alex Okafor", "2020-01-01");
