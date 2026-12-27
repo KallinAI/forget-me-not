@@ -2,7 +2,7 @@ import { type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportR
 import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
-import { type ComponentRef, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { DatedNotes, WhichYear } from "@/components/DatedNotes";
@@ -28,6 +28,12 @@ import { useHasBack } from "@/lib/useHasBack";
 
 const GOODREADS_PAGE = "https://www.goodreads.com/review/import";
 const ACCEPTS: Record<ImportFormat, string> = { goodreads: ".csv,text/csv", clio: ".zip,.jsonl,.ndjson,.txt" };
+
+/** What went wrong, and the card with the button you pressed. */
+interface Problem {
+  card: ImportFormat | "notes" | "timeline";
+  text: string;
+}
 
 interface Picked {
   /** The import's own id, so that sending it twice brings it in once. */
@@ -87,7 +93,7 @@ export default function ImportScreen() {
   const [timeline, setTimeline] = useState<FromTimeline | null>(null);
   /** While a large file is being read on this page. */
   const [opening, setOpening] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
   /** What you said about names and entries that may be in the log already, when they are not from a note. */
   const [saidHere, setSaidHere] = useState<Record<string, string>>({});
   const [done, setDone] = useState<ImportReport | null>(null);
@@ -163,6 +169,8 @@ export default function ImportScreen() {
     },
   });
 
+  const failed = (card: Problem["card"], error: unknown) => setProblem({ card, text: error instanceof Error ? error.message : "That file could not be read. Pick it again." });
+  const wrongIn = (card: Problem["card"]) => (problem?.card === card ? <Wrong problem={problem} theme={theme} /> : null);
   async function pick(format: ImportFormat) {
     setProblem(null);
     try {
@@ -173,7 +181,7 @@ export default function ImportScreen() {
       setDone(null);
       setFromFile({ id: Crypto.randomUUID(), format, file });
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "That file could not be read. Pick it again.");
+      failed(format, error);
     }
   }
   async function pickFromTimeline() {
@@ -189,7 +197,7 @@ export default function ImportScreen() {
       setTimeline({ id: Crypto.randomUUID(), name: files.name.slice(0, 200), its: read.timeline, from: null, turned: {}, names: {} });
       page.current?.scrollTo({ y: 0, animated: false });
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : "That file could not be read. Pick it again.");
+      failed("timeline", error);
     } finally {
       setOpening(false);
     }
@@ -200,7 +208,7 @@ export default function ImportScreen() {
     const lists = readPasted(rest, alone);
     const isEmpty = ({ items }: { items: readonly { out: boolean }[] }) => items.every(({ out }) => out);
     if (dated.length === 0 && lists.every(isEmpty)) {
-      setProblem("There is no list and no date in this text. Put each book, film or place on a line of its own, and the date in front of what happened.");
+      setProblem({ card: "notes", text: "There is no list and no date in this text. Put each book, film or place on a line of its own, and the date in front of what happened." });
       return;
     }
     bring.reset();
@@ -270,6 +278,7 @@ export default function ImportScreen() {
                   <Text style={styles.text}>3. Pick that file here.</Text>
                 </View>
                 <BigButton label="Pick the Goodreads file" onPress={() => void pick("goodreads")} />
+                {wrongIn("goodreads")}
               </View>
               <View style={styles.card}>
                 <Text style={styles.heading}>Your notes</Text>
@@ -287,20 +296,21 @@ export default function ImportScreen() {
                 />
                 {note.before ? <Text style={styles.muted}>Change what you like and have it read again. What you put right stays, except where the note says something else now.</Text> : null}
                 <BigButton label="Read it" onPress={read} disabled={note.text.trim() === "" || mine.isPending} />
+                {wrongIn("notes")}
               </View>
               {connections.data?.immich.available ? <PhotosCard isConnected={connections.data.immich.connected} onStart={lookAtPhotos} /> : null}
-              <TimelineCard onPick={() => void pickFromTimeline()} isReading={opening} />
+              <TimelineCard onPick={() => void pickFromTimeline()} isReading={opening} wrong={wrongIn("timeline")} />
               <View style={styles.card}>
                 <Text style={styles.heading}>A Forget Me Not export, or a file like it</Text>
                 <Text style={styles.text}>What you downloaded below, to bring back what is gone from your log. Or records from anywhere else, one on each line. The project's PLAN.md describes the format.</Text>
                 <BigButton label="Pick a file" onPress={() => void pick("clio")} quiet />
+                {wrongIn("clio")}
               </View>
               <TakeAlong theme={theme} />
             </>
           ) : (
             <Text style={styles.text}>Files are picked in a browser. Open Forget Me Not in one, on a computer or on this phone, and this page will ask you for them.</Text>
           )}
-          {problem ? <Text style={styles.problem}>{problem}</Text> : null}
         </>
       ) : (
         <>
@@ -388,6 +398,21 @@ export default function ImportScreen() {
 
       <Imported theme={theme} />
     </ScrollView>
+  );
+}
+
+/** What went wrong, under the button you pressed. With that at the very end of the window, the page goes on until you see it. */
+function Wrong({ problem, theme }: { problem: Problem; theme: Theme }) {
+  const styles = makeStyles(theme);
+  const its = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    // These cards are only there in a browser.
+    (its.current as unknown as Element | null)?.scrollIntoView({ block: "nearest" });
+  }, [problem]);
+  return (
+    <Text ref={its} style={styles.problem} aria-live="polite">
+      {problem.text}
+    </Text>
   );
 }
 

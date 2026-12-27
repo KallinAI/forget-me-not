@@ -3,6 +3,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+/** Whether a message is right under a button, where you see it without scrolling. */
+export async function isUnder(button, message) {
+  const [its, what] = (await message.count()) === 1 ? [await button.boundingBox(), await message.boundingBox()] : [];
+  const below = its && what ? what.y - (its.y + its.height) : -1;
+  return below >= 0 && below < 40 && what.y + what.height <= button.page().viewportSize().height;
+}
 export async function open({ base, email, logFile, viewport = { width: 1280, height: 1000 }, timezoneId = "America/Chicago" }) {
   const file = process.env.LOGIN_FILE ?? join(tmpdir(), `log-login-${new URL(base).port}.json`);
   const browser = await chromium.launch({ channel: "chrome", headless: true });

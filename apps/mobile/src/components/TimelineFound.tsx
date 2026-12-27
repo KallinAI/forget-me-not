@@ -1,6 +1,6 @@
 import type { FoundInTimeline, SeenSpot, TimelineChoices } from "@forget-me-not/schema";
 import { Link } from "expo-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { BigButton } from "@/capture/ui";
 import { listed, plural } from "@/lib/format";
@@ -45,8 +45,8 @@ export function timelineChoicesOf(found: FoundInTimeline, turned: Turned, names:
   return choices.towns.length + choices.places.length + choices.spots.length > 0 ? choices : null;
 }
 
-/** The way in, among the others on the page. */
-export function TimelineCard({ onPick, isReading }: { onPick: () => void; isReading: boolean }) {
+/** The way in, among the others on the page. `wrong` is what went wrong with the file you picked. */
+export function TimelineCard({ onPick, isReading, wrong }: { onPick: () => void; isReading: boolean; wrong: ReactNode }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   return (
@@ -61,6 +61,7 @@ export function TimelineCard({ onPick, isReading }: { onPick: () => void; isRead
         <Text style={styles.text}>3. Pick it here. An older download from Google works too, all its zip files at once.</Text>
       </View>
       <BigButton label="Pick the Timeline file" onPress={onPick} busy={isReading} />
+      {wrong}
       <Text style={styles.muted}>The file is read on this page. Only the places you stayed at and when go to your own server, which keeps none of it but what you import.</Text>
     </View>
   );

@@ -1,6 +1,6 @@
 // Pasting a note with lists, looking it over, and importing it, in a real browser.
 //   node paste.mjs <base> <email> <stack log> <shots folder>
-import { open } from "./session.mjs";
+import { isUnder, open } from "./session.mjs";
 const [base, email, logFile, shots] = process.argv.slice(2);
 const { browser, context, page } = await open({ base, email, logFile });
 const errors = [];
@@ -54,11 +54,11 @@ const before = { things: (await api("GET", "/api/things")).json.length, lists: (
 
 await page.goto(`${base}/import`, { waitUntil: "networkidle" });
 say("the page offers it", await seen("Your notes", true));
-await box("Your note").fill("just some words");
+await box("Your note").fill("We went to the park and it was nice.");
 await button("Read it").click();
-await page.waitForTimeout(300);
-console.log("      one line of words:", (await has("There is no list and no date in this text")) ? "refused" : "taken as a list");
-if (await button("Back to the note").count()) await button("Back to the note").click();
+say("without a list or a date it says so", await seen("There is no list and no date in this text."));
+say("right under the button, where you see it", await isUnder(button("Read it"), visible("There is no list and no date in this text.")));
+await shot("nothing-to-read");
 await box("Your note").fill(NOTE);
 await shot("paste");
 const t0 = Date.now();

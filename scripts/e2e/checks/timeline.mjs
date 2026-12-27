@@ -1,7 +1,7 @@
 // Google's Timeline in a real browser: pick the file a phone exports, give places a name, import, look at the log, undo. Then an old download from Google.
 //   node timeline.mjs <base> <email> <stack log> <shots folder> <folder with the files>
 import { randomUUID } from "node:crypto";
-import { open } from "./session.mjs";
+import { isUnder, open } from "./session.mjs";
 const [base, email, logFile, shots, files] = process.argv.slice(2);
 const { browser, page } = await open({ base, email, logFile });
 const errors = [];
@@ -52,6 +52,7 @@ await shot("360-import-page");
 // ---- Files that are none
 await pick("Records.json");
 say("a file of points says which files it wants", await seen("Semantic Location History"));
+say("right under the button, where you see it", await isUnder(button("Pick the Timeline file", true), visible("Semantic Location History")));
 await pick("no-timeline.zip");
 say("so does a zip file without one", await seen("There is no Timeline in this zip file."));
 await pick("shopping.txt");
