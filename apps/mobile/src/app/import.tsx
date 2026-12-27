@@ -1,4 +1,4 @@
-import { type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, listsAsBefore, pastedFile, PHOTOS_SOURCE, readPasted, readTimeline, splitDated, type Timeline, TIMELINE_SOURCE } from "@forget-me-not/schema";
+import { type ImportBatchDTO, type ImportFormat, type ImportReport, type ImportRequest, type ImportUndoneDTO, inYear, listsAsBefore, pastedFile, PHOTOS_SOURCE, readPasted, readTimeline, splitDated, TIMELINE_SOURCE } from "@forget-me-not/schema";
 import { keepPreviousData, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Stack, useIsFocused, useRouter } from "expo-router";
 import * as Crypto from "expo-crypto";
@@ -7,10 +7,9 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-nat
 import { BigButton } from "@/capture/ui";
 import { DatedNotes, WhichYear } from "@/components/DatedNotes";
 import { ImportLook } from "@/components/ImportLook";
-import type { Turned } from "@/components/Offers";
 import { PastedLists } from "@/components/PastedLists";
 import { choicesOf, PhotoHistory, PhotosCard } from "@/components/PhotoHistory";
-import { type SpotNames, TimelineCard, timelineChoicesOf, TimelineFound } from "@/components/TimelineFound";
+import { TimelineCard, timelineChoicesOf, TimelineFound } from "@/components/TimelineFound";
 import { TripsFound } from "@/components/TripsFound";
 import { Field, TextLink } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
@@ -18,9 +17,10 @@ import { askUntilDone } from "@/lib/drafts";
 import { dateOf, formatDate, today } from "@/lib/format";
 import { calledBy, comesIn, counts, FILE_HEADINGS, importName, NOTHING, sourceName } from "@/lib/importText";
 import { daysName, entriesOf, hasYear, partsAsBefore, toReview } from "@/lib/oldNotes";
+import { changeImport, type FromFile, importIsIn, openImport, useOpenImport } from "@/lib/openImport";
 import { firstLook, pastedName } from "@/lib/pasted";
 import { backToText, changeDays, changePastedNote, type Pasted, pastedNoteIsIn, readDays, usePastedNote } from "@/lib/pastedNote";
-import { canPickFile, download, pickFile, type PickedFile, pickTimeline } from "@/lib/pickFile";
+import { canPickFile, download, pickFile, pickTimeline } from "@/lib/pickFile";
 import { SHARES } from "@/lib/shares";
 import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -35,30 +35,14 @@ interface Problem {
   text: string;
 }
 
-interface Picked {
-  /** The import's own id, so that sending it twice brings it in once. */
-  id: string;
-  format: ImportFormat;
-  file: PickedFile;
-}
-
-/** Your years of photos, and what you want from them. */
-interface FromPhotos {
-  id: string;
-  /** The year to start with. Null for the one the server thinks best. */
-  from: number | null;
-  turned: Turned;
-}
-
-/** Your Timeline as it was read here, and what you want from it. */
-interface FromTimeline extends FromPhotos {
-  name: string;
-  its: Timeline;
-  names: SpotNames;
+/** What came in. */
+interface CameIn {
+  report: ImportReport;
+  ofPhotos: boolean;
 }
 
 /** All of it as it is now, as a file. Null as long as something is not clear yet. */
-function fileOf({ id, lists, undated, notes }: Pasted): Picked | null {
+function fileOf({ id, lists, undated, notes }: Pasted): FromFile | null {
   const taken = lists.filter(({ skip }) => !skip);
   const isClear = undated.length === 0 && notes.every(({ state }) => state !== "waiting") && taken.every(({ sort, use, name }) => sort && (use === "did" || use === "log" || name));
   const days = entriesOf(notes);
@@ -95,24 +79,20 @@ export default function ImportScreen() {
   const client = useQueryClient();
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const userId = useUserId() ?? "";
-  /** What you paste stays when you leave this page. The rest is only here. */
+  /** What you paste stays when you leave this page, and so does what you open and pick here. */
   const note = usePastedNote(userId);
-  const [fromFile, setFromFile] = useState<Picked | null>(null);
-  const [photos, setPhotos] = useState<FromPhotos | null>(null);
-  const [timeline, setTimeline] = useState<FromTimeline | null>(null);
+  const { file: fromFile, photos, timeline, said: saidHere } = useOpenImport(userId);
   /** While a large file is being read on this page. */
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  /** What you said about names and entries that may be in the log already, when they are not from a note. */
-  const [saidHere, setSaidHere] = useState<Record<string, string>>({});
   /** What just came in, or that it was taken out again. */
-  const [done, setDone] = useState<ImportReport | "undone" | null>(null);
+  const [done, setDone] = useState<CameIn | "undone" | null>(null);
   /** What was taken out last, until something else comes in. */
   const [takenOut, setTakenOut] = useState<TakenOut | null>(null);
   /** The note once it is read, as long as nothing else is open here. */
   const pasted = fromFile || photos || timeline || done ? null : note.read;
   const said = pasted ? note.said : saidHere;
-  const say = (what: Record<string, string>) => (pasted ? changePastedNote(userId, (now) => ({ said: { ...now.said, ...what } })) : setSaidHere((now) => ({ ...now, ...what })));
+  const say = (what: Record<string, string>) => (pasted ? changePastedNote(userId, (now) => ({ said: { ...now.said, ...what } })) : changeImport(userId, (now) => ({ said: { ...now.said, ...what } })));
 
   // Nothing can be put on a list that fills itself.
   const mine = useQuery({ queryKey: ["log", "lists"], queryFn: api.lists, enabled: canPickFile, select: (lists) => lists.filter(({ tag }) => tag === null) });
@@ -131,7 +111,7 @@ export default function ImportScreen() {
     mutationFn: (again: boolean) => api.readPhotos(again),
     onSuccess: (state) => {
       client.removeQueries({ queryKey: ["import", "photos"], type: "inactive" });
-      setPhotos((now) => now && { ...now, from: null });
+      changeImport(userId, (now) => ({ photos: now.photos && { ...now.photos, from: null } }));
       client.setQueryData(["import", "photos", null], state);
     },
   });
@@ -173,9 +153,10 @@ export default function ImportScreen() {
     mutationFn: ({ id, decisions }: { id: string; decisions: Record<string, string> }) => (sent ? askUntilDone(api.importFile(id, { ...sent, decisions })) : Promise.reject(new Error("Pick a file first."))),
     onSuccess: (report, { id, decisions }) => {
       if (report.ok) {
-        setDone(report);
+        setDone({ report, ofPhotos: photos !== null });
         setTakenOut(null);
         pastedNoteIsIn(userId, id);
+        importIsIn(userId, id);
         // Nearly everything on every page may be different now.
         void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] !== "import" });
       } else {
@@ -194,9 +175,8 @@ export default function ImportScreen() {
       const file = await pickFile(format);
       if (!file) return;
       bring.reset();
-      setSaidHere({});
       setDone(null);
-      setFromFile({ id: Crypto.randomUUID(), format, file });
+      openImport(userId, { file: { id: Crypto.randomUUID(), format, file } });
     } catch (error) {
       failed(format, error);
     }
@@ -209,9 +189,8 @@ export default function ImportScreen() {
       const read = readTimeline(files.texts);
       if ("problem" in read) throw new Error(read.problem);
       bring.reset();
-      setSaidHere({});
       setDone(null);
-      setTimeline({ id: Crypto.randomUUID(), name: files.name.slice(0, 200), its: read.timeline, from: null, turned: {}, names: {} });
+      openImport(userId, { timeline: { id: Crypto.randomUUID(), name: files.name.slice(0, 200), its: read.timeline, from: null, turned: {}, names: {} } });
       page.current?.scrollTo({ y: 0, animated: false });
     } catch (error) {
       failed("timeline", error);
@@ -248,18 +227,15 @@ export default function ImportScreen() {
   function lookAtPhotos() {
     bring.reset();
     setProblem(null);
-    setSaidHere({});
     setDone(null);
-    setPhotos({ id: Crypto.randomUUID(), from: null, turned: {} });
+    openImport(userId, { photos: { id: Crypto.randomUUID(), from: null, turned: {} } });
     readPhotos.mutate(false);
     page.current?.scrollTo({ y: 0, animated: false });
   }
   function startOver() {
     bring.reset();
     if (pasted) changePastedNote(userId, backToText);
-    setFromFile(null);
-    setPhotos(null);
-    setTimeline(null);
+    openImport(userId, null);
     setDone(null);
     setProblem(null);
   }
@@ -272,7 +248,7 @@ export default function ImportScreen() {
 
       {done ? (
         <>
-          <Done report={done} ofPhotos={photos !== null} onAnother={startOver} theme={theme} />
+          <Done cameIn={done} onAnother={startOver} theme={theme} />
           <TripsFound />
         </>
       ) : picked === null && pasted === null && photos === null && timeline === null ? (
@@ -350,8 +326,8 @@ export default function ImportScreen() {
               history={readPhotos.isPending ? undefined : history.data}
               problem={readPhotos.error?.message ?? history.error?.message ?? null}
               turned={photos.turned}
-              onTurn={(change) => setPhotos({ ...photos, turned: { ...photos.turned, ...change } })}
-              onFrom={(year) => setPhotos({ ...photos, from: year })}
+              onTurn={(change) => changeImport(userId, () => ({ photos: { ...photos, turned: { ...photos.turned, ...change } } }))}
+              onFrom={(year) => changeImport(userId, () => ({ photos: { ...photos, from: year } }))}
               onRead={(again) => readPhotos.mutate(again)}
             />
           ) : null}
@@ -361,10 +337,10 @@ export default function ImportScreen() {
               problem={visits.error?.message ?? null}
               onAgain={() => void visits.refetch()}
               turned={timeline.turned}
-              onTurn={(change) => setTimeline({ ...timeline, turned: { ...timeline.turned, ...change } })}
-              onFrom={(year) => setTimeline({ ...timeline, from: year })}
+              onTurn={(change) => changeImport(userId, () => ({ timeline: { ...timeline, turned: { ...timeline.turned, ...change } } }))}
+              onFrom={(year) => changeImport(userId, () => ({ timeline: { ...timeline, from: year } }))}
               names={timeline.names}
-              onName={(spot, name) => setTimeline({ ...timeline, names: { ...timeline.names, [spot]: name } })}
+              onName={(spot, name) => changeImport(userId, () => ({ timeline: { ...timeline, names: { ...timeline.names, [spot]: name } } }))}
             />
           ) : null}
           {(photos && history.data?.found && !choices) || (timeline && visits.data && !chosen) ? <Text style={styles.text}>Nothing is picked, so there is nothing to import.</Text> : null}
@@ -417,7 +393,7 @@ export default function ImportScreen() {
         takenOut={takenOut}
         onTakenOut={(what) => {
           setTakenOut(what);
-          if (what && done !== "undone" && what.id === done?.batchId) setDone("undone");
+          if (what && done !== "undone" && what.id === done?.report.batchId) setDone("undone");
         }}
         theme={theme}
       />
@@ -450,10 +426,10 @@ function unclear({ lists, undated, notes }: Pasted): string {
   return unsaid ? `Say what is on “${unsaid.heading || "the list without a name"}”, or leave it out.` : "Give each list a name.";
 }
 
-function Done({ report, ofPhotos, onAnother, theme }: { report: ImportReport | "undone"; ofPhotos: boolean; onAnother: () => void; theme: Theme }) {
+function Done({ cameIn, onAnother, theme }: { cameIn: CameIn | "undone"; onAnother: () => void; theme: Theme }) {
   const styles = makeStyles(theme);
   const another = <TextLink label="Import something else" onPress={onAnother} />;
-  if (report === "undone") {
+  if (cameIn === "undone") {
     return (
       <View style={styles.card}>
         <Text {...asHeading} style={styles.heading}>Undone</Text>
@@ -464,12 +440,12 @@ function Done({ report, ofPhotos, onAnother, theme }: { report: ImportReport | "
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
       <Text {...asHeading} style={styles.heading}>It's in</Text>
-      {comesIn(report).map((line) => (
+      {comesIn(cameIn.report).map((line) => (
         <Text key={line} style={styles.text}>
           {line}
         </Text>
       ))}
-      {ofPhotos ? (
+      {cameIn.ofPhotos ? (
         <>
           <Text style={styles.text}>Photos do not say what happened. You can, a day at a time: the album or trip comes up, you write a few words, and they become that day's entry.</Text>
           <Link href="/photos" style={styles.link}>

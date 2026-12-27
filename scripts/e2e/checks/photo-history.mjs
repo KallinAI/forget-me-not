@@ -71,6 +71,22 @@ await button("Riley, ").click();
 await button("Where you were away: pick all").click();
 await until(async () => (await count()) === all);
 
+// ---- Another page in between
+await button("Grandma, ").click();
+await until(async () => (await count()) < all);
+const fewer = await count();
+await link("Open connections").click();
+await seen("Immich", true);
+await link("Open import and export").click();
+say("whoever comes back finds what was picked", (await seen("Who you were with", true)) && !(await selected("Grandma, ")) && (await selected("Denver, Colorado, ")) && (await until(async () => (await count()) === fewer, 50)), `${await count()} and ${fewer}`);
+let asked = false;
+page.once("dialog", async (dialog) => { asked = dialog.type() === "beforeunload"; await dialog.dismiss(); });
+await page.close({ runBeforeUnload: true });
+await until(async () => asked, 20);
+say("and the tab asks before it closes", asked && !page.isClosed());
+await button("Grandma, ").click();
+await until(async () => (await count()) === all);
+
 // ---- Who is who
 say("asks whether Sam is the Sam Okafor in the log", (await seen("In your log already?", true)) && (await has("The same as Sam Okafor", true)) && (await has("The same as Sam Rivera (friend)", true)));
 say("and waits for the answer", (await button("Import", true).getAttribute("aria-disabled")) === "true" && (await has("2 names above still need an answer.")));
@@ -82,6 +98,13 @@ await shot("331-answered");
 await button("Import", true).click();
 say("it is in", await seen("It's in", true));
 await shot("332-done");
+await link("Open connections").click();
+await seen("Immich", true);
+await link("Open import and export").click();
+say("then the page begins at the start", (await until(async () => (await button("Look through my photos", true).count()) > 0)) && !(await has("Who you were with", true)));
+await page.goBack();
+await page.goBack();
+await seen("It's in", true);
 
 // ---- The trips in them
 say("the trips in what came in are one tap away", await seen(/^Found (?:a trip|\d+ trips) in your log\.$/));

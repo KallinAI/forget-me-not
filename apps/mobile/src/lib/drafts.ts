@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Platform } from "react-native";
 import type { Draft } from "@/components/EntryEditor";
 import { areWordsKept, forgetWords, keepWords, keptWords } from "./keep";
+import { forgetOpenImports, isAnythingPicked } from "./openImport";
 import { forgetPastedNotes, isNotePasted } from "./pastedNote";
 import type { PageDraft } from "./shares";
 
@@ -72,14 +73,17 @@ export function useUnsaved(isUnsaved: boolean): void {
   }, [isUnsaved]);
 }
 
-/** Whether something was written or chosen, on this page or another, that logging out takes along. */
-export const isAnythingUnsaved = (): boolean => forms.size > 0 || drafts.size > 0 || pages.size > 0 || isNotePasted() || areWordsKept();
+/** Whether closing the tab would lose something that was written or chosen, on this page or another. */
+const isAnythingOpen = (): boolean => forms.size > 0 || drafts.size > 0 || pages.size > 0 || isNotePasted() || isAnythingPicked();
+/** The same for logging out, which takes the words along that this device keeps. */
+export const isAnythingUnsaved = (): boolean => isAnythingOpen() || areWordsKept();
 
 /** For logging out. */
 export function clearDrafts(): void {
   drafts.clear();
   pages.clear();
   forgetPastedNotes();
+  forgetOpenImports();
   forgetWords();
 }
 
@@ -98,6 +102,6 @@ export async function askUntilDone<T>(work: Promise<T>): Promise<T> {
 // A browser tab closed by accident would take what is half written with it. Ask first.
 if (Platform.OS === "web" && typeof window !== "undefined") {
   window.addEventListener("beforeunload", (event) => {
-    if (forms.size > 0 || drafts.size > 0 || pages.size > 0 || isNotePasted() || underWay > 0) event.preventDefault();
+    if (isAnythingOpen() || underWay > 0) event.preventDefault();
   });
 }

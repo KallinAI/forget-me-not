@@ -1,8 +1,8 @@
 import type { DatedNote, ReviewedList } from "@forget-me-not/schema";
 import type { QueryClient } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
 import { api, ApiError } from "./api";
 import { plainly, type ReviewedNote, withEntries } from "./oldNotes";
+import { keptByAccount } from "./perAccount";
 
 /** A pasted note, as the lists and the days that were read out of it and what you put right about them. */
 export interface Pasted {
@@ -36,30 +36,10 @@ export interface PastedNote {
 
 const NOTHING: PastedNote = { text: "", read: null, before: null, said: {}, run: null, stuck: null, unread: null };
 
-/**
- * By account, and outside of the page like the drafts in drafts.ts: whoever
- * leaves the page comes back to another one, with the first still under it. All
- * of them show this one note. It is gone when the tab is closed, which asks first.
- */
-const notes = new Map<string, PastedNote>();
-const pages = new Set<() => void>();
-
-function follow(look: () => void): () => void {
-  pages.add(look);
-  return () => {
-    pages.delete(look);
-  };
-}
-function put(userId: string, note: PastedNote | null): void {
-  // One that was only looked at is not kept.
-  if (note && (note.text !== "" || note.before)) notes.set(userId, note);
-  else notes.delete(userId);
-  for (const look of pages) look();
-}
-
-const noteOf = (userId: string) => notes.get(userId) ?? NOTHING;
-export const usePastedNote = (userId: string): PastedNote => useSyncExternalStore(follow, () => noteOf(userId));
-export const changePastedNote = (userId: string, change: (now: PastedNote) => Partial<PastedNote>): void => put(userId, { ...noteOf(userId), ...change(noteOf(userId)) });
+/** One that was only looked at is not kept. Closing the tab asks first. */
+const notes = keptByAccount(NOTHING, ({ text, before }) => text !== "" || before !== null);
+export const usePastedNote = notes.useIt;
+export const changePastedNote = notes.change;
 export const changeDays = (userId: string, change: (notes: ReviewedNote[]) => ReviewedNote[]): void => changePastedNote(userId, ({ read }) => ({ read: read && { ...read, notes: change(read.notes) } }));
 
 /** Back to the box, with everything that was put right kept for when it is read again. */
@@ -72,14 +52,11 @@ export const backToText = ({ read, before }: PastedNote): Partial<PastedNote> =>
 
 /** Once it is in there is nothing left to keep. */
 export function pastedNoteIsIn(userId: string, id: string): void {
-  if (noteOf(userId).read?.id === id) put(userId, null);
+  if (notes.of(userId).read?.id === id) notes.put(userId, null);
 }
-/** For logging out. */
-export function forgetPastedNotes(): void {
-  for (const userId of [...notes.keys()]) put(userId, null);
-}
+export const forgetPastedNotes = notes.forget;
 /** Whether closing the tab would lose one. */
-export const isNotePasted = () => [...notes.values()].some(({ text }) => text !== "");
+export const isNotePasted = (): boolean => notes.some(({ text }) => text !== "");
 
 /** How long what was read out of a note is kept, for when it is read again. */
 const HOUR_MS = 3_600_000;
@@ -87,8 +64,8 @@ const HOUR_MS = 3_600_000;
 /** Has the days read one after the other, except for the ones that came in before. It goes on while you are on another page. */
 export async function readDays(client: QueryClient, userId: string): Promise<void> {
   const mine = {};
-  const goesOn = () => noteOf(userId).run === mine;
-  const all = noteOf(userId).read?.notes ?? [];
+  const goesOn = () => notes.of(userId).run === mine;
+  const all = notes.of(userId).read?.notes ?? [];
   changePastedNote(userId, () => ({ run: mine, stuck: null }));
   try {
     const { known } = await api.knownNotes(all.map(({ key }) => key));
