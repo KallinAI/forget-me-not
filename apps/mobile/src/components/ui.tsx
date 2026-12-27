@@ -66,6 +66,8 @@ export function Chip(props: { label: string; selected?: boolean; onPress: () => 
   );
 }
 
+const BEGINNING = { start: 0, end: 0 };
+
 /**
  * A text box with its label. With `grow` it gets taller as you type, so a long
  * entry is never read through a small window. In a browser it is an ordinary
@@ -86,6 +88,9 @@ export function Field({ label, grow, minHeight = 96, style, ...input }: TextInpu
         onFocus={event => { setFocused(true); input.onFocus?.(event); }}
         onBlur={event => { setFocused(false); input.onBlur?.(event); }}
         multiline={grow || input.multiline}
+        // Android shows the place where the cursor is, also while nobody is in the box: of a long title only its end.
+        // A box that you are put into has it at the end, to write on.
+        {...(Platform.OS === "android" && !grow && !focused && !input.autoFocus ? { selection: BEGINNING } : {})}
         // A phone's text box grows by itself. A browser's does not, so it is sized to what is in it.
         onContentSizeChange={
           grow && Platform.OS === "web" ? (event) => setContentHeight(event.nativeEvent.contentSize.height) : undefined

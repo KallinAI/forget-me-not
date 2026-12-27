@@ -10,6 +10,11 @@ export function captureLabel(kind: CaptureKind): string {
   return LABELS[kind];
 }
 
+/** The name of the page that opens for it. */
+export function captureTitle(kind: CaptureKind): string {
+  return `New ${kind === "voice" ? "voice note" : kind}`;
+}
+
 /** The link a widget button opens. The router turns it into the capture screen. */
 export function captureLink(kind: CaptureKind): string {
   return `${APP_SCHEME}://capture?kind=${kind}`;

@@ -1,5 +1,5 @@
 import { type ComponentRef, type RefObject, useEffect, useEffectEvent, useRef } from "react";
-import { Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, TextInput, useWindowDimensions, type View } from "react-native";
+import { type GestureResponderEvent, Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, TextInput, useWindowDimensions, type View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { space } from "./theme";
 
@@ -134,7 +134,8 @@ const A_BUTTON = 84;
 /**
  * For any other page with boxes to type in. What it gives goes on the page:
  * whichever box is typed in stays in sight above the keyboard, with room for the
- * button under it, also when the box grows. If the box is in a part with
+ * button under it, also when the box grows. Of a box that is higher than the
+ * screen, the line you pressed does. If the box is in a part with
  * `useRoomToType`, that part starts at the top, as far as the box allows. The
  * part asks for that as well, but before the page has made room for the
  * keyboard, and near the end of a page Android then brings the box to the very
@@ -145,6 +146,8 @@ export function useBoxInSight(scroller: RefObject<ComponentRef<typeof ScrollView
   const top = useRef(0);
   const box = useRef<ReturnType<typeof TextInput.State.currentlyFocusedInput>>(null);
   const boxHeight = useRef(0);
+  const pressed = useRef<{ on: unknown; at: number }>({ on: null, at: 0 });
+  const line = useRef(0);
   function show(hasGrown = false) {
     const page = scroller.current?.getInnerViewRef();
     if (!page || !box.current || box.current !== TextInput.State.currentlyFocusedInput()) return;
@@ -155,18 +158,22 @@ export function useBoxInSight(scroller: RefObject<ComponentRef<typeof ScrollView
       // Something else on the page changed, or you are further up in a long text.
       if (hasGrown && (its <= before || y + before > top.current + height.current)) return;
       const toButton = y + its + A_BUTTON - height.current;
-      // Of a box that is higher than what is left of the screen, its beginning, until you write on at its end.
-      const missing = hasGrown ? toButton : Math.min(toButton, y - space.md);
+      // Of a box that is higher than what is left of the screen, its beginning and the line you pressed, until you write on at its end.
+      const missing = hasGrown ? toButton : Math.min(toButton, Math.max(y - space.md, y + line.current + A_BUTTON - height.current));
       if (part) part.measureLayout(page, (_left, start) => scroller.current?.scrollTo({ y: Math.max(0, start - space.md, missing), animated: true }));
       else if (missing > top.current) scroller.current?.scrollTo({ y: missing, animated: true });
     });
   }
   return {
+    onTouchStart: ({ target, nativeEvent }: GestureResponderEvent) => {
+      pressed.current = { on: target, at: nativeEvent.locationY };
+    },
     // From one box to the next the keyboard stays, so nothing else would say so.
     onFocus: () => {
       // Nor does a browser know which box that is.
       if (Platform.OS === "web") return;
       box.current = TextInput.State.currentlyFocusedInput();
+      line.current = pressed.current.on === box.current ? pressed.current.at : 0;
       show();
     },
     onContentSizeChange: () => show(true),

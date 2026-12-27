@@ -2,7 +2,7 @@
 "use no memo";
 
 import { FlexWidget, TextWidget } from "react-native-android-widget";
-import { CAPTURE_KINDS, captureLabel, captureLink } from "../lib/capture";
+import { CAPTURE_KINDS, captureLabel, captureLink, captureTitle } from "../lib/capture";
 
 /** Three buttons. Each opens the app straight on the capture screen for its kind. */
 export function QuickCaptureWidget() {
@@ -24,7 +24,7 @@ export function QuickCaptureWidget() {
           key={kind}
           clickAction="OPEN_URI"
           clickActionData={{ uri: captureLink(kind) }}
-          accessibilityLabel={`New ${captureLabel(kind).toLowerCase()}`}
+          accessibilityLabel={captureTitle(kind)}
           style={{
             flex: 1,
             height: "match_parent",

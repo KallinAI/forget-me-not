@@ -58,6 +58,7 @@ export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone:
         value={text}
         onChangeText={setText}
         placeholder="What happened?"
+        accessibilityLabel="Your note"
         placeholderTextColor={theme.muted}
         autoFocus
         multiline

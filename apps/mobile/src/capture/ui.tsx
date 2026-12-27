@@ -140,6 +140,7 @@ export function SavedPanel(props: { clientId: string; what: string; about?: stri
               latest.current = text;
             }}
             placeholder="Add a few words (optional)"
+            accessibilityLabel="Words for this note"
             placeholderTextColor={theme.muted}
             multiline
             {...sight.box}

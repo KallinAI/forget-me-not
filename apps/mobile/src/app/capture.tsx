@@ -3,7 +3,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { NoteCapture } from "@/capture/NoteCapture";
 import { PhotoCapture } from "@/capture/PhotoCapture";
 import { VoiceCapture } from "@/capture/VoiceCapture";
-import { captureLabel, parseCaptureKind } from "@/lib/capture";
+import { captureTitle, parseCaptureKind } from "@/lib/capture";
 import { formatDay } from "@/lib/format";
 import { readAbout } from "@/lib/photoGroups";
 import { useClose } from "@/lib/useClose";
@@ -22,7 +22,7 @@ export default function CaptureScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: `New ${captureLabel(kind).toLowerCase()}${day ? ` for ${formatDay(day, "short")}` : ""}` }} />
+      <Stack.Screen options={{ title: `${captureTitle(kind)}${day ? ` for ${formatDay(day, "short")}` : ""}` }} />
       {kind === "photo" ? <PhotoCapture day={day} onDone={close} /> : kind === "voice" ? <VoiceCapture day={day} photos={photos} onDone={close} /> : <NoteCapture day={day} onDone={close} />}
     </>
   );
