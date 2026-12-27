@@ -18,7 +18,7 @@ const takeOff = async ({ list, items }: ListChange) => {
   for (const item of items) await api.takeOffList(list.id, item.id);
 };
 
-/** What went on your lists because a note asked for it, with the way back, and what is still open about that. */
+/** What went on your lists because a note asked for it, with the way back, what was there already, and what is still open about that. */
 export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: AskedDTO[] }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -27,26 +27,27 @@ export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: Asked
   const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSettled: () => refreshLog(client) });
   const did = notes.map((note) => ({ note, changes: changesBy(note), alone: note.usedIn.every((use) => use.list) })).filter(({ changes }) => changes.length > 0);
   if (did.length === 0 && asked.length === 0) return null;
+  const isPut = asked.length > 0 || did.some(({ changes }) => changes.some(({ already }) => already === null));
   return (
     <View style={styles.block}>
-      <Text style={styles.heading}>Put on your lists</Text>
-      {/* A note that was only about lists becomes an entry again. One that says more keeps its entry, and a list you do not want is deleted on its own page. */}
+      <Text style={styles.heading}>{isPut ? "Put on your lists" : "On your lists"}</Text>
+      {/* A note that was only about lists becomes an entry again. One that says more keeps its entry, and a list you do not want is deleted on its own page. What was on a list already stays there. */}
       {did.flatMap(({ note, changes, alone }) =>
         alone
           ? [
               <View key={note.id} style={styles.row}>
                 <View style={styles.lines}>
                   {changes.map((change) => (
-                    <OnList key={change.list.id} change={change} />
+                    <OnList key={`${change.list.id} ${change.already}`} change={change} />
                   ))}
                 </View>
-                <TextLink label="Just my words" onPress={() => act.mutate(() => api.justMyWords(note.id))} disabled={act.isPending} accessibilityLabel={`${undoing(changes)} and keep just my words`} />
+                <TextLink label="Just my words" onPress={() => act.mutate(() => api.justMyWords(note.id))} disabled={act.isPending} accessibilityLabel={justMine(changes)} />
               </View>,
             ]
           : changes.map((change) => (
-              <View key={`${note.id} ${change.list.id}`} style={styles.row}>
+              <View key={`${note.id} ${change.list.id} ${change.already}`} style={styles.row}>
                 <OnList change={change} />
-                {change.made ? null : <TextLink label={change.items.length > 1 ? "Take them off" : "Take it off"} onPress={() => act.mutate(() => takeOff(change))} disabled={act.isPending} accessibilityLabel={undoing([change])} />}
+                {change.made || change.already ? null : <TextLink label={change.items.length > 1 ? "Take them off" : "Take it off"} onPress={() => act.mutate(() => takeOff(change))} disabled={act.isPending} accessibilityLabel={undoing([change])} />}
               </View>
             )),
       )}
@@ -60,6 +61,12 @@ export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: Asked
 
 const undoing = (changes: ListChange[]): string =>
   `Take ${listed(changes.map(({ list, made, items }) => (made ? `the new list ${list.name} back` : `${namesOf(items)} off ${list.name}`)))}`;
+
+/** What "Just my words" does to your lists, in full. */
+const justMine = (changes: ListChange[]): string => {
+  const put = changes.filter(({ already }) => already === null);
+  return put.length > 0 ? `${undoing(put)} and keep just my words` : `Keep just my words about ${namesOf(changes.flatMap(({ items }) => items))}`;
+};
 
 /** Birthdays that went on somebody's page because a note said when they are, with the way back, and what is still open about them. */
 export function BirthdaysDown({ notes, asked }: { notes: DayNoteDTO[]; asked: AskedDTO[] }) {

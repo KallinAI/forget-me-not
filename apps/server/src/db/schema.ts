@@ -938,6 +938,8 @@ export interface AskedAbout {
   make?: AskedList;
   /** What is on a list already, where the name is of who suggested it. */
   item?: { listId: string; itemId: string };
+  /** What the note asks for was on a list already, called this then. Nobody is asked, so there is no answer. */
+  there?: { listId: string; list: string; itemId: string; name: string };
   /** The earlier entry it may be one with, and the notes behind that one. */
   same?: { entryId: string; noteIds: string[] };
   /** Not answered by you: only one of the names was there that day, going by its other entries, your photos or your calendar. */

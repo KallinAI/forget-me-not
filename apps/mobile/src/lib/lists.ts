@@ -57,7 +57,7 @@ export function aboutItem({ line, thing, data }: ListItemDTO): string | null {
   return relationship ?? (isFamous ? "Someone famous" : "Person");
 }
 
-/** What a note did to one of your lists. */
+/** What a note did to one of your lists, or what was on it already. */
 export interface ListChange {
   list: { id: string; name: string };
   /** There was no such list before. */
@@ -66,15 +66,18 @@ export interface ListChange {
   tag: string | null;
   /** What it put there, in the order that has on the list. */
   items: { id: string; name: string }[];
+  /** They were there already when it asked for them: they still are, are ticked off by now, or are gone from there. Null for what it put there. */
+  already: "there" | "done" | "gone" | null;
 }
 
 /** What a note did to your lists, one after the other. */
 export function changesBy(note: DayNoteDTO): ListChange[] {
   const found = new Map<string, ListChange>();
-  for (const { id, title, list, made, tag, thing, item } of note.usedIn) {
+  for (const { id, title, list, made, tag, thing, item, already = null } of note.usedIn) {
     if (!list) continue;
-    const change = found.get(id) ?? { list: { id, name: title ?? "a list" }, made: false, tag: null, items: [] };
-    found.set(id, { ...change, made: change.made || made === true, tag: tag ?? change.tag, items: thing && item ? [...change.items, { id: item, name: thing.name }] : change.items });
+    const key = `${id} ${already}`;
+    const change = found.get(key) ?? { list: { id, name: title ?? "a list" }, made: false, tag: null, items: [], already };
+    found.set(key, { ...change, made: change.made || made === true, tag: tag ?? change.tag, items: thing && item ? [...change.items, { id: item, name: thing.name }] : change.items });
   }
   return [...found.values()];
 }
@@ -84,7 +87,7 @@ export function taggedBy(note: DayNoteDTO, entries: readonly EntryDTO[], lists: 
   const its = entries.filter((entry) => note.usedIn.some((use) => !use.list && use.id === entry.id));
   return lists.flatMap(({ id, name, tag }) => {
     const items = tag === null ? [] : its.filter((entry) => entry.tags.some((one) => norm(one) === norm(tag))).map((entry) => ({ id: entry.id, name: entry.title ?? entry.body ?? "" }));
-    return items.length > 0 ? [{ list: { id, name }, made: false, tag, items }] : [];
+    return items.length > 0 ? [{ list: { id, name }, made: false, tag, items, already: null }] : [];
   });
 }
 

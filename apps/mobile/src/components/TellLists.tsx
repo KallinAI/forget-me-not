@@ -148,7 +148,7 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
       {[...changes, ...tagged].map((change) => (
-        <OnList key={`${change.list.id} ${change.made}`} change={change} />
+        <OnList key={`${change.list.id} ${change.made} ${change.already}`} change={change} />
       ))}
       {isOpen ? null : tagged.length > 0 ? (
         <Text style={styles.body}>What you wrote is {inLog}, too.</Text>

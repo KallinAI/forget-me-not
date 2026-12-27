@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { joinEntries } from "../src/assist/join.ts";
 import { lists, notes } from "../src/db/schema.ts";
-import { answer, ctx, day, form, get, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, valueOf, write } from "./note-bench.ts";
+import { answer, ctx, day, form, get, known, labels, lined, listsNow, names, other, ownerId, plain, read, said, send, valueOf, write } from "./note-bench.ts";
 
 /** Making a list by saying so in a note, and putting plain words on one. */
 
@@ -15,7 +15,8 @@ const pageOf = async (name: string) => {
 /** What is on a list, from the top, with plain words in quotes and a tick for what is done. */
 const on = async (name: string) => (await pageOf(name))?.items.map(({ thing, line, done }) => `${line === null ? thing.name : `"${line}"`}${done ? " done" : ""}`);
 const make = (name: string, more: Partial<ListSave> = {}) => send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, { name, ticksOff: true, ...more });
-const madeOf = (note: DayNoteDTO | undefined) => note?.usedIn.map(({ title, made, thing, list }) => (made ? `made ${title}` : list ? `${thing?.name} on ${title}` : "an entry"));
+const already = { there: " already", done: " already, ticked off", gone: " before" };
+const madeOf = (note: DayNoteDTO | undefined) => note?.usedIn.map(({ title, made, thing, list, already: was }) => (made ? `made ${title}` : list ? `${thing?.name} on ${title}${was ? already[was] : ""}` : "an entry"));
 const words = (list: string | null, ...its: string[]) => its.map((name) => ({ name, list, kind: "other" as const }));
 
 // Every test starts without lists, so that none can be meant that it does not know of.
@@ -315,10 +316,11 @@ describe("plain words in a note", () => {
     expect(await on("Groceries")).toEqual(['"Milk"', '"Eggs"']);
     // What you wrote next to it is about milk, not about that day.
     expect((await pageOf("Groceries"))?.items[0]).toMatchObject({ note: "The oat one", done: null });
-    // It is on there still, so that note has nothing to add, and stays what it says.
+    // It is on there still, so that note has nothing to add.
     await write("2026-07-08", "add milk to the groceries");
     expect(await on("Groceries")).toEqual(['"Milk"', '"Eggs"']);
-    expect((await day("2026-07-08")).entries).toMatchObject([{ title: "add milk to the groceries" }]);
+    expect(await day("2026-07-08")).toMatchObject({ entries: [], notes: [{ status: "used" }] });
+    expect(madeOf((await day("2026-07-08")).notes[0])).toEqual(["Milk on Groceries already"]);
   });
 
   it("make nobody new, and remember who said so when you know them", async () => {
@@ -346,5 +348,115 @@ describe("plain words in a note", () => {
     expect(entries).toHaveLength(1);
     expect(said(entries[0])).toContain("with Dana Whitfield in_person");
     expect(await on("Groceries")).toEqual(['"Sriracha"']);
+  });
+});
+
+describe("what is on a list already", () => {
+  const dune = { name: "Dune", list: "To watch", workMedium: "movie" as const };
+  /** What came of each note of a day. */
+  const came = async (date: string) => (await day(date)).notes.map(madeOf);
+  const itemOf = async (list: string) => {
+    const page = await pageOf(list);
+    return `/api/lists/${page?.id}/items/${page?.items[0]?.id}`;
+  };
+  beforeEach(async () => {
+    await make("Groceries");
+    lined.lists.set("Dune", [dune]);
+    lined.lists.set("milk", words("Groceries", "milk"));
+    lined.notes.set("Lunch", [form("Lunch with Dana", { people: ["Dana"], how: "in_person" })]);
+  });
+
+  it("is said, and what asked for it is no entry", async () => {
+    for (const date of ["2026-07-20", "2026-07-21"]) {
+      await write(date, "Add Dune to my watch list");
+      await write(date, "add milk to the groceries");
+    }
+    expect([await on("To watch"), await on("Groceries")]).toEqual([["Dune"], ['"Milk"']]);
+    expect(await came("2026-07-20")).toEqual([["Dune on To watch"], ["Milk on Groceries"]]);
+    expect(await came("2026-07-21")).toEqual([["Dune on To watch already"], ["Milk on Groceries already"]]);
+    const view = await day("2026-07-21");
+    expect(view).toMatchObject({ entries: [], asked: [], notes: [{ status: "used", reading: "done" }, { status: "used", reading: "done" }] });
+
+    // "Just my words" makes an entry of it, and leaves on the list what another note put there.
+    await send("POST", `/api/notes/${view.notes[0]?.id}/own-words`);
+    expect((await day("2026-07-21")).entries).toMatchObject([{ title: "Add Dune to my watch list" }]);
+    expect(await came("2026-07-21")).toEqual([["an entry"], ["Milk on Groceries already"]]);
+    expect(await on("To watch")).toEqual(["Dune"]);
+  });
+
+  it("is said next to what is new there, and next to an entry", async () => {
+    await write("2026-07-22", "add milk to the groceries");
+    lined.lists.set("milk", words("Groceries", "milk", "eggs"));
+    await write("2026-07-23", "add milk and eggs to the groceries");
+    expect(await on("Groceries")).toEqual(['"Eggs"', '"Milk"']);
+    expect(await came("2026-07-23")).toEqual([["Eggs on Groceries", "Milk on Groceries already"]]);
+    expect((await day("2026-07-23")).entries).toEqual([]);
+
+    const both = await write("2026-07-24", "Lunch with Dana. Add Dune to my watch list.");
+    await write("2026-07-25", "Lunch with Dana. Add Dune to my watch list.");
+    expect(await came("2026-07-25")).toEqual([["an entry", "Dune on To watch already"]]);
+    // With other words it is about something else.
+    const [note] = (await day("2026-07-25")).notes;
+    await send("PATCH", `/api/notes/${note?.id}`, { text: "Lunch with Dana, long overdue." });
+    await ctx.settled();
+    expect(await came("2026-07-25")).toEqual([["an entry"]]);
+    expect(await came("2026-07-24")).toEqual([["an entry", "Dune on To watch"]]);
+    expect(both.day).toBe("2026-07-24");
+  });
+
+  it("leaves the note in the log that says who suggested it, as long as the list does not", async () => {
+    await write("2026-07-26", "Add Dune to my watch list");
+    lined.lists.set("Dune", [{ ...dune, suggestedBy: "Dana" }]);
+    await write("2026-07-27", "Add Dune to my watch list, Dana says it's great");
+    expect(await came("2026-07-27")).toEqual([["an entry", "Dune on To watch already"]]);
+    await send("PATCH", await itemOf("To watch"), { suggestedBy: known["Dana Whitfield"] });
+    await write("2026-07-28", "Add Dune to my watch list, Dana says it's great");
+    expect(await came("2026-07-28")).toEqual([["Dune on To watch already"]]);
+  });
+
+  it("is still said when it is ticked off, or not there any more", async () => {
+    await write("2026-07-29", "Add Dune to my watch list");
+    await write("2026-07-30", "Add Dune to my watch list");
+    const item = await itemOf("To watch");
+    await send("PATCH", item, { done: { date: "2026-07-31" } });
+    expect(await came("2026-07-30")).toEqual([["Dune on To watch already, ticked off"]]);
+    // Something in the log is on a list once, seen or not.
+    await write("2026-08-20", "Add Dune to my watch list");
+    expect(await on("To watch")).toEqual(["Dune done"]);
+    expect(await came("2026-08-20")).toEqual([["Dune on To watch already, ticked off"]]);
+
+    await send("DELETE", item);
+    expect((await day("2026-07-29")).notes).toMatchObject([{ status: "dismissed", usedIn: [] }]);
+    for (const date of ["2026-07-30", "2026-08-20"]) {
+      expect(await day(date)).toMatchObject({ entries: [], notes: [{ status: "used" }] });
+      expect(await came(date)).toEqual([["Dune on To watch before"]]);
+    }
+    await send("DELETE", `/api/lists/${(await pageOf("To watch"))?.id}`);
+    expect(await came("2026-07-30")).toEqual([["Dune on To watch before"]]);
+  });
+
+  it("settles which list or which one was meant, and a list that is there", async () => {
+    await write("2026-08-21", "add milk to the groceries");
+    lined.lists.set("milk", words("Shopping list", "milk"));
+    await write("2026-08-22", "add milk to the shopping list");
+    const [question] = (await day("2026-08-22")).asked;
+    await answer(question, valueOf(question, "Groceries"));
+    expect(await day("2026-08-22")).toMatchObject({ entries: [], asked: [] });
+    expect(await came("2026-08-22")).toEqual([["Milk on Groceries already"]]);
+
+    lined.newLists.set("groceries", { name: "Groceries", items: ["milk"], holds: "something_else" });
+    await write("2026-08-23", "Start a list of groceries: milk");
+    expect((await day("2026-08-23")).entries).toEqual([]);
+    expect(await came("2026-08-23")).toEqual([["Milk on Groceries already"]]);
+
+    const newThings = [{ id: randomUUID(), kind: "work", name: "Babel", data: { medium: "movie" } }, { id: randomUUID(), kind: "work", name: "Babel", data: { medium: "movie" }, allowSameName: true }];
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2019-05-15", title: "Two of a name", newThings, links: newThings.map(({ id }) => ({ role: "mentioned", thingId: id })) }, 201);
+    lined.lists.set("Babel", [{ ...dune, name: "Babel" }]);
+    for (const date of ["2026-08-24", "2026-08-25"]) {
+      await write(date, "Add Babel to my watch list");
+      await answer((await day(date)).asked[0], newThings[0]?.id ?? "");
+    }
+    expect(await on("To watch")).toEqual(["Babel"]);
+    expect([await came("2026-08-24"), await came("2026-08-25")]).toEqual([[["Babel on To watch"]], [["Babel on To watch already"]]]);
   });
 });

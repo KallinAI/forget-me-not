@@ -1,5 +1,5 @@
 import { type CheckedEntry, entrySave, type HeldUpDTO, type ReadLink } from "@forget-me-not/schema";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, ne, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, entryLinks, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
@@ -129,7 +129,7 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   const had = [...(await thingsIn(tx, its.map(({ id }) => id))), ...keep];
   // What it asked for on a list was seen to the first time. You may have taken it off again since.
   const isAgain = note.readVersion > 0;
-  await tx.delete(asked).where(and(eq(asked.noteId, noteId), eq(asked.state, "open"), isAgain ? sql`not ${asked.about} ?| array['wish', 'wishes', 'make', 'item']` : undefined));
+  await tx.delete(asked).where(and(eq(asked.noteId, noteId), isAgain ? and(eq(asked.state, "open"), sql`not ${asked.about} ?| array['wish', 'wishes', 'make', 'item']`) : or(eq(asked.state, "open"), sql`${asked.about} ? 'there'`)));
   if (isAgain && read.length === 0) return;
 
   const doubts: Doubt[] = [];

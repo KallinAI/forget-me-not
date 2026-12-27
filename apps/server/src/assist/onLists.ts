@@ -1,7 +1,7 @@
 import { type AskedList, belongsOn, type CheckedWish, listItemAdd, listSave } from "@forget-me-not/schema";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
-import { type AskedAbout, listItems, lists, things } from "../db/schema.ts";
+import { asked, type AskedAbout, listItems, lists, things } from "../db/schema.ts";
 import { addItem, saveList } from "../lists.ts";
 import type { NewThing } from "./change.ts";
 import { askWhich, type Doubt, listNames } from "./doubts.ts";
@@ -14,7 +14,8 @@ import { isOfWords, isToDo, isUnderWay } from "./wishes.ts";
 /**
  * Does what a note asks for on your lists: puts something there, or makes a
  * list. What is asked for outright is done, and the day has the way back. What
- * is not clear is asked about.
+ * is there already is left alone, and the day says so. What is not clear is
+ * asked about.
  *
  * Every function here is scoped to one owner. Nothing reads or writes across accounts.
  */
@@ -37,14 +38,14 @@ interface Options {
   which?: string;
 }
 
-/** Whether something is on a list now because of this note, and what is left to ask. */
+/** Whether something is on a list now, with all that this note says of it, and what is left to ask. */
 interface Put {
   added: boolean;
   doubts: Doubt[];
 }
 
 export interface Seen {
-  /** All that was asked for is there now, and because of this note. */
+  /** All that was asked for is there now, put there by this note or there already. */
   done: boolean;
   doubts: Doubt[];
 }
@@ -54,19 +55,33 @@ export const MAKE = "make";
 /** How many lists to offer. */
 const MOST_OFFERED = 6;
 
+/** What a note asks for is there already, and not because of it. That is kept with the note, by the names of now, so that its day can say so whatever becomes of the list. */
+async function wasThere(tx: DbOrTx, { ownerId, noteId }: Asking, list: Pick<OwnList, "id" | "name">, itemId: string, name: string): Promise<void> {
+  const there = { listId: list.id, list: list.name, itemId, name };
+  await tx
+    .insert(asked)
+    .values({ id: freshId(noteId, `there|${itemId}`), ownerId, noteId, kind: "list", text: `"${name}" is on "${list.name}" already.`, about: { there }, state: "answered" })
+    .onConflictDoNothing();
+}
+
 /** Plain words on a list. What was ticked off is wanted again, and what is there still is left alone. */
-async function putWords(tx: DbOrTx, { ownerId, noteId }: Asking, list: OwnList, { name, suggestedBy }: CheckedWish, decided: Record<string, string>): Promise<Put> {
+async function putWords(tx: DbOrTx, asking: Asking, list: OwnList, { name, suggestedBy }: CheckedWish, decided: Record<string, string>): Promise<Put> {
+  const { ownerId, noteId } = asking;
   const itemId = freshId(noteId, `item|${list.id}|${norm(name)}`);
   const [there] = await tx
-    .select({ id: listItems.id, listId: listItems.listId, isDone: sql<boolean>`${listItems.doneOn} is not null and ${listItems.line} is not null` })
+    .select({ id: listItems.id, listId: listItems.listId, name: sql<string>`coalesce(${listItems.line}, ${things.name})`, suggestedBy: listItems.suggestedBy, isDone: sql<boolean>`${listItems.doneOn} is not null and ${listItems.line} is not null` })
     .from(listItems)
     .leftJoin(things, eq(things.id, listItems.thingId))
     .where(or(eq(listItems.id, itemId), and(eq(listItems.listId, list.id), sql`lower(coalesce(${listItems.line}, ${things.name})) = lower(${name})`)))
     .orderBy(sql`${listItems.id} = ${itemId} desc`);
-  // What this note put there may be on another list by now, and stays where you moved it.
-  if (there && (there.listId !== list.id || !there.isDone)) return { added: there.id === itemId, doubts: [] };
   // Nobody new is made for plain words.
   const who = suggestedBy ? whoWished(noteId, suggestedBy, await knownThings(tx, ownerId), decided) : null;
+  // What this note put there may be on another list by now, and stays where you moved it.
+  if (there?.id === itemId && (there.listId !== list.id || !there.isDone)) return { added: true, doubts: [] };
+  if (there && !there.isDone) {
+    await wasThere(tx, asking, list, there.id, there.name);
+    return { added: who === null || who.id === there.suggestedBy, doubts: [] };
+  }
   await addItem(tx, ownerId, list.id, itemId, listItemAdd.parse({ line: name, noteId, ...(who && !who.fresh ? { suggestedBy: who.id } : {}) }), "note");
   return { added: true, doubts: [] };
 }
@@ -101,12 +116,17 @@ export async function putOnList(tx: DbOrTx, asking: Asking, wish: CheckedWish, {
   if (isSure && suggestedBy.fresh) newThings.push({ id: suggestedBy.id, kind: "person", name: suggestedBy.name, data: {}, allowSameName: suggestedBy.fresh.allowSameName });
   const itemId = freshId(noteId, `item|${list.id}|${thingId}`);
   const [there] = await tx
-    .select({ id: listItems.id })
+    .select({ id: listItems.id, suggestedBy: listItems.suggestedBy })
     .from(listItems)
     .innerJoin(lists, eq(lists.id, listItems.listId))
     .where(and(eq(lists.ownerId, ownerId), or(eq(listItems.id, itemId), and(eq(listItems.listId, list.id), eq(listItems.thingId, thingId)))))
     .orderBy(sql`${listItems.id} = ${itemId} desc`);
-  if (there) return { added: there.id === itemId, doubts: [] };
+  if (there?.id === itemId) return { added: true, doubts: [] };
+  if (there) {
+    await wasThere(tx, asking, list, there.id, thing.name);
+    // Who suggested it is said nowhere but in the note, unless the list has that too.
+    return { added: suggestedBy === null || suggestedBy.id === there.suggestedBy, doubts: [] };
+  }
   await addItem(tx, ownerId, list.id, itemId, { thingId, newThings, noteId, ...(isSure ? { suggestedBy: suggestedBy.id } : {}) }, "note");
   if (!suggestedBy || isSure) return { added: true, doubts: [] };
   const who = { kind: "person" as const, name: suggestedBy.name, placeId: null };

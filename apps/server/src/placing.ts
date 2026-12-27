@@ -362,7 +362,7 @@ export async function keepTheRest(tx: DbOrTx, noteIds: readonly string[]): Promi
 
 /**
  * Brings notes in line after entries or lists changed. One that is in an entry,
- * put something on a list or asked for a list is used. One that was taken out of its entry gets
+ * put something on a list, asked for what was there already or asked for a list is used. One that was taken out of its entry gets
  * its own again, and one whose entry was deleted is gone with it. One that is in no entry any
  * more is not read either, also when something of it is still on a list.
  */
@@ -375,8 +375,9 @@ export async function settleNotes(tx: DbOrTx, ownerId: string, noteIds: readonly
     .innerJoin(entries, eq(entries.id, entrySources.entryId))
     .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), inArray(entrySources.noteId, ids)));
   const askedFor = await tx.selectDistinct({ noteId: listItems.noteId }).from(listItems).where(inArray(listItems.noteId, ids));
+  const wasThere = await tx.selectDistinct({ noteId: asked.noteId }).from(asked).where(and(inArray(asked.noteId, ids), sql`${asked.about} ? 'there'`));
   const made = await tx.selectDistinct({ noteId: lists.noteId }).from(lists).where(inArray(lists.noteId, ids));
-  const used = new Set([...usedRows, ...askedFor, ...made].map((row) => row.noteId));
+  const used = new Set([...usedRows, ...askedFor, ...wasThere, ...made].map((row) => row.noteId));
   const here = await tx.select({ id: notes.id, status: notes.status }).from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.id, ids)));
   if (left === "dismiss") await stopReading(tx, here.flatMap(({ id }) => (usedRows.some(({ noteId }) => noteId === id) ? [] : [id])));
   for (const { id, status } of here) {

@@ -6,10 +6,18 @@ import { type Theme, useTheme } from "@/lib/theme";
 /** More than this many things on a new list are counted: the list itself is one tap away. */
 const NAMED = 3;
 
-/** What a note did to a list, in a sentence that leads there: "“Milk” and “Eggs” are on Shopping list." */
-export function OnList({ change: { list, made, tag, items } }: { change: ListChange }) {
+/** What a note did to a list, in a sentence that leads there: "“Milk” and “Eggs” are on Shopping list." Or what was there already. */
+export function OnList({ change: { list, made, tag, items, already } }: { change: ListChange }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  if (already === "gone") {
+    // The list may be gone too, so there is no way there.
+    return (
+      <Text style={styles.text}>
+        {namesOf(items)} {items.length === 1 ? "was" : "were"} on {list.name} already.
+      </Text>
+    );
+  }
   const itself = (
     <Link href={{ pathname: "/list/[id]", params: { id: list.id } }} style={styles.link}>
       {list.name}
@@ -22,7 +30,8 @@ export function OnList({ change: { list, made, tag, items } }: { change: ListCha
     </Text>
   ) : (
     <Text style={styles.text}>
-      {namesOf(items)} {items.length === 1 ? "is" : "are"} on {itself}.
+      {namesOf(items)} {items.length === 1 ? "is" : "are"} on {itself}
+      {already === null ? "." : already === "done" ? " already, ticked off." : " already."}
     </Text>
   );
 }

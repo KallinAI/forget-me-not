@@ -10,7 +10,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
 import { birthdaysOfNotes } from "./birthdays.ts";
 import type { Db } from "./db/client.ts";
-import { days, entries, entrySources, listItems, lists, notes, tags, things } from "./db/schema.ts";
+import { asked, type AskedAbout, days, entries, entrySources, listItems, lists, notes, tags, things } from "./db/schema.ts";
 import { lineAsThing, rankOffers, tickOffers } from "./lists.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
 import { hydrateEntries } from "./queries.ts";
@@ -77,6 +77,18 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
           .where(and(eq(lists.ownerId, ownerId), inArray(listItems.noteId, noteIds)))
           .orderBy(asc(lists.createdAt), asc(lists.id), asc(listItems.position), asc(listItems.id))
       : [];
+  // What was on a list already is said as long as the note is there, also when it is gone from that list. Otherwise the note would be nowhere to be seen.
+  const thereRows =
+    noteIds.length > 0
+      ? await db
+          .select({ noteId: asked.noteId, then: sql<NonNullable<AskedAbout["there"]>>`${asked.about} -> 'there'`, item: listItems.id, line: listItems.line, done: listItems.doneOn, id: lists.id, title: lists.name, thing: { id: things.id, kind: things.kind, name: things.name } })
+          .from(asked)
+          .leftJoin(listItems, sql`${listItems.id}::text = ${asked.about} -> 'there' ->> 'itemId'`)
+          .leftJoin(lists, eq(lists.id, listItems.listId))
+          .leftJoin(things, eq(things.id, listItems.thingId))
+          .where(and(eq(asked.ownerId, ownerId), inArray(asked.noteId, noteIds), sql`${asked.about} ? 'there'`))
+          .orderBy(asc(lists.createdAt), asc(lists.id), asc(listItems.position), asc(asked.id))
+      : [];
   const madeRows =
     noteIds.length > 0
       ? await db
@@ -108,6 +120,11 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
           ...usedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, day, precision }) => ({ id, title, date: formatEntryDate(day, precision) })),
           ...madeRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, tag }) => ({ id, title, date, list: true as const, made: true as const, ...(tag === null ? {} : { tag }) })),
           ...wishedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, thing, item, line }) => ({ id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item })),
+          ...thereRows.filter(({ noteId }) => noteId === note.id).map(({ then, id, title, thing, item, line, done }) =>
+            id === null || item === null
+              ? { id: then.listId, title: then.list, date, list: true as const, thing: lineAsThing(then.itemId, then.name), item: then.itemId, already: "gone" as const }
+              : { id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item, already: done === null ? ("there" as const) : ("done" as const) },
+          ),
         ],
         birthdays: birthdays.filter(({ noteId }) => noteId === note.id).map(({ id, person, birthday }) => ({ id, person, birthday })),
       };
