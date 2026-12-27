@@ -27,11 +27,21 @@ export const entryPage = (entryId: string) => `entry ${entryId}`;
 /** The page of a tag, for something added there. */
 export const tagPage = (name: string) => `tag ${name.toLowerCase()}`;
 
+/** What the phone wrote down of one. One that cannot be read is none, or its page would fail to open every time. */
+function writtenDown(its: string): Draft | null {
+  const written = isWrittenDown ? keptWords(`draft ${its}`) : "";
+  try {
+    return written ? { ...BLANK, ...(JSON.parse(written) as Draft) } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function draftFor(userId: string, page: string): Draft | null {
   const its = key(userId, page);
-  const written = isWrittenDown && !drafts.has(its) ? keptWords(`draft ${its}`) : "";
-  if (written) drafts.set(its, { ...BLANK, ...(JSON.parse(written) as Draft) });
-  return drafts.get(its) ?? null;
+  const draft = drafts.get(its) ?? writtenDown(its);
+  if (draft) drafts.set(its, draft);
+  return draft;
 }
 
 export function keepDraft(userId: string, page: string, draft: Draft | null): void {

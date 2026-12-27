@@ -502,6 +502,15 @@ Sharing into the app, put right 2026-12-26 after others had tried it on an emula
 - What was saved, discarded or left with Back does not come up again. What was not is still there, also after Android has closed the app.
 - Android closes an app in the background when it needs the room, and brings it back with whatever opened it the first time. What you tapped now goes in the place of that: a button of the widget, the icon, a notification or something shared.
 
+The day, and what is not saved yet, put right 2026-12-26 after the same testers:
+
+- Android keeps the app in memory for days. The start page now goes on to the new day at midnight, and what is written on the page of a day stays about that day when it ends meanwhile.
+- After a flight, dates and reminders go by the timezone the phone is in now. A note that waits is shown with the day and time it was where you wrote it.
+- Half-written words are kept with every letter until they are saved, deleted or you log out: a quick note, an entry by hand, what you say about something on a list. Words under "Photo saved" go with the photo also when you leave with Back.
+- The screen stays on while a voice note is recorded. When another app comes to the front, what was said so far is saved, and the page says that it stopped. Back asks first.
+- Saving something while nobody is logged in leads to the login page, which says that the note is safe on the phone.
+- The question Google asks about location accuracy no longer lies over a new note. Without a location a note simply has none.
+
 ### Phase 2: from notes to entries
 
 Built in four steps, in this order. The first three made an evening session where nothing joined the log without a yes. Step 4 turned that around after the first day of real use.

@@ -34,7 +34,8 @@ Being worked on, in this order:
 - [x] Searches and questions understand more: "christmas" also finds what happened that day, "run" finds "ran", and "What am I reading?", "Who is Hollis?" and "When is Hollis's birthday?" have answers
 - [x] Moving something from one list to another, in two taps, with everything said about it and a way back. On the list, and on the page of the thing itself
 - [x] Sharing into the Android app and its widget, which testers tried on 2026-12-24: a second thing you shared got lost, one you had saved came up again, a link needed a connection, and after Android had closed the app a button of the widget led nowhere
-- [ ] What else the testers found: the phone's date after midnight and after a flight, places where words you typed can get lost, and small things on the pages
+- [x] The Android app keeps up with the day and with you: the start page goes on to the new day at midnight and after a flight, what you typed and did not save is there again when you come back, and a recording no longer ends without a word when the screen goes dark
+- [ ] What else the testers found: buttons behind the phone's keyboard, the Import page, pages to share, and small things on the other pages
 
 What the first real day asked for, in this order:
 
@@ -198,6 +199,7 @@ Quick capture is built so that a note you saved is a note you keep:
 - A note is written to the phone's own storage before the app says "Saved". Files are moved out of the cache first, so Android clearing space cannot take them.
 - The phone makes up the id of every note and file. Sending the same thing twice is harmless, so the app retries until it gets an answer.
 - The phone deletes its copy of a photo or recording only after the server confirms the size and checksum of what it stored.
+- What you typed and have not saved yet is there again when you come back, also after Android closed the app.
 - With no connection, notes wait on the phone and go out later, in the background. You can read them there, and delete one before it is sent.
 - A waiting note belongs to whoever was logged in when it was written. When somebody else logs in on that phone, it stays where it is, out of sight, until its writer is back. One that was written while nobody was logged in asks whose it is.
 - What is more than one note can hold, like thirty photos or twenty pages of text, becomes several, and the app says so before you save.
