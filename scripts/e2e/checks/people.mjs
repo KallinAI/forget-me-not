@@ -74,6 +74,22 @@ await write(second, "Lunch with Mirela");
 await page.goto(`${base}/day/${second}`, { waitUntil: "networkidle" });
 say("the next time a first name is enough", await seen("with Mirela Sands") && !(await has("Is \"Mirela\"")) && !(await has("Who is Mirela")), said((await day(second)).entries[0]));
 
+// ── Saying who that is while the entry is read again ───────────────────────
+const added = "2025-11-06";
+await write(added, "Dinner with Dana");
+await page.goto(`${base}/day/${added}`, { waitUntil: "networkidle" });
+const dana = page.getByRole("textbox", { name: "Who is Dana?", exact: true });
+await dana.waitFor();
+await button("Edit Dinner with Dana").click();
+await box("More about it").fill("and Theo came by later");
+await button("Save").click();
+await dana.fill("Dana Whitfield, from");
+say("what you are typing stays when the entry is asked about anew, and so does the cursor", await seen("with Theo") && await dana.inputValue({ timeout: 1000 }).catch(() => "") === "Dana Whitfield, from" && await dana.evaluate((its) => its === document.activeElement));
+await shot("people-typing");
+await dana.fill("Dana Whitfield");
+await dana.press("Enter");
+say("and it is the answer to that question", await gone("Who is Dana?", true) && await seen("with Dana Whitfield") && await has("Who is Theo?", true), said((await day(added)).entries[0]));
+
 // ── One of two ─────────────────────────────────────────────────────────────
 await met("Alex Okafor", "2020-01-01");
 await met("Alex Reyes", "2025-10-20");

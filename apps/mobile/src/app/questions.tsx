@@ -72,7 +72,7 @@ export default function QuestionsScreen() {
           const entry = entries.find(({ id }) => id === first.entryId);
           if (entry) return <FilledEntry key={entry.id} entry={entry} asked={asked} assistant />;
           return (
-            <View key={first.id} style={styles.card}>
+            <View key={`${first.noteId} ${first.text}`} style={styles.card}>
               <TextLink label={formatDay(first.date, "short")} onPress={() => router.push({ pathname: "/day/[date]", params: { date: first.date } })} accessibilityLabel={`Open ${formatDay(first.date)}`} />
               <Text style={styles.words}>{first.words}</Text>
               <Asked questions={asked} />

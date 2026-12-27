@@ -53,7 +53,7 @@ export function PutOnLists({ notes, asked }: { notes: DayNoteDTO[]; asked: Asked
       )}
       {act.error ? <Text style={styles.problem}>{act.error.message}</Text> : null}
       {asked.map((question) => (
-        <Asked key={question.id} questions={[question]} />
+        <Asked key={`${question.noteId} ${question.text}`} questions={[question]} />
       ))}
     </View>
   );
@@ -92,7 +92,7 @@ export function BirthdaysDown({ notes, asked }: { notes: DayNoteDTO[]; asked: As
       ))}
       {takeOff.error ? <Text style={styles.problem}>{takeOff.error.message}</Text> : null}
       {asked.map((question) => (
-        <Asked key={question.id} questions={[question]} />
+        <Asked key={`${question.noteId} ${question.text}`} questions={[question]} />
       ))}
     </View>
   );

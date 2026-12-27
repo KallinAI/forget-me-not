@@ -25,25 +25,38 @@ const EXAMPLES: Partial<Record<AskedKind, string>> = {
 export function Asked({ questions }: { questions: AskedDTO[] }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const [question, ...after] = questions;
+  // An entry that is read again is asked about anew: the same question has another id then, and may no
+  // longer be the first one. The one you are answering stays in front, with what you typed.
+  const [answering, setAnswering] = useState<{ key: string; id: string; text: string; words: string } | null>(null);
+  const same = answering && questions.find(({ id, text }) => id === answering.id || text === answering.text);
+  const question = same || questions[0];
   if (!question) return null;
+  const key = same ? answering.key : question.id;
+  const after = questions.length - 1;
   return (
     <View style={styles.block}>
-      <Question key={question.id} question={question} theme={theme} />
-      {after.length > 0 ? <Text style={styles.small}>{plural(after.length, "more question", "more questions")} after this one.</Text> : null}
+      <Question
+        key={key}
+        question={question}
+        typed={same ? answering.words : ""}
+        onType={(words) => setAnswering({ key, id: question.id, text: question.text, words })}
+        onDone={() => setAnswering(null)}
+        theme={theme}
+      />
+      {after > 0 ? <Text style={styles.small}>{plural(after, "more question", "more questions")} after this one.</Text> : null}
     </View>
   );
 }
 
-function Question({ question, theme }: { question: AskedDTO; theme: Theme }) {
+function Question(props: { question: AskedDTO; typed: string; onType: (words: string) => void; onDone: () => void; theme: Theme }) {
+  const { question, typed, theme } = props;
   const styles = makeStyles(theme);
   const client = useQueryClient();
-  const [typed, setTyped] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const reply = useMutation({
     mutationFn: (answer: string | null) => api.answerQuestion(question.id, answer === null ? { skip: true } : { answer }),
     // Not done before the page has what became of it, so an answered question does not stand there for a moment.
-    onSuccess: () => refreshLog(client),
+    onSuccess: () => refreshLog(client).then(props.onDone),
     onError: () => setPicked(null),
   });
   const busy = reply.isPending;
@@ -71,7 +84,7 @@ function Question({ question, theme }: { question: AskedDTO; theme: Theme }) {
         <TextInput
           style={styles.input}
           value={typed}
-          onChangeText={setTyped}
+          onChangeText={props.onType}
           onSubmitEditing={() => (typed.trim() ? answer(typed.trim()) : undefined)}
           returnKeyType="done"
           editable={!busy}
