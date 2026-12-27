@@ -517,14 +517,14 @@ Avengers - Endgame`,
     about: "books with a dash of their own, and ones with whoever wrote them in front",
     text: `Books to read
 - The Lord of the Rings - The Two Towers
-- Toni Morrison - The Bluest Eye
+- Cormac McCarthy - The Road
 - Dune - Frank Herbert`,
     right: [
       {
         name: "Books to read",
         sort: "book",
         use: "todo",
-        items: [["The Lord of the Rings - The Two Towers"], ["Toni Morrison", { note: "The Bluest Eye" }], ["Dune", { by: ["Frank Herbert"] }]],
+        items: [["The Lord of the Rings - The Two Towers"], ["Cormac McCarthy", { note: "The Road" }], ["Dune", { by: ["Frank Herbert"] }]],
       },
     ],
   },
@@ -540,9 +540,9 @@ Lula Cafe
 
 Bars to try
 * The Violet Hour
-** Juliet & Romeo
+** Negroni
 *** with extra mint
-* Bar Goto`,
+* Speakeasy`,
     right: [
       {
         name: "Restaurants to try",
@@ -550,7 +550,7 @@ Bars to try
         use: "todo",
         items: [["Kasama", { note: "Dana says it's great" }], ["Avec", { from: "Omar", note: "get the dates\nOmar's tip" }], ["Lula Cafe"]],
       },
-      { name: "Bars to try", sort: "bar", use: "todo", items: [["The Violet Hour", { note: "Juliet & Romeo\nwith extra mint" }], ["Bar Goto"]] },
+      { name: "Bars to try", sort: "bar", use: "todo", items: [["The Violet Hour", { note: "Negroni\nwith extra mint" }], ["Speakeasy"]] },
     ],
   },
   {
