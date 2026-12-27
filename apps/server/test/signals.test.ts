@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type Moment, type Plan, type Told, whatElse } from "../src/assist/signals.ts";
+import { type Moment, type Plan, stem, type Told, whatElse } from "../src/assist/signals.ts";
 import type { Point } from "../src/connect/stops.ts";
 import { type Named, namedIn } from "../src/connect/named.ts";
 
@@ -1363,5 +1363,21 @@ describe("photos and plans you were asked about", () => {
     expect(one).toMatchObject({ plans: [], ask: null });
     expect(other).toMatchObject({ plans: [0], links: [{ role: "at", id: "Joe's Diner" }] });
     expect(found({ told: told.slice(0, 1), planned: [GRANDMA_AT_JOES] }, [{ notPlans: [0] }])[0]).toMatchObject({ plans: [], ask: null });
+  });
+});
+
+describe("two forms of a word", () => {
+  const same = (pairs: [string, string][]) => pairs.filter(([one, other]) => stem(one) === stem(other));
+
+  it("are one word: a thing and several of it, and what somebody does and did", () => {
+    const pairs: [string, string][] = [
+      ["wedding", "weddings"], ["string", "strings"], ["meeting", "meetings"], ["ring", "rings"], ["shed", "sheds"], ["bed", "beds"], ["bee", "bees"], ["glass", "glasses"], ["dress", "dresses"], ["ferry", "ferries"], ["canoe", "canoes"],
+      ["swim", "swims"], ["swim", "swimming"], ["row", "rowing"], ["hike", "hiked"], ["hike", "hiking"], ["plan", "planned"], ["carry", "carried"], ["paint", "paintings"],
+    ];
+    expect(same(pairs)).toEqual(pairs);
+  });
+
+  it("are two where they only look alike", () => {
+    expect(same([["bass", "base"], ["string", "stray"], ["bed", "bee"], ["king", "kiss"], ["ring", "rust"], ["sting", "sit"], ["mess", "mesh"], ["pass", "paste"]])).toEqual([]);
   });
 });

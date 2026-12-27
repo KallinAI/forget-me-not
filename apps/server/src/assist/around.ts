@@ -507,6 +507,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
       }),
       shots.map(({ photo, lines }): Shot => ({ hour: hoursInto(day, photo.takenLocal), lines, app: photo.app })),
       day,
+      named.filter(({ kind }) => kind === "person").map(({ name, aliases }) => [name, ...aliases]),
     );
     const shotsIn = (which: readonly number[]) => which.flatMap((at) => shots[at]?.photo ?? []);
 

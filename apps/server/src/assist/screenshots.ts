@@ -1,4 +1,4 @@
-import { calledBy, isAlsoAWord, literally, namedIn } from "@forget-me-not/schema";
+import { calledBy, holidayIn, holidaysSaid, isAlsoAWord, literally, namedIn } from "@forget-me-not/schema";
 import { SMALL, words } from "./match.ts";
 import { isShortName } from "./shortNames.ts";
 import { stem } from "./signals.ts";
@@ -167,10 +167,39 @@ const MONTHS = [
 const MONTH = MONTHS.map((names, at) => `(?<m${at + 1}>${names})`).join("|");
 const DATES = [new RegExp(`\\b(?:${MONTH})\\.? (?<day>\\d{1,2})(?:st|nd|rd|th)?\\b(?![:%])`, "giu"), new RegExp(`(?<![\\d:.])(?<day>\\d{1,2})(?:st|nd|rd|th|\\.|º)? (?:de |of )?(?:${MONTH})\\b`, "giu")];
 
-/** The days that some words name, without the year: "12-22". */
+/** The days that some words name, one after the other and without the year: "12-22". */
 function daysIn(text: string): string[] {
   const bare = text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
-  return DATES.flatMap((form) => [...bare.matchAll(form)]).map(({ groups = {} }) => `${MONTHS.findIndex((_, at) => groups[`m${at + 1}`]) + 1}-${Number(groups.day)}`);
+  return DATES.flatMap((form) => [...bare.matchAll(form)])
+    .sort((one, other) => one.index - other.index)
+    .map(({ groups = {} }) => `${MONTHS.findIndex((_, at) => groups[`m${at + 1}`]) + 1}-${Number(groups.day)}`);
+}
+
+const SHORT_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** By name, or in short where it can be nothing else: "we sat in the sun" names no day. */
+const A_WEEKDAY = /\b(?:(?<last>[Ll]ast )|(?<next>[Nn]ext ))?(?:(?<name>(?:[Mm]on|[Tt]ues|[Ww]ednes|[Tt]hurs|[Ff]ri|[Ss]atur|[Ss]un)day)s?|(?<short>Mon|[Tt]ues?|Wed|[Tt]hu(?:rs?)?|[Ff]ri|Sat|Sun|(?<=\b(?:on|this|next|last|by|until|till?|for) )(?:mon|wed|sat|sun)))\b/gu;
+/** The other days that some words name on a day like "2026-12-21", the same way: "someone is coming friday", "on the 14th", "tomorrow". Of a holiday only a note says when it is: that both say "Christmas" is one word they share. */
+function otherDays(text: string, day: string | null, isNote = false): Set<string> {
+  const its = new Set(daysIn(text));
+  if (day === null) return its;
+  const [year = 0, month = 0, date] = day.split("-").map(Number);
+  const today = new Date(`${day}T12:00:00Z`).getUTCDay();
+  const add = (far: number, from = day) => {
+    const one = new Date(`${from}T12:00:00Z`);
+    one.setUTCDate(one.getUTCDate() + far);
+    its.add(`${one.getUTCMonth() + 1}-${one.getUTCDate()}`);
+  };
+  for (const { groups: { last, next, name, short } = {} } of text.matchAll(A_WEEKDAY)) {
+    const far = (SHORT_DAYS.indexOf((name ?? short ?? "").slice(0, 3).toLowerCase()) - today + 7) % 7 || 7;
+    add(last ? far - 7 : far);
+    if (next) add(far + 7);
+  }
+  if (/\b(?:tomorrow|tmrw|tmr)\b/i.test(text)) add(1);
+  if (/\byesterday\b/i.test(text)) add(-1);
+  for (const [, which] of text.matchAll(/\b(?:the|on|for) (\d{1,2})(?:st|nd|rd|th)\b/gi)) for (const thatMonth of [month, (month % 12) + 1]) its.add(`${thatMonth}-${Number(which)}`);
+  for (const holiday of isNote ? holidaysSaid(text) : []) for (const one of [year, year + 1]) add(0, holidayIn(holiday, one).date);
+  its.delete(`${month}-${date}`);
+  return its;
 }
 
 const SAYS_TODAY = /\b(?:tonight|today|this (?:morning|afternoon|evening)|hoje|hoy|heute|aujourd'hui|ce soir|stasera|oggi)\b/i;
@@ -191,6 +220,8 @@ interface Page {
   isToday: boolean;
   /** Another one comes up in it: "bring it thurs". */
   speaksOfAnother: boolean;
+  /** Which other ones. */
+  days: ReadonlySet<string>;
   isShop: boolean;
   /** Whom a chat is with, or what a page is called. */
   top: readonly string[];
@@ -282,9 +313,11 @@ function pageOf(shot: Shot, day: string | null): Page | null {
     isOfAnotherDay: isAnother || (sort === "page" && !isToday && isAny(TOMORROW)),
     isToday,
     speaksOfAnother: !SAYS_TODAY.test(written) && speaksOfAnother(written, day),
+    days: otherDays(written, day),
     isShop: isAny(SHOP),
     top,
-    lines: all.slice(isGroup ? 2 : 1),
+    // "We could start at" ends one line, and "7:15" is the next.
+    lines: all.slice(isGroup ? 2 : 1).reduce<string[]>((its, line) => (/\b(?:at|by|for|from|til|till|until|around|about)$|@$/i.test(its.at(-1) ?? "") ? [...its.slice(0, -1), `${its.at(-1)} ${line}`] : [...its, line]), []),
     text,
     row,
     all: new Set([...row, ...parts].flatMap((word) => [word, alike(word)])),
@@ -332,7 +365,8 @@ function isCalled(name: string, sort: SortOfThing, { lines, top, text, all, subj
   const each = [...top, ...lines];
   if (its.length === 1) {
     const [word = ""] = its;
-    if (!all.has(word) && !all.has(alike(word))) return 0;
+    // "@thelantern" is The Lantern.
+    if (![word, alike(word), `the${word}`].some((one) => all.has(one))) return 0;
     // "Dune types" is a page about sand. The film stands by itself.
     const isAlone = each.some((line) => letters(line) === alike(word));
     if (sort === "dish") return !isOrdinary && head.has(stem(word)) && RECIPE.test(text) && WAS_MADE.test(said) ? SURE : 1;
@@ -368,15 +402,21 @@ interface Said {
   /** Who and where count by themselves, and not once more as words. */
   names: ReadonlySet<string>;
   numbers: Numbers;
+  /** The other days it speaks of: "someone is coming friday". */
+  days: ReadonlySet<string>;
+  /** The full names of others with a first name like somebody's on it: the chat with Sam Rivera is not with Sam Okafor. */
+  others: readonly string[];
 }
 
-function saidIn({ notes, people, things }: Told): Said {
+function saidIn({ notes, people, things }: Told, day: string | null, everybody: readonly (readonly string[])[]): Said {
   const text = notes.map(({ words: said }) => said).join("\n");
   const row = words(inDigits(text));
   const isShortFor = (word: string, [first = ""]: readonly string[]) => word !== first && ((word.length >= 3 && first.startsWith(word)) || isShortName(word, first));
   const called = people.map((names) => [...new Set([...names.flatMap(calledBy), ...row.filter((word) => names.some((name) => isShortFor(word, words(name))))])]);
+  const [firsts, theirs] = [new Set(people.flat().map((name) => words(name)[0])), new Set(people.flat())];
+  const others = everybody.filter((names) => !names.some((name) => theirs.has(name))).flatMap((names) => names.filter((name) => /\S\s+\S/.test(name) && words(name).some((word) => firsts.has(word))));
   const owners = called.map((names) => names.filter((name) => name.length > 3 && !/\s/.test(name) && !isAlsoAWord(name)).map((name) => `${name}s`));
-  return { text, row, subjects: subjectsOf(text), people: called, owners, names: new Set([...called.flat(), ...things.flatMap(({ names }) => names)].flatMap(words).map(stem)), numbers: numbersIn(text) };
+  return { text, row, subjects: subjectsOf(text), people: called, owners, names: new Set([...called.flat(), ...things.flatMap(({ names }) => names)].flatMap(words).map(stem)), numbers: numbersIn(text), days: otherDays(text, day, true), others };
 }
 
 const SUM = /[$£€]\s?(\d[\d,]*(?:\.\d\d)?)|(\d[\d,]*(?:\.\d\d)?)\s?(?:[$£€]|(?:dollars?|bucks|quid|pounds?|euros?|usd|gbp|eur)\b)/gi;
@@ -424,7 +464,7 @@ const SENT_AT = /(?:^|(?<!\b(?:at|by|for|from|til|till|until|around|about|@))\s)
 const A_TIME = /(?<![\d$£€.,:])(\d{1,2})(?:[:.](\d\d))?(?:\s?([ap])\.?m\b\.?|\s?(h)\b)?(?![\d%]|[.:,]\d)/gi;
 /** "630?", "1230 at yours", "so 715". */
 const IN_ONE = /(?<![\d$£€.,:#])(1[0-2]|[1-9])([0-5]\d)(?=\s?\?|\s(?:at|tonight|today|then|sharp|works)\b)|(?<=\b(?:at|by|for|from|til|till|until|around|about|so|say) )(1[0-2]|[1-9])([0-5]\d)\b(?!\s?(?:[$£€%]|dollars|bucks|people|plates|miles?|km|ft|lbs?))/gi;
-const BEFORE_A_TIME = /(?:\b(?:at|by|for|from|til|till|until|around|about|before|after)|@)\s*$/i;
+const BEFORE_A_TIME = /(?:\b(?:at|by|for|from|til|till|until|around|about|before|after|doors|kick ?off)|@)\s*$/i;
 /** "It was 17?" and "for 15 minutes" say how many there are. */
 const COUNTED = /\b(?:was|were|got|had|paid|only|like)\s*$/i;
 const HOW_MANY = /^\s?(?:min(?:ute)?s?|hours?|hrs?|days?|nights?|weeks?|months?|years?|yrs?|people|persons?|ppl|guests?|adults?|kids|of (?:us|them)|tickets?|seats?|x|percent|dollars?|bucks|quid|euros?|pounds?)\b/i;
@@ -449,7 +489,7 @@ function timesIn(line: string): number[] {
 const untilOf = ({ notes }: Told) => Math.max(...notes.map(({ hour }) => hour ?? NEXT_MORNING));
 const isBetween = (hour: number, { hour: from }: Shot, told: Told) => hour >= from + 0.1 && hour <= untilOf(told) + 0.25;
 
-const THAT_DAY = /\btonight\b|\bstill on\b|\b(?:later|today|now)\s?\?|\b(?:on my way|omw|coming over|come over|be there|almost there|i[’']?m (?:here|outside)|running late|see (?:you|u|ya) (?:there|soon|in)|save me (?:a|the)|\d+ min(?:s|utes)?(?: late| away)?!)/i;
+const THAT_DAY = /\btonight\b|\bstill on\b|\b(?:later|today|now)\s?\?|\b(?:on my way|omw|coming over|come over|be there|almost there|i[’']?m (?:here|outside)|running late|see (?:you|u|ya) (?:there|soon|in)|save me (?:a|the)|(?:can|could) (?:you|u) bring|(?:should|can|could|shall) (?:i|we) bring|\d+ min(?:s|utes)?(?: late| away)?!|(?:\d+|two|three|five|ten|fifteen|twenty) min(?:ute)?s? (?:away|out|late)\b)/i;
 /** "Home by 8" is for whoever waits there, and no plan with anybody. */
 const COMES_HOME = /\b(?:home|back|done|finished|asleep|in bed|awake) (?:by|at|around|about|before|til|till|until)\b/i;
 /** That they will see each other is how many a chat ends, whatever it is about. */
@@ -463,7 +503,7 @@ function agreedIn({ lines }: Page, shot: Shot, told: Told): number {
 
 /** What people write when they have just been together: "thanks for this morning", "did you make it home ok?" */
 const JUST_MET =
-  /\b(?:thanks?|thank (?:you|u)|thx|ty|tysm) (?:(?:so|very) much |again |guys )*for (?:this (?:morning|afternoon|evening)|today|tonight|breakfast|brunch|lunch|dinner|coffee|having (?:me|us)|coming|the (?:ride|lift|company|walk|visit))\b|\b(?:get|got|make|made) (?:it )?(?:back )?home (?:ok(?:ay)?|safe(?:ly)?|alright|all right|yet|in one piece)\b|\b(?:good|great|lovely|nice|fun) (?:to see|seeing|to meet|meeting|hanging out with|catching up with) (?:you|u|ya)\b/i;
+  /\b(?:thanks?|thank (?:you|u)|thx|ty|tysm) (?:(?:so|very) much |again |guys )*for (?:this (?:morning|afternoon|evening)|today|tonight|breakfast|brunch|lunch|dinner|coffee|having (?:me|us)|coming|(?!sharing)\p{L}+ing with (?:me|us)|the (?:ride|lift|company|walk|visit))\b|\b(?:sorry|thanks|thank you) (?:for|about) (?:[\p{L}'’]+ ){1,8}(?:this (?:morning|afternoon|evening)|today|tonight|earlier)\b|\b(?:get|got|make|made) (?:it )?(?:back )?home (?:ok(?:ay)?|safe(?:ly)?|alright|all right|yet|in one piece)\b|\b(?:good|great|lovely|nice|fun) (?:to see|seeing|to meet|meeting|hanging out with|catching up with) (?:you|u|ya)\b/iu;
 /** What somebody left behind. It may have been there for weeks. */
 const LEFT_BEHIND = /\b(?:you|u) (?:forgot|left) (?:your|ur)\b/i;
 /** That you talked on the phone, in a note and in the chat with them. */
@@ -471,12 +511,12 @@ const TALKED = /\b(?:call(?:ed|s)?|rang|rung|phoned|on the phone|facetim(?:e|ed|
 const A_CALL = /^(?:(?:missed|incoming|outgoing|declined|cancell?ed) )?(?:(?:voice|video|audio|phone|facetime|whatsapp|group) )*(?:call\b(?! (?:me|you|him|her|them|it|the|a|your|my)\b)|chamada\b|llamada\b|anruf\b|appel\b|chiamata\b|sprachanruf\b|videoanruf\b)/i;
 const isThatCall = ({ lines }: Page, { text: said }: Said) => TALKED.test(said) && lines.some((line) => A_CALL.test(line));
 const metIn = ({ lines }: Page, shot: Shot, told: Told) =>
-  lines.some((line) => JUST_MET.test(line)) ? 1 : lines.some((line) => LEFT_BEHIND.test(line)) ? (isAround(told, shot, CLOSE, CLOSE) ? 1 : 0.5) : 0;
+  JUST_MET.test(lines.join(" ")) ? 1 : lines.some((line) => LEFT_BEHIND.test(line)) ? (isAround(told, shot, CLOSE, CLOSE) ? 1 : 0.5) : 0;
 
 const BOOKED = /\b(?:tickets?|reservation|reserved?|reserva|booking|booked|party of|seats?|admit|boarding|gate|check-?in|confirmed|invited|rsvp|doors|showtime|appointment)\b/i;
 /** A ticket or a table for a time between when it was taken and when it was told. */
 const isBooked = ({ sort, text, top, lines, isToday }: Page, shot: Shot, told: Told) =>
-  sort === "page" && BOOKED.test(text) && isToday && [...top, ...lines].some((line) => timesIn(line.replace(WEEKDAY, "")).some((hour) => isBetween(hour, shot, told)));
+  (sort === "page" || sort === "post") && BOOKED.test(text) && isToday && [...top, ...lines].some((line) => timesIn(line.replace(WEEKDAY, "")).some((hour) => isBetween(hour, shot, told)));
 
 /** The same for a time after it was told. Then it is about what came next. */
 const isForLater = ({ sort, text, top, lines, isToday }: Page, told: Told) => {
@@ -514,7 +554,7 @@ const OVER = /^(?:final(?: score)?|ft|full[ -]time|f\/\w+|final\/\w+)$/im;
 /** "Won 4-2", and the page has the four and the two next to the teams. */
 function isThatScore({ text, top, lines }: Page, { text: said }: Said): boolean {
   if (!OVER.test(text)) return false;
-  const numbers = new Set([...top, ...lines].flatMap((line) => line.match(/^\d{1,3}$|\b\d{1,3}(?=\s?[-–]\s?\d{1,3}\b)|(?<=\b\d{1,3}\s?[-–]\s?)\d{1,3}\b/g) ?? []));
+  const numbers = new Set([...top, ...lines].flatMap((line) => line.match(/^\d{1,3}$|(?<=^\p{L}[\p{L} .'’-]*) \d{1,3}$|\b\d{1,3}(?=\s?[-–]\s?\d{1,3}\b)|(?<=\b\d{1,3}\s?[-–]\s?)\d{1,3}\b/gu) ?? []).map((number) => number.trim()));
   return [...said.matchAll(/(?<![\d/-])(\d{1,3})\s?[-–]\s?(\d{1,3})(?![\d/-])/g)].some(([, one = "", other = ""]) => numbers.has(one) && numbers.has(other));
 }
 
@@ -542,19 +582,39 @@ interface Common {
   isPlanned: boolean;
   /** There is nothing but words that are in both. */
   isWords: boolean;
+  /** Both speak of the same other day: "someone is coming friday", and a mail that says "Friday 13 March". */
+  isOfThatDay: boolean;
 }
 
-const NOTHING: Common = { who: 0, about: 0, isWith: false, isOnThing: false, isOnMore: false, isPlaceOnly: false, isPlanned: false, isWords: true };
+const NOTHING: Common = { who: 0, about: 0, isWith: false, isOnThing: false, isOnMore: false, isPlaceOnly: false, isPlanned: false, isWords: true, isOfThatDay: false };
+
+/** "renskebrt" and "renske_b" are what Renske Brandt may call herself where people make that up. */
+function isHandleOf(line: string, names: readonly string[]): boolean {
+  if (!/^@?[a-z][a-z\d._-]{3,}$/.test(line)) return false;
+  const its = line.replace(/[^a-z]/g, "");
+  return names.some((name) => {
+    const [first = "", ...more] = words(name);
+    const last = [...more.join("")];
+    const rest = its.startsWith(first) && first.length > 2 ? [...its.slice(first.length)] : null;
+    return rest !== null && last.length > 0 && rest.every((letter) => last.splice(0, last.indexOf(letter) + 1 || last.length + 1).at(-1) === letter);
+  });
+}
 
 /** What an entry and a screenshot have in common. */
 function inCommon(told: Told, said: Said, page: Page, shot: Shot): Common {
-  const { sort, isGroup, isWritten, top, lines, subjects: its, head } = page;
+  const { sort, isGroup, isWritten, subjects: its, head } = page;
+  const withoutOthers = (line: string) => namedIn(line, said.others).reduce((rest, name) => rest.replace(name, " "), line);
+  const [top, lines] = said.others.length > 0 ? [page.top.map(withoutOthers), page.lines.map(withoutOthers)] : [page.top, page.lines];
   // On another page it takes more than that somebody's name is in the first line: "Dana's Diner".
-  const isTop = (names: readonly string[]) => top.some((line) => namedIn(line, names).length > 0 && (sort === "chat" || (isWritten && words(line).length <= 4) || names.some((name) => letters(name) === letters(line))));
+  const isTop = (names: readonly string[]) => top.some((line) => isHandleOf(line, names) || namedIn(line, names).length > 0 && (sort === "chat" || (isWritten && words(line).length <= 4) || names.some((name) => letters(name) === letters(line))));
   const inTop = said.people.filter(isTop).length;
-  const inText = said.people.filter((names, at) => !isTop(names) && (isNamed(names, lines) || lines.some((line) => namedIn(line, said.owners[at] ?? []).length > 0))).length;
+  // "Dana invited you to supper" tells of her, and "Dana's Diner" does not.
+  const saidInTop = sort === "chat" ? [] : top.filter((line) => words(line).length >= 4);
+  const inText = said.people.filter((names, at) => !isTop(names) && (isNamed(names, [...saidInTop, ...lines]) || lines.some((line) => namedIn(line, said.owners[at] ?? []).length > 0))).length;
   const isWith = inTop > 0 && !isGroup;
-  const who = isWith ? 1.5 : Math.min(1.5, inTop + inText === 0 ? 0 : 0.75 + 0.25 * (inTop + inText));
+  // Everybody in it was there.
+  const isWithAll = isGroup && inTop > 1 && inTop === (top[0] ?? "").split(/,|&/).length;
+  const who = isWithAll ? 2 : isWith ? 1.5 : Math.min(1.5, inTop + inText === 0 ? 0 : 0.75 + 0.25 * (inTop + inText));
 
   const things = told.things.map((thing) => namesThing(thing, page, said.text));
   // Where a chat is about work, everybody in it is from there.
@@ -575,22 +635,27 @@ function inCommon(told: Told, said: Said, page: Page, shot: Shot): Common {
   // "26??", and you filled twenty six jars. On a page there are numbers everywhere.
   const many = sort === "chat" && said.row.some((word) => /^[1-9][1-9]$/.test(word) && page.row.includes(word)) ? 1 : 0;
   const sum = isSameCount(said.numbers, page.numbers) ? SURE : 0;
-  const plan = (sort === "chat" || isWith) && who > 0 ? Math.max(agreedIn(page, shot, told), isWith ? metIn(page, shot, told) : 0, isWith && isThatCall(page, said) ? 1 : 0) : isBooked(page, shot, told) ? 1.5 : 0;
   const named = things.reduce((all, one) => all + one, 0) - 2 * inChatTop;
+  // There is something on somewhere every evening. A poster has to have more to do with yours than that.
+  const isBookedFor = isBooked(page, shot, told) && (sort !== "post" || named + telling + who > 0);
+  const plan = (sort === "chat" || isWith) && who > 0 ? Math.max(agreedIn(page, shot, told), isWith ? metIn(page, shot, told) : 0, isWith && isThatCall(page, said) ? 1 : 0) : isBookedFor ? 1.5 : 0;
   const same = Math.max(sum, phrase, isThatWorkout(page, said) || isThatScore(page, said) ? SURE : 0);
   const about = Math.max(0, named) + telling + (pair ? 1 : 0) + many + same + plan;
+  // "Book by March 1" stands below the day it is for.
+  const isOfThatDay = [...page.days].slice(0, sort === "chat" ? undefined : 1).some((one) => said.days.has(one));
   const first = { ...page, top, lines: lines.slice(0, 3), text: [...top, ...lines.slice(0, 3)].join("\n") };
   const isAlone = (name: string) => subjectsOf(name).telling.size > 0 && [...first.top, ...first.lines].some((line) => letters(line) === letters(name));
   const isOn = ({ names, sort: its }: Told["things"][number]) => names.some((name) => (words(name).length > 1 ? isCalled(name, its, first, said.text) >= SURE : its !== "dish" && isAlone(name)));
   return {
     who: who + (inChatTop > 0 ? 1 : 0),
-    about: about + (who > 0 || about > 0 ? Math.min(1, everyday / 2) : 0),
+    about: about + (who > 0 || about > 0 ? Math.min(1, everyday / 2) + (isOfThatDay ? 1 : 0) : 0),
     isWith,
     isOnThing: told.things.some((thing) => (sort !== "news" || thing.sort !== "dish") && isOn(thing)),
     isOnMore: told.things.some((thing) => thing.sort !== "town" && isOn(thing)),
     isPlaceOnly: sort === "chat" && who === 0 && named > 0 && named === about && !told.things.some(({ names }) => names.some((name) => letters(top.join(" ")).includes(letters(name)))) && told.things.every((thing, at) => thing.sort === "place" || thing.sort === "town" || things[at] === 0),
     isPlanned: plan > 0,
     isWords: who === 0 && named < 1.75 && same === 0 && plan === 0,
+    isOfThatDay,
   };
 }
 
@@ -616,28 +681,29 @@ const NOT_AT_ALL: Judged = { ...NOTHING, much: 0, isThen: false, isSure: false, 
 function judge(told: Told, said: Said, shot: Shot, page: Page): Judged {
   if (page.sort === "code") return NOT_AT_ALL;
   const common = inCommon(told, said, page, shot);
-  const { who, about, isWith, isOnThing, isOnMore, isPlaceOnly, isPlanned, isWords } = common;
+  const { who, about, isWith, isOnThing, isOnMore, isPlaceOnly, isPlanned, isWords, isOfThatDay } = common;
   const close = isAround(told, shot, CLOSE, CLOSE) ? 0.5 : 0;
   // "Can I have Friday off?" from somebody you saw today, and nothing else that it has in common with that.
   const isElsewhen = page.speaksOfAnother && ((isWith && about < 1) || isPlaceOnly);
-  const much = who + about + close - (page.isOfAnotherDay || isElsewhen || (isWords && isToBuy(said, page)) ? 1.5 : 0) - (isForLater(page, told) ? 2 : 0);
+  const isOfAnotherDay = page.isOfAnotherDay && !isOfThatDay;
+  const much = who + about + close - (isOfAnotherDay || isElsewhen || (isWords && isToBuy(said, page)) ? 1.5 : 0) - (isForLater(page, told) ? 2 : 0);
   const isThen = isAround(told, shot, BEFORE, AFTER) || isPlanned;
   // What is there for everyone to read has a word or two in common with anything. It has to be about that very thing.
   const isForEveryone = page.sort === "reading" || page.sort === "news" || page.sort === "post";
-  const isAsked = !isForEveryone || isOnThing || who > 0 || SPEAKS_OF_READING.test(said.text);
+  const isAsked = !isForEveryone || isOnThing || isPlanned || who > 0 || SPEAKS_OF_READING.test(said.text);
   // What you looked up after you had written is mostly about what comes next: the same cinema, another film.
   const isLater = page.sort !== "chat" && !isWith && shot.hour > untilOf(told) + RIGHT_BEFORE;
   const isWordsOnPage = isWords && page.sort !== "chat";
   // How to make what you had is no part of it, when somebody else had made it.
   const isHowTo = page.sort !== "chat" && RECIPE.test(page.text) && (isLater || (told.things.some(({ sort }) => sort === "place") && !WAS_MADE.test(said.text)));
-  const isNever = page.isOfAnotherDay || isPlaceOnly || isHowTo || isToBuy(said, page) || page.sort === "many" || page.sort === "post" || page.sort === "news" || (page.sort === "reading" && !isOnMore);
+  const isNever = isOfAnotherDay || isPlaceOnly || isHowTo || isToBuy(said, page) || page.sort === "many" || page.sort === "post" || page.sort === "news" || (page.sort === "reading" && !isOnMore);
   const isSure = !isNever && about >= 1 && much - (isLater ? close : 0) >= (isWordsOnPage || isLater ? SURE_BY_WORDS : SURE);
   const isWorthAsking = isSure || (isAsked && isThen && much >= WORTH_ASKING) || (much >= (isWordsOnPage ? SURE : WORTH_ASKING_LATER) && (!isForEveryone || isOnThing));
   return { ...common, much, isThen, isSure, isWorthAsking };
 }
 
-/** For each entry the screenshots that belong to it, and those to ask about, on a day like "2026-12-21". One that you gave to an entry stays there, and none is on two. */
-export function whichShots(told: readonly Told[], shots: readonly Shot[], day: string | null = null): OfIt[] {
+/** For each entry the screenshots that belong to it, and those to ask about, on a day like "2026-12-21", and with all the names of everybody in the log. One that you gave to an entry stays there, and none is on two. */
+export function whichShots(told: readonly Told[], shots: readonly Shot[], day: string | null = null, everybody: readonly (readonly string[])[] = []): OfIt[] {
   const pages = shots.map((shot) => pageOf(shot, day));
   const of = new Map<number, number>();
   for (const [at] of shots.entries()) {
@@ -656,7 +722,7 @@ export function whichShots(told: readonly Told[], shots: readonly Shot[], day: s
   });
 
   const found = told.map((one, entry) => {
-    const said = saidIn(one);
+    const said = saidIn(one, day, everybody);
     return shots.map((shot, at): Judged => {
       if (one.notIts?.includes(at)) return NOT_AT_ALL;
       const page = pages[at];
@@ -680,17 +746,17 @@ export function whichShots(told: readonly Told[], shots: readonly Shot[], day: s
   for (const [at] of shots.entries()) {
     if (of.has(at)) continue;
     const [best, next] = bestOf(at, ({ isSure }) => isSure);
-    // "Still on for later?", and you saw her twice that day.
-    if (best !== undefined && !(next !== undefined && of1(best, at).much - of1(next, at).much < 0.5)) of.set(at, best);
+    // "Still on for later?", and you saw her twice that day. That one was written closer to it says nothing then.
+    const isOnlyThen = best !== undefined && of1(best, at).isPlanned && of1(best, at).about <= 1;
+    if (best !== undefined && !(next !== undefined && of1(best, at).much - of1(next, at).much < (isOnlyThen ? 1 : 0.5))) of.set(at, best);
   }
   // A long chat takes several, and not every one of them says what it is about.
   for (let isMore = true; isMore; ) {
     isMore = false;
     for (const [at, shot] of shots.entries()) {
       if (of.has(at)) continue;
-      // It says itself that it is of another day.
-      if (pages[at]?.isOfAnotherDay) continue;
-      const beside = [...of].find(([other, entry]) => shots[other] && isBeside(shots[other], shot) && (of1(entry, at).isWith || of1(entry, at).about >= 0.5));
+      // It may say itself that it is of another day.
+      const beside = [...of].find(([other, entry]) => shots[other] && isBeside(shots[other], shot) && (!pages[at]?.isOfAnotherDay || of1(entry, at).isOfThatDay) && (of1(entry, at).isWith || of1(entry, at).about >= 0.5));
       if (!beside) continue;
       of.set(at, beside[1]);
       isMore = true;

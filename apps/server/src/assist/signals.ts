@@ -647,10 +647,11 @@ const [GAMES, FILMS] = [new Set(["gam", "board", "card", "video"]), new Set(["mo
 /** Where there is something to see. */
 const VENUE = /\b(?:theat(?:er|re)|cinema|arena|stadium|ballpark|field|hall|palace|auditorium|club|cellar|lounge|bar|park|gardens?|museum|church|school)\b/i;
 
-/** "swimming", "swims" and "swim" count as one word, and so do "hiking" and "hike". */
+/** "swimming", "swims" and "swim" count as one word, and so do "hiking" and "hike". But "string" is no "str", and "bass" no "base". */
 export function stem(word: string): string {
-  const cut = word.replace(/(ing|ed|es|s|e)$/, "");
-  return (cut.length >= 3 ? cut : word).replace(/([^aeiou])\1$/, "$1").replace(/i$/, "y");
+  const one = word.replace(/(?<=ing|ed|^\w{2}e)s$/, "");
+  const cut = one.replace(/(?:ing|ed|es|(?<!s)s|e)$/, "");
+  return (cut.length >= 3 && /[aeiouy]/.test(cut) ? cut : one).replace(/([^aeious])\1$/, "$1").replace(/i$/, "y");
 }
 /** What everybody does on any day. That there was a dinner does not say that it was the one with Grandma. */
 const EVERYDAY = new Set("breakfast brunch lunch dinner supper coffee drink tea food call phone walk run work workout gym kid children family home school".split(" ").map(stem));

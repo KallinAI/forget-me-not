@@ -1587,6 +1587,20 @@ describe("a screenshot", () => {
     expect(photosOf(await only(date))).toEqual([chat.id, photo.id]);
   });
 
+  it("is not of an entry with somebody when it is with another of that name", async () => {
+    const date = "2026-05-28";
+    const [moll, brandt] = [{ id: randomUUID(), kind: "person", name: "Lorcan Moll" }, { id: randomUUID(), kind: "person", name: "Lorcan Brandt" }];
+    const withHim = (him: typeof moll, medium: string) => ({ newThings: [him], links: [{ thingId: him.id, role: "with", detail: { medium } }] });
+    await send("PUT", `/api/entries/${randomUUID()}`, { date: "2019-05-16", title: "Rowed all day", ...withHim(brandt, "in_person") }, 201);
+    await send("PUT", `/api/entries/${randomUUID()}`, { date, body: "Lorcan is lending us his canoe.", ...withHim(moll, "message") }, 201);
+    await ctx.settled();
+    screenshot(date, "11:00", "Lorcan Brandt", "the canoe is yours");
+    expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
+    const his = screenshot(date, "15:00", "Lorcan Moll", "the canoe is yours");
+    expect(await look(date)).toEqual({ changed: 1, asked: 0, isAway: false });
+    expect(photosOf(await only(date))).toEqual([his.id]);
+  });
+
   it("in which nothing can be read is asked about right after it was taken", async () => {
     const date = "2026-04-25";
     const funny = screenshot(date, "14:06");
