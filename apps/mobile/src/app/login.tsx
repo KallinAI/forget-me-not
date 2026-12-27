@@ -42,6 +42,7 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
   const isInFront = useFocusInFront(box, Boolean(ended));
   const autoFocus = !ended || isInFront;
@@ -79,7 +80,7 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <KeyboardAvoidingView behavior="padding" style={styles.layout}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.center} style={wide ? styles.side : styles.form}>
+        <ScrollView ref={page} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.center} style={wide ? styles.side : styles.form}>
           {!wide ? (
             <View style={styles.cover}>
               <Image source={library} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -154,7 +155,8 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
               </>
             )}
 
-            {problem ? <Text style={styles.problem}>{problem}</Text> : null}
+            {/* On a phone the keyboard may be where this is. */}
+            {problem ? <Text style={styles.problem} onLayout={() => page.current?.scrollToEnd()}>{problem}</Text> : null}
           </View>
         </ScrollView>
         {wide ? <Image source={library} style={styles.scene} contentFit="cover" contentPosition={{ left: "78%" }} /> : null}
