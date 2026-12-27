@@ -12,5 +12,6 @@ export async function readAppearance() {
 
 export async function writeAppearance(value: string | null) {
   if (value) await Storage.setItem(key, value);
+  else await Storage.removeItem(key);
   return null;
 }

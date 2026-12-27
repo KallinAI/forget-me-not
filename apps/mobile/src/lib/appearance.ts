@@ -10,5 +10,6 @@ export async function readAppearance() {
 
 export async function writeAppearance(value: string | null) {
   if (value) localStorage.setItem(key, value);
+  else localStorage.removeItem(key);
   return null;
 }

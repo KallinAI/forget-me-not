@@ -66,6 +66,10 @@ try {
   await shot("journal-phone-dark");
   await button("Light mode").click();
   await button("Dark mode").waitFor();
+  await page.emulateMedia({ colorScheme: "dark" });
+  say("switched back to what the computer has, it goes by the computer again", await button("Light mode").waitFor({ timeout: 3000 }).then(() => true, () => false));
+  await page.emulateMedia({ colorScheme: "light" });
+  await button("Dark mode").waitFor();
   await button("Save entry").click();
   await page.getByText("Saved", { exact: true }).first().waitFor();
   say("saving clears the writing area", await editor().inputValue() === "");

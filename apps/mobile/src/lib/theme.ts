@@ -52,7 +52,17 @@ export function useReadingLight() {
   useEffect(() => {
     if (Platform.OS !== "web" && setting.value) Appearance.setColorScheme(setting.value);
   }, [setting.value]);
-  return { theme, toggle: () => setting.change(theme.dark ? "light" : "dark"), busy: setting.busy, problem: setting.problem };
+  /** What you press holds from then on, unless the phone has it like that anyway. Then the app goes by the phone again. */
+  async function toggle() {
+    const wish = theme.dark ? "light" : "dark";
+    if (Platform.OS !== "web" && setting.value) {
+      // As long as something is chosen the phone only answers with that.
+      Appearance.setColorScheme("auto");
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    setting.change(wish === Appearance.getColorScheme() ? null : wish);
+  }
+  return { theme, toggle, busy: setting.busy, problem: setting.problem };
 }
 
 export function useTheme(): Theme {
