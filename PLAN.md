@@ -375,7 +375,7 @@ Rules:
 
 - The first line names the source. Every record has an `id` that stays the same each time that source is exported or rewritten.
 - Owner, source, record type and `id` together identify a record across imports. Later lines also use `id` to point at earlier ones.
-- The importer only inserts. A record imported before is skipped if unchanged and reported as a conflict if the file now differs; it is never overwritten.
+- The importer only inserts, but for one thing: somebody whose page has no birthday gets the one in the file. A record imported before is skipped if unchanged and reported as a conflict if the file now differs; it is never overwritten. One that you deleted since is neither brought back nor reported.
 - A thing matches an existing thing only by an outside id or by the same source and `id`. A name or alias match is listed as a candidate for you to decide, and the decision is remembered for the next time.
 - A `with` link must state its medium.
 - An entry says when it was, as `date`: a day, a month, a year, or `"unknown"`. Leaving it out is a mistake.
@@ -387,7 +387,7 @@ Rules:
 - A list item is either a thing's `id` or an object with `thing` and optional `note`, `suggestedBy`, `done`, `reaction` and `added` (the day it was put there). Plain words have `line` in place of `thing`: `{"line":"Passport"}`. A list may hold things of any kind. Its items may come in over several imports, and a list you have by the same name gets them after its own.
 - Unknown fields are rejected with the line number. A file with any mistake in it changes nothing.
 - A dry run reports what would change without changing it.
-- Every import is a batch. Undo removes what the batch inserted; a record edited or used since the import is reported, not removed.
+- Every import is a batch. Undo removes what the batch inserted and takes off the birthdays it filled in; a record edited or used since the import is reported, not removed.
 - Something from an import that you delete does not come back with the next one.
 - Export writes this same format. It is a portable copy with no lock-in, not the backup; see section 13.
 

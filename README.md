@@ -38,7 +38,8 @@ Being worked on, in this order:
 - [x] The Android app keeps up with the day and with you: the start page goes on to the new day at midnight and after a flight, what you typed and did not save is there again when you come back, and a recording no longer ends without a word when the screen goes dark
 - [x] The first half of what else the testers found. On the phone, boxes and buttons no longer hide behind the keyboard, waiting notes go out as soon as the connection is back, and the phone's own bar goes dark with the app. On the Import page, birthdays you paste go on the pages of people you have already, and a pasted note is still there when you come back to it. A page to share knows more of the ways your words name somebody. Asking for something that is on a list already says so. And "one of my favorites" counts as something you love
 - [x] Most of the other half. When a login ends by itself, what you were typing is still there after the next one. A video on a note plays. A person's page shows more than the last 200 entries, and Back in the browser ends the picking of entries before it leaves the page. On the Import page, a title or a signature around dated notes no longer holds up the rest, a list can be just words, and an undo says what it took out. The Android app opens at once on a bad connection too, and asks again when you only dismissed one of the phone's questions
-- [ ] What is left of it: small things on the pages and in the Android app
+- [x] What a review of the server against its own rules found. A second account was tried at every address with the first one's ids, and could see and change nothing. What was missing: nothing you write ends up in the server's log any more when something fails, a request far too large is turned down before it is read, an entry you delete is no longer shown to a model as an example for its tag, and a shared page does not stay up longer than you last said when an older backup is put back
+- [ ] What is left of the testers' findings: small things on the pages and in the Android app. Done since: the pages work without a mouse, with Escape and Space, logging out asks first when something is not saved, and each difference in a file that you import again leads to its page
 
 What the first real day asked for, in this order:
 
@@ -173,7 +174,7 @@ Lists:
 
 Old records:
 
-- Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. A book without a date counts as read all the same, and you can put in the year later. You see what would come in first, a book you already have is not added twice, what may be in your log already is shown next to it for you to say, and an import can be undone. Any other source can be written in [one plain format](PLAN.md#7-backfill-format)
+- Bringing in your Goodreads library: books, when you read them, your stars and reviews, and your shelves as lists. A book without a date counts as read all the same, and you can put in the year later. You see what would come in first, a book you already have is not added twice, what may be in your log already is shown next to it for you to say, and an import can be undone. Bring in a newer file later, and what it says otherwise is listed, each with a link to its page. Any other source can be written in [one plain format](PLAN.md#7-backfill-format)
 - Pasting lists out of your old notes, headings, check marks, ratings and all: books to read, favorite restaurants, birthdays. You see how each line was read and can put it right before it is saved
 - Pasting old notes with dates, like "5/12/19 - dinner w/ Sam at Joe's, short rib was amazing". The assistant works out who, where and what, and the tags: "xmas: gave Omar a kettle" goes on your list of gifts. Your own words stay as they are. You see each next to what it made of it, and a name you correct is right everywhere
 - Your years of photos in Immich, looked through for who you were with and which towns you were in. You pick who and what counts, and every such day from before your log begins becomes an entry with its photos: "Chicago, with Grandma". Being at home does not count, and the app works out where that was and when you moved
@@ -202,7 +203,7 @@ Quick capture is built so that a note you saved is a note you keep:
 - A note is written to the phone's own storage before the app says "Saved". Files are moved out of the cache first, so Android clearing space cannot take them.
 - The phone makes up the id of every note and file. Sending the same thing twice is harmless, so the app retries until it gets an answer.
 - The phone deletes its copy of a photo or recording only after the server confirms the size and checksum of what it stored.
-- What you typed and have not saved yet is there again when you come back, also after Android closed the app.
+- What you typed and have not saved yet is there again when you come back, also after Android closed the app. Logging out takes it along, and asks you before it does.
 - With no connection, notes wait on the phone and go out later, in the background. You can read them there, and delete one before it is sent.
 - A waiting note belongs to whoever was logged in when it was written. When somebody else logs in on that phone, it stays where it is, out of sight, until its writer is back. One that was written while nobody was logged in asks whose it is.
 - What is more than one note can hold, like thirty photos or twenty pages of text, becomes several, and the app says so before you save.
