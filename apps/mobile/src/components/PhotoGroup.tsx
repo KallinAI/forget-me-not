@@ -1,6 +1,5 @@
 import type { AboutPhotos, PhotoGroupDTO } from "@forget-me-not/schema";
 import { useMutation } from "@tanstack/react-query";
-import * as Crypto from "expo-crypto";
 import { Image } from "expo-image";
 import { Link, useRouter } from "expo-router";
 import { useState } from "react";
@@ -8,10 +7,10 @@ import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 import { queue } from "@/capture/queue";
 import { BigButton, errorMessage, SeveralNotes } from "@/capture/ui";
 import { clockSpan, countPhotos, formatDay } from "@/lib/format";
-import { keepWords, keptWords } from "@/lib/keep";
 import { useThereForAMoment } from "@/lib/oneTap";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type useButtonInSight, WIDE_FROM } from "@/lib/useBringUp";
+import { useNoteBox } from "@/lib/useKeptWords";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 import { Photos, photoSource, PhotoViewer } from "./Photos";
 import { Chip, Field, TextLink } from "./ui";
@@ -43,25 +42,22 @@ export function PhotoGroup(props: {
   const router = useRouter();
   // On a computer the photos are beside what you write, so that you see both.
   const wide = useWindowDimensions().width >= WIDE_FROM;
-  const place = `${props.userId} photos ${group.id}`;
-  const [text, setText] = useState(() => keptWords(place));
-  // The same one until it is known to be sent, so that pressing Save again after a lost answer makes nothing twice.
-  const [id] = useState(() => Crypto.randomUUID());
+  const note = useNoteBox(`${props.userId} photos ${group.id}`);
+  const { text } = note;
   /** What you turned on or off yourself, by its key. The rest stays the way it was offered. */
   const [turned, setTurned] = useState<Record<string, boolean>>({});
   const [newPeople, setNewPeople] = useState<string[]>([]);
 
   const save = useMutation({
-    mutationFn: ({ words, photos }: { words: string; photos: AboutPhotos }) => queue.save({ id, text: words, day: group.date, photos, mayBecomeSeveral: true }),
+    mutationFn: ({ words, photos }: { words: string; photos: AboutPhotos }) => queue.save({ id: note.id(), text: words, day: group.date, photos, mayBecomeSeveral: true }),
     onSuccess: () => {
-      keepWords(place, "");
+      note.sent();
       props.onSaved();
     },
   });
   const change = (words: string) => {
     if (save.isError) save.reset();
-    setText(words);
-    keepWords(place, words);
+    note.change(words);
   };
 
   const isOn = (key: string, offered: boolean) => turned[key] ?? offered;

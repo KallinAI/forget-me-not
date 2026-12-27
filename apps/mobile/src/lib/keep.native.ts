@@ -21,6 +21,9 @@ export function keepWords(key: string, words: string): void {
   }
 }
 
+/** The app is there once. */
+export function onKeptElsewhere(_hear: (key: string, words: string) => void): void {}
+
 /** Whether there are any, whatever they are about. */
 export function areWordsKept(): boolean {
   try {

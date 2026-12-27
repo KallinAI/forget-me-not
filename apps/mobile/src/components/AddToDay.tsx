@@ -1,14 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
-import * as Crypto from "expo-crypto";
 import { useRouter } from "expo-router";
-import { useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { queue } from "@/capture/queue";
 import { BigButton, errorMessage, SeveralNotes } from "@/capture/ui";
 import type { CaptureKind } from "@/lib/capture";
 import { today } from "@/lib/format";
-import { keepWords, keptWords } from "@/lib/keep";
 import { prose, space, type Theme, useTheme } from "@/lib/theme";
+import { useNoteBox } from "@/lib/useKeptWords";
 import { useToday } from "@/lib/useToday";
 import { Field, TextLink } from "./ui";
 
@@ -20,23 +18,13 @@ export function AddToDay({ date, userId, hint }: { date: string; userId: string;
   const theme = useTheme();
   const styles = makeStyles(theme);
   const router = useRouter();
-  const place = `${userId} ${date}`;
-  const [text, setText] = useState(() => keptWords(place));
-  // The same one until it is known to be sent, so pressing Add again after a lost answer adds nothing twice.
-  const [id, setId] = useState(() => Crypto.randomUUID());
+  const { text, change, id, sent } = useNoteBox(`${userId} ${date}`);
   const isToday = date === useToday();
 
-  function change(words: string) {
-    setText(words);
-    keepWords(place, words);
-  }
   const add = useMutation({
     // It is about the day this page is of, also when that ended while it was being written.
-    mutationFn: (words: string) => queue.save({ id, text: words, ...(date === today() ? {} : { day: date }), mayBecomeSeveral: true }),
-    onSuccess: () => {
-      change("");
-      setId(Crypto.randomUUID());
-    },
+    mutationFn: (words: string) => queue.save({ id: id(), text: words, ...(date === today() ? {} : { day: date }), mayBecomeSeveral: true }),
+    onSuccess: sent,
   });
   const capture = (kind: CaptureKind) => router.push({ pathname: "/capture", params: { kind, day: date } });
 

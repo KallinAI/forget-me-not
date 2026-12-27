@@ -1,6 +1,5 @@
 import type { DayDTO, DayNoteDTO } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Crypto from "expo-crypto";
 import { Link, useIsFocused } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
@@ -9,11 +8,11 @@ import { queue } from "@/capture/queue";
 import type { LocalNote } from "@/capture/types";
 import { BigButton, errorMessage } from "@/capture/ui";
 import { api } from "@/lib/api";
-import { keepWords, keptWords } from "@/lib/keep";
 import { changesBy, taggedBy } from "@/lib/lists";
 import { stillToCome, useHeldUp, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useNoteBox } from "@/lib/useKeptWords";
 import { Asked } from "./Asked";
 import { OnList } from "./OnList";
 import { Field, TextLink } from "./ui";
@@ -29,22 +28,14 @@ const LOOK_AGAIN_MS = 1500;
 export function TellLists({ userId }: { userId: string }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const place = `${userId} lists`;
-  const [text, setText] = useState(() => keptWords(place));
-  // The same one until it is known to be sent, so pressing the button again after a lost answer says nothing twice.
-  const [id, setId] = useState(() => Crypto.randomUUID());
+  const { text, change, id, sent } = useNoteBox(`${userId} lists`);
   const [said, setSaid] = useState<LocalNote | null>(null);
 
-  function change(words: string) {
-    setText(words);
-    keepWords(place, words);
-  }
   const tell = useMutation({
-    mutationFn: (words: string) => queue.save({ id, text: words }),
+    mutationFn: (words: string) => queue.save({ id: id(), text: words }),
     onSuccess: (note) => {
       setSaid(note);
-      change("");
-      setId(Crypto.randomUUID());
+      sent();
     },
   });
 

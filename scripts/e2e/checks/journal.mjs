@@ -92,6 +92,42 @@ try {
   await link("Journal").click();
   await editor().waitFor();
   say("the journal opens from Lists with no saved text left in the editor", await editor().inputValue() === "");
+  // The bar opens a second start page over the first. Their boxes are one.
+  const says = async (words) => { for (let i = 0; i < 30; i++) { if (await editor().inputValue() === words) return true; await page.waitForTimeout(100); } return false; };
+  const aSecondOne = async () => {
+    await link("Search your log").click();
+    await search.waitFor();
+    await link("Journal").click();
+    await page.waitForURL(url => url.pathname === "/");
+    await editor().waitFor();
+  };
+  const backToTheFirst = async () => {
+    await page.goBack();
+    await search.waitFor();
+    await page.goBack();
+    await page.waitForURL(url => url.pathname === "/");
+    await editor().waitFor();
+  };
+  await editor().fill("Mended the kite");
+  await aSecondOne();
+  say("a second start page has what was typed on the first", await says("Mended the kite"));
+  await editor().fill("Mended the kite, and it flies");
+  await backToTheFirst();
+  say("and the first has what was typed on the second", await says("Mended the kite, and it flies"));
+  await aSecondOne();
+  await button("Save entry").click();
+  await page.getByText("Saved", { exact: true }).filter({ visible: true }).first().waitFor();
+  await backToTheFirst();
+  say("what was saved on one is in neither, so it is not saved twice", await says(""));
+  const tab = await page.context().newPage();
+  await tab.goto(base, { waitUntil: "networkidle" });
+  const there = tab.getByRole("textbox", { name: "Journal entry" });
+  await there.fill("Planted the tomatoes");
+  say("the same goes for two tabs", await says("Planted the tomatoes"));
+  await tab.getByRole("button", { name: "Save entry", exact: true }).click();
+  await tab.getByText("Saved", { exact: true }).first().waitFor();
+  say("saved in one, it is gone from the other", await says(""));
+  await tab.close();
   for (const width of [320, 600, 1024, 1040, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.waitForTimeout(160);

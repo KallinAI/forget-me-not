@@ -1,4 +1,3 @@
-import * as Crypto from "expo-crypto";
 import { Link } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
@@ -9,18 +8,17 @@ import { queue } from "@/capture/queue";
 import { errorMessage, Problem, SeveralNotes } from "@/capture/ui";
 import { captureLabel } from "@/lib/capture";
 import { plural } from "@/lib/format";
-import { keptWords, keepWords } from "@/lib/keep";
 import { heading, prose, space, type Theme, useTheme } from "@/lib/theme";
 import { useBackEnds } from "@/lib/useBackEnds";
+import { useNoteBox } from "@/lib/useKeptWords";
 import { Icon } from "./Icon";
 
 /** Both sizes of the editor share one draft, including when the keyboard closes or the window changes size. */
 export function Writer({ userId, box }: { userId: string; box: { onFocus: () => void; onBlur: () => void } }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
-  const key = `${userId} journal`;
-  const [text, setText] = useState(() => keptWords(key));
-  const [id, setId] = useState(() => Crypto.randomUUID());
+  const note = useNoteBox(`${userId} journal`);
+  const { text } = note;
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -58,8 +56,7 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
   function change(value: string) {
     setProblem(null);
     setSaved(false);
-    setText(value);
-    keepWords(key, value);
+    note.change(value);
   }
 
   async function save() {
@@ -67,12 +64,12 @@ export function Writer({ userId, box }: { userId: string; box: { onFocus: () => 
     setBusy(true);
     try {
       const where = await Promise.race([location.current ?? currentLocation(), new Promise<null>(resolve => setTimeout(() => resolve(null), 400))]);
-      await queue.save({ id, text, location: where, mayBecomeSeveral: true });
+      await queue.save({ id: note.id(), text, location: where, mayBecomeSeveral: true });
       location.current = null;
       setRestore(undefined);
       selection.current = undefined;
-      change("");
-      setId(Crypto.randomUUID());
+      note.sent();
+      setProblem(null);
       setSaved(true);
       setFocused(false);
       setExpanded(false);

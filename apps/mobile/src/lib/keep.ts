@@ -22,6 +22,14 @@ export function keepWords(key: string, words: string): void {
   }
 }
 
+/** Hears of what another tab of this browser keeps, or drops once it is saved. */
+export function onKeptElsewhere(hear: (key: string, words: string) => void): void {
+  if (typeof window === "undefined") return;
+  window.addEventListener("storage", ({ key, newValue }) => {
+    if (key?.startsWith(PREFIX)) hear(key.slice(PREFIX.length), newValue ?? "");
+  });
+}
+
 /** Whether there are any, whatever they are about. */
 export function areWordsKept(): boolean {
   try {
