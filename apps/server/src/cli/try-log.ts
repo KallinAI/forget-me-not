@@ -22,7 +22,7 @@ import { searchLog } from "../search.ts";
  * entry that was written or changed by hand only the words count here, so that
  * what somebody had to put right themselves is no longer right by itself.
  *
- *   log:try right.json --from lml_own_live [--only TEXT] [--times N] [--show] [--afresh] MODEL_URL=... MODEL_NAME=...
+ *   log:try right.json --from lml_own_live [--only TEXT] [--times N] [--show] [--afresh] [--as-is] MODEL_URL=... MODEL_NAME=...
  *
  * The file says what is right (assist/logTrial.ts), and `--from` names the
  * database with the copy, on the server that DATABASE_URL leads to
@@ -32,16 +32,18 @@ import { searchLog } from "../search.ts";
  * What the model answered is kept next to the file, in a folder `replies`, so
  * that a second run asks only what is asked in another way by now. `--afresh`
  * asks everything again, and with `--times` each run has answers of its own.
+ * With `--as-is` no note is read again: it says what is wrong in the log as it
+ * is, which is where mistakes of older versions show.
  */
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { from: { type: "string" }, only: { type: "string", default: "" }, times: { type: "string", default: "1" }, show: { type: "boolean", default: false }, afresh: { type: "boolean", default: false } },
+  options: { from: { type: "string" }, only: { type: "string", default: "" }, times: { type: "string", default: "1" }, show: { type: "boolean", default: false }, afresh: { type: "boolean", default: false }, "as-is": { type: "boolean", default: false } },
 });
 const settings = Object.fromEntries(positionals.flatMap((one) => [/^([A-Z][A-Z0-9_]*)=(.*)$/.exec(one)].flatMap((found) => (found ? [[found[1] as string, found[2] as string]] : []))));
 const [file] = positionals.filter((one) => !/^[A-Z][A-Z0-9_]*=/.test(one));
 if (!file || !values.from || !/^\w+$/.test(values.from) || !(Number(values.times) >= 1)) {
-  console.error("Usage: log:try <file with what is right> --from <database with the copy> [--only TEXT] [--times N] [--show] [--afresh] [MODEL_URL=... MODEL_NAME=...]");
+  console.error("Usage: log:try <file with what is right> --from <database with the copy> [--only TEXT] [--times N] [--show] [--afresh] [--as-is] [MODEL_URL=... MODEL_NAME=...]");
   process.exit(2);
 }
 const model = createAssistant(loadModelSettings({ ...process.env, ...settings }));
@@ -103,10 +105,11 @@ for (let run = 1; run <= Number(values.times); run += 1) {
       .from(entries)
       .innerJoin(entrySources, eq(entrySources.entryId, entries.id))
       .where(and(inArray(entrySources.noteId, ids), sql`${entries.clioAt} is distinct from ${entries.updatedAt}`));
-    await db.transaction(async (tx) => {
-      await tx.update(notes).set({ readState: "off" }).where(eq(notes.readState, "waiting"));
-      await asJustWritten(tx, ownerId, ids);
-    });
+    if (!values["as-is"])
+      await db.transaction(async (tx) => {
+        await tx.update(notes).set({ readState: "off" }).where(eq(notes.readState, "waiting"));
+        await asJustWritten(tx, ownerId, ids);
+      });
     all = await allNotes();
 
     const asks: string[] = [];
@@ -115,7 +118,7 @@ for (let run = 1; run <= Number(values.times); run += 1) {
       const rows = await db.select({ row: entries }).from(entries).innerJoin(entrySources, eq(entrySources.entryId, entries.id)).where(eq(entrySources.noteId, noteId)).orderBy(asc(entries.createdAt), asc(entries.sourceId));
       return hydrateEntries(db, ownerId, rows.map(({ row }) => row));
     };
-    for (const { id, text } of its) {
+    for (const { id, text } of values["as-is"] ? [] : its) {
       asks.length = 0;
       const began = Date.now();
       // One after the other, in the order they were written.
@@ -127,7 +130,7 @@ for (let run = 1; run <= Number(values.times); run += 1) {
       if (outcome === "away") throw new Error("The model does not answer.");
       if (values.show) console.log(`\n${id.slice(0, 8)} ${(text ?? "").slice(0, 100)} (${asks.length} requests, ${((Date.now() - began) / 1000).toFixed(0)} s)\n    ${asks.join("\n    ")}`);
     }
-    const over = await daysToGoOver(db, { quietMs: 0, ownerId });
+    const over = values["as-is"] ? [] : await daysToGoOver(db, { quietMs: 0, ownerId });
     for (const { day } of over) if (its.some((note) => note.day === day)) await goOver(db, assistant, ownerId, day);
 
     for (const one of wanted) {
