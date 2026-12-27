@@ -243,6 +243,8 @@ say("something from this day in another year can be shared", await seen("In your
 await button("Use my words for “Snow until noon”").click();
 say("once it says something", await seen("On it: 1 entry.") && (await button("Share it").getAttribute("aria-disabled")) !== "true");
 await button("Cancel").click();
+// Going back takes the browser a moment, and would call off the next address when it comes in between.
+await page.waitForURL(`${base}/`);
 await page.goto(`${base}/shared/new?tag=nothing-has-this`, { waitUntil: "networkidle" });
 say("a tag that nothing has says so", await seen("There is nothing in your log to put on this page."));
 await page.goto(`${base}/shared/new?from=yesterday`, { waitUntil: "networkidle" });
