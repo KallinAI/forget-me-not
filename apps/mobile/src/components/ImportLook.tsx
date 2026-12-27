@@ -6,6 +6,7 @@ import { BigButton } from "@/capture/ui";
 import { formatDate, plural } from "@/lib/format";
 import { calledBy, comesIn, cut, sourceName, staysPut, whatThereIs } from "@/lib/importText";
 import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
+import { ShowMore } from "./ShowMore";
 import { Chip, TextLink } from "./ui";
 
 /** How many of each to show before "Show all". */
@@ -231,7 +232,7 @@ function Some<T>({ all, draw, theme }: { all: readonly T[]; draw: (one: T, index
   return (
     <View style={styles.some}>
       {(open ? all : all.slice(0, FIRST)).map(draw)}
-      {!open && all.length > FIRST ? <TextLink label={`Show all ${all.length}`} onPress={() => setOpen(true)} /> : null}
+      {!open && all.length > FIRST ? <ShowMore label={`Show all ${all.length}`} onPress={() => setOpen(true)} /> : null}
     </View>
   );
 }

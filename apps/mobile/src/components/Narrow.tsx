@@ -3,6 +3,7 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { Facet, FacetGroup } from "@/lib/facets";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useEscape } from "@/lib/useEscape";
+import { ShowMore } from "./ShowMore";
 import { Chip, TextLink } from "./ui";
 
 /** How many choices of one group to show before "More". */
@@ -56,7 +57,7 @@ export function Narrow(props: {
                     accessibilityLabel={`Only ${facet.label}, ${facet.count}`}
                   />
                 ))}
-                {facets.length > FIRST_FACETS && allOf !== group ? <TextLink label="More" onPress={() => setAllOf(group)} accessibilityLabel={`More under ${group}`} /> : null}
+                {facets.length > FIRST_FACETS && allOf !== group ? <ShowMore label="More" onPress={() => setAllOf(group)} accessibilityLabel={`More under ${group}`} /> : null}
               </View>
             </View>
           ))

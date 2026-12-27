@@ -11,6 +11,7 @@ import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { PhotoToggles } from "./PhotoToggles";
 import { SharedPreview } from "./SharedPreview";
+import { ShowMore } from "./ShowMore";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
 
@@ -221,7 +222,7 @@ export function ShareBuilder(props: {
             </View>
           );
         })}
-        {shown.length < look.entries.length ? <TextLink label={`Show the other ${look.entries.length - shown.length}`} onPress={() => setAll(true)} /> : null}
+        {shown.length < look.entries.length ? <ShowMore label={`Show the other ${look.entries.length - shown.length}`} onPress={() => setAll(true)} /> : null}
       </View>
 
       <View style={styles.section}>

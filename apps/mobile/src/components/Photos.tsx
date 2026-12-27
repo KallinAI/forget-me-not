@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { oneOf, plural } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { fromServer, useSessionHeaders } from "@/lib/useSessionHeaders";
+import { useGoOn } from "@/lib/useYourPlace";
 import { PictureViewer } from "./PictureViewer";
 
 /** Where a picture in Immich is loaded from. `headers` are those of useSessionHeaders. */
@@ -34,10 +35,15 @@ export function Photos({
   const styles = makeStyles(theme);
   const headers = useSessionHeaders();
   const [all, setAll] = useState(false);
+  const goOn = useGoOn();
   const [viewing, setViewing] = useState<string | null>(null);
   // Never a strip that ends in "1 more": that one fits where the words would be.
   const shown = all || photos.length <= atFirst + 1 ? photos : photos.slice(0, atFirst);
   const hidden = photos.length - shown.length;
+  function showAll() {
+    goOn();
+    setAll(true);
+  }
 
   return (
     <>
@@ -64,7 +70,7 @@ export function Photos({
         ))}
         {hidden > 0 ? (
           <Pressable
-            onPress={() => setAll(true)}
+            onPress={showAll}
             style={[styles.thumb, styles.center]}
             accessibilityRole="button"
             accessibilityLabel={`Show ${plural(hidden, "more photo", "more photos")}`}

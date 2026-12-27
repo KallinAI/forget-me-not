@@ -299,7 +299,7 @@ function FirstFew(props: { heading: string; count: number; atFirst: number; them
     <View style={styles.section}>
       <Text {...asHeading} style={styles.heading}>{props.heading}</Text>
       {props.children(all ? props.count : props.atFirst)}
-      {!all && props.count > props.atFirst ? <TextLink label={`Show all ${props.count}`} onPress={() => setAll(true)} /> : null}
+      {!all && props.count > props.atFirst ? <ShowMore label={`Show all ${props.count}`} onPress={() => setAll(true)} /> : null}
     </View>
   );
 }

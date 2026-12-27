@@ -9,8 +9,8 @@ import { traitsOf } from "@/lib/tags";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { EntryCard } from "./EntryCard";
 import { Narrow } from "./Narrow";
+import { ShowMore } from "./ShowMore";
 import { ThingRows } from "./ThingRow";
-import { TextLink } from "./ui";
 
 /** From this many on there is something to narrow down. */
 const SEVERAL = 3;
@@ -63,7 +63,7 @@ export function TaggedLines({ items, details, atFirst = FIRST_LINES }: { items: 
           </View>
         ))}
       </View>
-      {shown.length < lines.length ? <TextLink label={`Show all ${lines.length}`} onPress={() => setAll(true)} /> : null}
+      {shown.length < lines.length ? <ShowMore label={`Show all ${lines.length}`} onPress={() => setAll(true)} /> : null}
     </>
   );
 }

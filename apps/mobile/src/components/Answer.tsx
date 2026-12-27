@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { EntryCard } from "@/components/EntryCard";
 import { FoundOnLists } from "@/components/FoundOnLists";
+import { ShowMore } from "@/components/ShowMore";
 import { TaggedLines } from "@/components/Tagged";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
@@ -116,7 +117,7 @@ function Told({ answer, day, theme }: { answer: AnswerDTO; day: string; theme: T
       {things.length > 0 ? (
         <View style={styles.section}>
           <ThingRows things={shownThings} among={!answer.who} />
-          {shownThings.length < things.length ? <TextLink label={`Show all ${things.length}`} onPress={() => setAllThings(true)} /> : null}
+          {shownThings.length < things.length ? <ShowMore label={`Show all ${things.length}`} onPress={() => setAllThings(true)} /> : null}
           {allThings && answer.thingTotal > things.length ? <Text style={styles.muted}>And {answer.thingTotal - things.length} more.</Text> : null}
         </View>
       ) : null}
@@ -128,7 +129,7 @@ function Told({ answer, day, theme }: { answer: AnswerDTO; day: string; theme: T
             <EntryCard key={entry.id} entry={entry} />
           ))}
           {shownEntries.length < answer.entries.length ? (
-            <TextLink label={left > 0 ? `Show ${answer.entries.length} of ${answer.total}` : `Show all ${answer.total}`} onPress={() => setAllEntries(true)} />
+            <ShowMore label={left > 0 ? `Show ${answer.entries.length} of ${answer.total}` : `Show all ${answer.total}`} onPress={() => setAllEntries(true)} />
           ) : null}
           {allEntries && left > 0 ? <Text style={styles.muted}>And {left} more. Ask about a shorter time to see them.</Text> : null}
         </View>

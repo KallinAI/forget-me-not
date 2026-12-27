@@ -6,6 +6,7 @@ import { plural } from "@/lib/format";
 import { SPACE_TICKS } from "@/lib/spaceTicks";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
+import { useGoOn } from "@/lib/useYourPlace";
 
 type Source = { uri: string; headers?: Record<string, string> };
 
@@ -27,11 +28,16 @@ export function PhotoToggles<Photo extends { id: string; kind?: PhotoKind }>(pro
   const styles = makeStyles(theme);
   const headers = useSessionHeaders();
   const [all, setAll] = useState(false);
+  const goOn = useGoOn();
   // What is ticked is to be seen, and what is open stays open.
   if (!all && isOffer && photos.slice(atFirst).some(({ id }) => on.includes(id))) setAll(true);
   // Never a strip that ends in "1 more": that one fits where the words would be.
   const shown = all || photos.length <= atFirst + 1 ? photos : photos.slice(0, atFirst);
   const hidden = photos.length - shown.length;
+  function showAll() {
+    goOn();
+    setAll(true);
+  }
   return (
     <View style={styles.strip}>
       {shown.map((photo, at) => {
@@ -70,7 +76,7 @@ export function PhotoToggles<Photo extends { id: string; kind?: PhotoKind }>(pro
         );
       })}
       {hidden > 0 ? (
-        <Pressable onPress={() => setAll(true)} style={styles.more} accessibilityRole="button" accessibilityLabel={`Show ${plural(hidden, "more photo", "more photos")}`}>
+        <Pressable onPress={showAll} style={styles.more} accessibilityRole="button" accessibilityLabel={`Show ${plural(hidden, "more photo", "more photos")}`}>
           <Text style={styles.moreText}>+{hidden}</Text>
         </Pressable>
       ) : null}

@@ -6,7 +6,7 @@ import { dateOf, formatDate } from "@/lib/format";
 import { aboutItem } from "@/lib/lists";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { Cover } from "./Cover";
-import { TextLink } from "./ui";
+import { ShowMore } from "./ShowMore";
 
 const FIRST_FOUND = 10;
 
@@ -67,7 +67,7 @@ export function FoundOnLists({ from }: { from: FromLists }) {
           </View>
         );
       })}
-      {shown.length < from.found.length ? <TextLink label={`Show all ${from.found.length}`} onPress={() => setAll(true)} /> : null}
+      {shown.length < from.found.length ? <ShowMore label={`Show all ${from.found.length}`} onPress={() => setAll(true)} /> : null}
       {all && from.total > from.found.length ? <Text style={styles.muted}>And {from.total - from.found.length} more on the lists themselves.</Text> : null}
     </View>
   );

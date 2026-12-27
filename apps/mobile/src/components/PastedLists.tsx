@@ -5,6 +5,7 @@ import { norm } from "@/lib/draftThing";
 import { formatBirthday, formatDate, plural, readBirthday } from "@/lib/format";
 import { aboutLine, fittingLists, isLines, leftOut, putBack, sameSort, sortLabel, SORTS, takenIn, usesOf, useWith, usualName, whatBecomes } from "@/lib/pasted";
 import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
+import { ShowMore } from "./ShowMore";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
 
@@ -138,7 +139,7 @@ function OneList({ list, mine, onChange, theme }: { list: ReviewedList; mine: Li
         {(open ? taken : taken.slice(0, FIRST)).map((item) => (
           <Line key={`${item.line} ${item.text}`} item={item} list={list} onChange={changeItem} theme={theme} />
         ))}
-        {taken.length > FIRST && !open ? <TextLink label={`Show all ${taken.length}`} onPress={() => setOpen(true)} /> : null}
+        {taken.length > FIRST && !open ? <ShowMore label={`Show all ${taken.length}`} onPress={() => setOpen(true)} /> : null}
         {taken.length === 0 ? <Text style={styles.muted}>Nothing here looks like something for a list.</Text> : null}
       </View>
 

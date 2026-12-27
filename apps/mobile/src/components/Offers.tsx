@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { formatDate, listed, plural } from "@/lib/format";
 import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
+import { ShowMore } from "./ShowMore";
 import { Chip, TextLink } from "./ui";
 
 /** What years of photos or a Timeline say about your days, to pick from. */
@@ -58,7 +59,7 @@ export function Offers({ title, about, offers, turned, onTurn }: { title: string
           />
         ))}
       </View>
-      {!open && offers.length > FIRST ? <TextLink label={`Show all ${offers.length}`} onPress={() => setOpen(true)} accessibilityLabel={`${title}: show all ${offers.length}`} /> : null}
+      {!open && offers.length > FIRST ? <ShowMore label={`Show all ${offers.length}`} onPress={() => setOpen(true)} accessibilityLabel={`${title}: show all ${offers.length}`} /> : null}
       {often.length > 0 ? (
         <Text style={styles.muted}>
           {listed(often.slice(0, 3).map(({ name }) => name))}

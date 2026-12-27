@@ -8,6 +8,7 @@ import { typedTags } from "@/lib/tags";
 import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useDetailsOf } from "@/lib/useDetailsOf";
 import { useIsChanged } from "@/lib/useIsChanged";
+import { ShowMore } from "./ShowMore";
 import { TagValues } from "./TagValues";
 import { Chip, Field, TextLink } from "./ui";
 import { NotSaved, WayOut } from "./WayOut";
@@ -87,7 +88,7 @@ export function DatedNotes(props: {
       {(open ? fresh : fresh.slice(0, FIRST)).map((note) => (
         <OnePart key={note.key} note={note} onChange={(to) => change(note.key, to)} theme={theme} />
       ))}
-      {fresh.length > FIRST && !open ? <TextLink label={`Show all ${fresh.length}`} onPress={() => setOpen(true)} /> : null}
+      {fresh.length > FIRST && !open ? <ShowMore label={`Show all ${fresh.length}`} onPress={() => setOpen(true)} /> : null}
     </View>
   );
 }

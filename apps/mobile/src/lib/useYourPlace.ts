@@ -63,7 +63,7 @@ function goOn(pressed: RefObject<Pressed | null>): void {
 }
 
 /** For a button that brings in more above it. Call what this gives when it is pressed, and the keyboard goes on at the first of what comes in, and not behind all of it. */
-export function useGoOn(isLoading: boolean): () => void {
+export function useGoOn(isLoading = false): () => void {
   const pressed = useRef<Pressed | null>(null);
   useEffect(() => {
     if (!isLoading) goOn(pressed);
