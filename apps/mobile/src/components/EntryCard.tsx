@@ -109,12 +109,12 @@ export function EntryCard({
           ))}
           {entry.tags.map((tag) => {
             const its = onTag ? (
-              <Pressable key={tag} onPress={() => onTag(tag)} accessibilityRole="button" accessibilityLabel={`Only the tag ${tag}`}>
+              <Pressable key={tag} onPress={() => onTag(tag)} style={styles.tagBox} accessibilityRole="button" accessibilityLabel={`Only the tag ${tag}`}>
                 <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
               </Pressable>
             ) : (
               <Link key={tag} href={{ pathname: "/tag/[name]", params: { name: tag } }} asChild>
-                <Pressable accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
+                <Pressable style={styles.tagBox} accessibilityRole="link" accessibilityLabel={`Everything with the tag ${tag}`}>
                   <Text style={onTagOff ? styles.tagged : [styles.chip, styles.tag]}>#{tag}</Text>
                 </Pressable>
               </Link>
@@ -217,7 +217,8 @@ function makeStyles(theme: Theme) {
       overflow: "hidden",
     },
     tag: { color: theme.muted },
-    withCross: { flexDirection: "row", alignItems: "center", backgroundColor: theme.chip, borderRadius: 999, paddingHorizontal: space.md, gap: space.sm },
+    tagBox: { maxWidth: "100%", flexShrink: 1 },
+    withCross: { flexDirection: "row", alignItems: "center", maxWidth: "100%", backgroundColor: theme.chip, borderRadius: 999, paddingHorizontal: space.md, gap: space.sm },
     tagged: { color: theme.muted, fontSize: 13, paddingVertical: space.xs },
     cross: { color: theme.muted, fontSize: 17, lineHeight: 20 },
   });

@@ -39,7 +39,8 @@ export function LightSwitch({ label = false }: { label?: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  brand: { flexDirection: "row", gap: space.sm, alignItems: "center" },
+  // Where there is little room the name takes another line, and what stands beside it stays on the page.
+  brand: { flexDirection: "row", gap: space.sm, alignItems: "center", flexShrink: 1 },
   name: { color: walnut.ink, fontFamily: display, flexShrink: 1, overflow: "visible" },
   button: { minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: space.md },
   pressed: { opacity: 0.65 },

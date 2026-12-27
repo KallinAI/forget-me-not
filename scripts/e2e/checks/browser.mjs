@@ -190,6 +190,32 @@ await page.waitForTimeout(300);
 const cancel = await button("Put no tag on").boundingBox();
 say("whose end can be reached with the wheel", cancel.y + cancel.height <= (await menu.boundingBox()).y, `it ends at ${Math.round(cancel.y + cancel.height)}, the menu begins at ${Math.round((await menu.boundingBox()).y)}`);
 await shot("low-which-tag");
+// What a phone of 412 pixels has room for with everything at twice the size.
+await page.setViewportSize({ width: 206, height: 458 });
+await api("PUT", `/api/lists/${randomUUID()}`, { name: "Restaurants to try" });
+/** Words that run over the right edge of the page, or of the card or the button they are in. */
+const beyond = () => page.evaluate(() => {
+  const out = [];
+  const walk = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const range = document.createRange();
+    range.selectNodeContents(walk.currentNode);
+    const { right, width } = range.getBoundingClientRect();
+    let box = walk.currentNode.parentElement;
+    while (box !== document.body && parseFloat(getComputedStyle(box).borderRightWidth) === 0) box = box.parentElement;
+    if (width > 1 && right > box.getBoundingClientRect().right + 0.5) out.push(walk.currentNode.textContent);
+  }
+  return out.join(" | ");
+});
+for (const [path, words] of [["/", "Restaurants to try"], ["/lists", "Restaurants to try"], ["/log", "#Chicago with Grandma"], [`/thing/${nell}`, "In your log"]]) {
+  await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+  const isThere = await seen(words, true);
+  say(`at twice the size on a phone nothing runs over the edge of ${path === "/" ? "the start page" : path.replace(nell, "somebody")}`, isThere && (await beyond()) === "", isThere ? await beyond() : `no ${words}`);
+}
+await page.goto(base, { waitUntil: "networkidle" });
+const light = await page.getByRole("button", { name: /^(Dark|Light) mode$/ }).filter({ visible: true }).boundingBox();
+say("and the button for light and dark is on it", light.x + light.width <= 206, `it ends at ${Math.round(light.x + light.width)}`);
+await shot("twice-start");
 await page.setViewportSize({ width: 1280, height: 900 });
 
 // ── An address that leads nowhere ─────────────────────────────────────────

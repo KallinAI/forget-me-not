@@ -23,8 +23,10 @@ export function ListRows({ lists }: { lists: ListDTO[] }) {
               <Icon name={list.suggests?.kind ?? (list.tag ? "tag" : list.ticksOff ? "list" : "book")} size={17} color={list.ticksOff ? theme.accent : theme.warm} />
             </View>
             <Text style={styles.name}>{list.name}</Text>
-            <Text style={styles.muted}>{howMany(list)}</Text>
-            <Icon name="right" color={theme.muted} size={14} />
+            <View style={styles.end}>
+              <Text style={styles.muted}>{howMany(list)}</Text>
+              <Icon name="right" color={theme.muted} size={14} />
+            </View>
           </Pressable>
         </Link>
       ))}
@@ -33,7 +35,8 @@ export function ListRows({ lists }: { lists: ListDTO[] }) {
 }
 
 function makeStyles(theme: Theme) {
-  const row = { flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: space.md } as const;
+  // With everything at twice the size there is no room for the name and how many beside each other. Then that goes below.
+  const row = { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", columnGap: 9, rowGap: 2, paddingVertical: space.md } as const;
   const icon = { width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 8 } as const;
   return StyleSheet.create({
     card: { backgroundColor: theme.surface, borderColor: theme.border, borderWidth: 1, borderRadius: 16, paddingHorizontal: space.lg, paddingVertical: space.xs },
@@ -41,7 +44,8 @@ function makeStyles(theme: Theme) {
     collection: { ...icon, backgroundColor: theme.warmTint },
     todo: { ...icon, backgroundColor: theme.tint },
     rowDivided: { ...row, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.border },
-    name: { color: theme.text, fontSize: 16, fontWeight: "600", flex: 1 },
+    name: { color: theme.text, fontSize: 16, fontWeight: "600", flexGrow: 1, flexShrink: 1, flexBasis: 90, minWidth: 0 },
+    end: { flexDirection: "row", alignItems: "center", gap: 9 },
     muted: { color: theme.muted, fontSize: 14 },
   });
 }
