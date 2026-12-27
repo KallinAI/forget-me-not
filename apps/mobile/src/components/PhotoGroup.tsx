@@ -164,7 +164,7 @@ function Gallery({ group, theme }: { group: PhotoGroupDTO; theme: Theme }) {
   const [viewing, setViewing] = useState(false);
   return (
     <View>
-      <Pressable onPress={() => setViewing(true)} accessibilityRole="imagebutton" accessibilityLabel="Photo. Tap to see it as large as the screen.">
+      <Pressable onPress={() => setViewing(true)} accessibilityRole="button" accessibilityLabel="Photo. Tap to see it as large as the screen.">
         {headers ? (
           <Image
             source={photoSource(picked, "large", headers)}

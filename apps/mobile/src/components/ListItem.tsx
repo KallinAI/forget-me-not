@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { toNewThing } from "@/lib/draftThing";
 import { formatDate, lastTime, onceWithoutDate } from "@/lib/format";
 import { aboutItem, isFor } from "@/lib/lists";
+import { SPACE_TICKS } from "@/lib/spaceTicks";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
 import { useEscape } from "@/lib/useEscape";
@@ -86,6 +87,7 @@ export function ListItem(props: Props) {
       <View style={styles.row}>
         {onTick ? (
           <Pressable
+            {...SPACE_TICKS}
             onPress={onTick}
             disabled={busy}
             hitSlop={10}

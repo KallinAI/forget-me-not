@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { plural } from "@/lib/format";
+import { SPACE_TICKS } from "@/lib/spaceTicks";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useSessionHeaders } from "@/lib/useSessionHeaders";
 
@@ -38,6 +39,7 @@ export function PhotoToggles<Photo extends { id: string; kind?: PhotoKind }>(pro
         return (
           <Pressable
             key={photo.id}
+            {...SPACE_TICKS}
             onPress={() => props.onChange(isIn ? on.filter((id) => id !== photo.id) : [...on, photo.id])}
             accessibilityRole="checkbox"
             accessibilityLabel={`${NAMES[photo.kind ?? "photo"] ?? NAMES.photo} ${at + 1} of ${photos.length}`}

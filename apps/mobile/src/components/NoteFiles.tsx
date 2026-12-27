@@ -37,7 +37,7 @@ export function NoteFiles({ files }: { files: NoteFile[] }) {
               <Pressable
                 key={photo.key}
                 onPress={() => setViewing(photo.source)}
-                accessibilityRole="imagebutton"
+                accessibilityRole="button"
                 accessibilityLabel="Photo. Tap to see it larger."
               >
                 <Image

@@ -48,7 +48,7 @@ function Picture({ photo, onOpen }: { photo: SharePhoto; onOpen: () => void }) {
   const headers = useSessionHeaders();
   const [shape, setShape] = useState(1);
   return (
-    <Pressable onPress={onOpen} accessibilityRole="imagebutton" accessibilityLabel="Photo. Tap to see it larger.">
+    <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel="Photo. Tap to see it larger.">
       {headers ? (
         <Image
           source={sharedPhotoSource(photo, "small", headers)}

@@ -110,7 +110,7 @@ function Thumb(props: { photo: PhotoRef; source: { uri: string; headers?: Record
   return (
     <Pressable
       onPress={props.onOpen}
-      accessibilityRole="imagebutton"
+      accessibilityRole="button"
       accessibilityLabel={`${is}. ${opens}`}
     >
       <Image

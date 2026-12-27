@@ -55,7 +55,7 @@ await seen("Dentist", true);
 say("a page that is opened over them keeps it from what is under it", await isOpen("Some days"), page.url());
 
 const toPack = randomUUID();
-await api("PUT", `/api/lists/${toPack}`, { name: "To pack" });
+await api("PUT", `/api/lists/${toPack}`, { name: "To pack", ticksOff: true });
 await api("PUT", `/api/lists/${toPack}/items/${randomUUID()}`, { line: "Passport" });
 await page.goto(`${base}/list/${toPack}`, { waitUntil: "networkidle" });
 const what = "What goes on “To pack”?";
@@ -98,6 +98,40 @@ say("the large writing page closes by itself and nothing behind it", (await butt
 await escape();
 say("which closes next", !(await isOpen("Which day?")) && (await button("Open another day").count()) === 1);
 await box("Journal entry").fill("");
+
+// ── Space ticks, and the page stays where it is ───────────────────────────
+/** Presses Space on something. Gives how far the page went with it. */
+const space = async (what) => {
+  await what.focus();
+  const before = await what.evaluate((its) => its.getBoundingClientRect().y);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(400);
+  return Math.abs(Math.round(before - ((await what.boundingBox({ timeout: 1000 }).catch(() => null))?.y ?? before)));
+};
+const isTicked = async (what) => (await what.getAttribute("aria-checked")) === "true";
+for (let day = 11; day <= 22; day++) await save("Raked the leaves", `2018-10-${day}`);
+await page.setViewportSize({ width: 1280, height: 420 });
+await page.goto(`${base}/log`, { waitUntil: "networkidle" });
+await button("Pick several entries").click();
+let moved = await space(line(/^Dentist/));
+say("Space ticks an entry to pick, and the page does not jump", (await isTicked(line(/^Dentist/))) && moved === 0, `moved by ${moved}`);
+await space(line(/^Dentist/));
+say("and takes the tick off again", !(await isTicked(line(/^Dentist/))));
+await page.goto(`${base}/list/${toPack}`, { waitUntil: "networkidle" });
+await space(line("Tick off Passport"));
+say("it ticks something off a list", await until(async () => (await line("Put Passport back").count()) === 1, 20));
+await api("PUT", "/api/connections/immich", { key: "stand-in-key" });
+const now = new Date();
+await page.goto(`${base}/day/${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`, { waitUntil: "networkidle" });
+await button("Remove the photos of 12:05 PM from this day").click();
+await line("Photo 2 of 3").waitFor();
+moved = await space(line("Photo 2 of 3"));
+say("and a photo among several", (await isTicked(line("Photo 2 of 3"))) && moved === 0, `moved by ${moved}`);
+await button("Cancel").click();
+moved = await space(page.getByLabel(/^Photo\./).filter({ visible: true }).first());
+say("on a photo it opens the large one, like Enter", await until(async () => (await button("Close photo").count()) === 1, 20), `moved by ${moved}`);
+await escape();
+await page.setViewportSize({ width: 1280, height: 900 });
 
 say(`no errors in the browser${errors.length ? ": " + errors[0] : ""}`, errors.length === 0);
 await browser.close();

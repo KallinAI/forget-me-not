@@ -2,6 +2,7 @@ import { type EntryDTO, type LogAllDTO, MOST_PICKED } from "@forget-me-not/schem
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { formatMonth } from "@/lib/format";
 import { byMonth, lineOf, wholeMonths } from "@/lib/picking";
+import { SPACE_TICKS } from "@/lib/spaceTicks";
 import { heading, space, type Theme, useTheme } from "@/lib/theme";
 import { TextLink } from "./ui";
 
@@ -48,7 +49,7 @@ function AllOf({ ids, label, none, of, picks, onPick }: { ids: readonly string[]
 export function PickLine({ name, rest, isIn, divided, onPress, lines = 2 }: { name: string; rest: string[]; isIn: boolean; divided: boolean; onPress: () => void; lines?: number }) {
   const styles = makeStyles(useTheme());
   return (
-    <Pressable onPress={onPress} style={divided ? styles.lineDivided : styles.line} accessibilityRole="checkbox" aria-checked={isIn} accessibilityLabel={[name.slice(0, 120), ...rest].join(". ")}>
+    <Pressable {...SPACE_TICKS} onPress={onPress} style={divided ? styles.lineDivided : styles.line} accessibilityRole="checkbox" aria-checked={isIn} accessibilityLabel={[name.slice(0, 120), ...rest].join(". ")}>
       <View style={isIn ? styles.ticked : styles.tick}>{isIn ? <Text style={styles.check}>✓</Text> : null}</View>
       <View style={styles.words}>
         <Text style={styles.name} numberOfLines={lines}>
