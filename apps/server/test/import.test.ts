@@ -468,13 +468,19 @@ describe("birthdays of people who are in the log already", () => {
   it("get their year when the day is the same, and lose nothing when the note knows less", async () => {
     const me = await knowing({ "Grandma Jo": "03-14", Dana: "1988-05-06" });
     const note = "Birthdays\nGrandma Jo: March 14, 1941\nDana - May 6";
-    const said = { "person:grandma jo": me.ids.get("Grandma Jo"), "person:dana": me.ids.get("Dana") };
-    expect(await me.look(note, said)).toMatchObject({ inserted: { things: 0, birthdays: 1 }, birthdays: [{ name: "Grandma Jo", birthday: "1941-03-14" }], conflicts: [] });
+    expect(await me.look(note)).toMatchObject({ inserted: { things: 0, birthdays: 1 }, birthdays: [{ name: "Grandma Jo", birthday: "1941-03-14" }], conflicts: [] });
     const batch = randomUUID();
-    await me.bring(note, batch, said);
+    await me.bring(note, batch);
     expect(await me.everybody()).toEqual({ "Grandma Jo": "1941-03-14", Dana: "1988-05-06" });
     expect(await me.undo(batch)).toMatchObject({ removed: { birthdays: 1 } });
     expect(await me.everybody()).toEqual({ "Grandma Jo": "03-14", Dana: "1988-05-06" });
+  });
+
+  it("say who is meant, with the year or without it", async () => {
+    const me = await knowing({ "Grandma Jo": "03-14", Dana: "1988-05-06", Theo: "1990-10-02", Nell: "01-03" });
+    const { candidates } = await me.look("Birthdays\nGrandma Jo: March 14, 1941\nDana - May 6\nTheo: October 2, 1991\nNell: Jan 4");
+    // Another year or another day is another person.
+    expect(candidates.map(({ name, likely }) => [name, likely])).toEqual([["Grandma Jo", me.ids.get("Grandma Jo")], ["Dana", me.ids.get("Dana")], ["Theo", "new"], ["Nell", "new"]]);
   });
 
   it("are taken off again when two people became one since", async () => {

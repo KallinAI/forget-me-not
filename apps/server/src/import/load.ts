@@ -980,8 +980,13 @@ function likelyOne(record: ImportThing, namesakes: readonly MyThing[]): string |
       if (known && !theirs.some((word) => his.includes(word))) return [];
       if (known) return [{ mine, sure: true }];
     }
-    for (const key of record.kind === "place" ? ["city", "region", "country"] : record.kind === "person" ? ["birthday"] : []) {
+    for (const key of record.kind === "place" ? ["city", "region", "country"] : []) {
       if (both(key, mine.data) && text(data[key]) !== text(mine.data[key])) return [];
+    }
+    // "March 14" and "March 14, 1941" can be one birthday, whichever of them the log has.
+    if (record.kind === "person" && both("birthday", mine.data)) {
+      const [has, born] = [text(mine.data.birthday), text(data.birthday)];
+      if (!says(has, born) && !isMore(has, born)) return [];
     }
     // Known by the same first name only is not much to go on, and "Adele" may be your aunt or the singer.
     const isOther = record.kind === "person" && !norm(record.name).includes(" ") && (data.public === true) !== (mine.isPublic ?? false);
