@@ -323,9 +323,9 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | Days told in one go | | 140 of 141 facts | |
 | Parts of old notes | `--notes` | 144 of 150 | 68 of 70 |
 | Short notes, who was there | `--who` | 72 of 80 | |
-| Everybody a note names | `--named` | 43 of 45 | 28 of 54, with 147 of 156 people found |
-| Whole notes of a day | `--long` | 16 of 16 | 13 of 14 |
-| Notes with plans and memories in them | `--other-days` | 27 of 30 | 16 of 18 |
+| Everybody a note names | `--named` | 45 of 47 | 28 of 54, with 147 of 156 people found |
+| Whole notes of a day | `--long` | 15 of 16 | 13 of 14 |
+| Notes with plans and memories in them | `--other-days` | 26 of 30 | 16 of 18 |
 | Long notes that drift | `--rambling` | 419 of 456 facts in the last 110 | |
 | Words about old photos | `--old-photos` | 23 of 24 | |
 | Towns | `--towns` | 53 of 53 | 25 of 26 |
@@ -335,13 +335,13 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | Older entries for a tag | `--older` | 118 of 126 | 28 of 30 |
 | Old notes to tag | `--old-tags` | 204 of 207 | 113 of 121 |
 | Details of tags | `--details` | 60 of 63 | 26 of 28 |
-| Several presents in one note | `--each` | 34 of 35 | |
+| Several presents in one note | `--each` | 35 of 35 | |
 | Lists that fill themselves | `--filled` | 31 of 31 | 18 of 18 |
 | Something for a list | `--lists` | 27 of 27 | 24 of 24 |
 | A day and a list in one breath | `--both` | 28 of 28 | 25 of 26 |
 | A new list | `--new-lists` | 39 of 41 | 28 of 28 |
 | Questions | `--questions` | 63 of 63 | 177 of 178 |
-| Questions with 480 books in the log | `--questions --library` | 107 of 109 | |
+| Questions with 480 books in the log | `--questions --library` | 108 of 109 | |
 | Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 |
 
 </details>
