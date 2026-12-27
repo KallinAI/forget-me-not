@@ -155,6 +155,46 @@ await button("Log out").click();
 say("and logging out here closes this one", await loginIsUp() && !(await has(ENDED)) && (await page.getByLabel("Notes", { exact: true }).count()) === 0 && !(await page.content()).includes("Nell"));
 await shot("login-logged-out");
 
+// ── A code that does not work ──────────────────────────────────────────────
+await page.setViewportSize({ width: 412, height: 915 });
+// From somewhere else, since one caller gets five codes in five minutes, and these come on top of the ones above.
+await context.setExtraHTTPHeaders({ "x-forwarded-for": "203.0.113.7" });
+const codeBox = page.getByPlaceholder("000000");
+const WRONG = "That code did not work. Check it, or have another email sent.";
+const CUT_OFF = "Could not reach the server. Check your connection and try again.";
+const first = await askForCode(somebodyElse);
+const wrong = first === "123456" ? "654321" : "123456";
+await codeBox.fill(wrong);
+await button("Log in").click();
+say("a wrong code says what to do, with a button for it", await seen(WRONG) && (await button("Send another email").count()) === 1);
+await shot("login-wrong-code");
+let mails = codes().length;
+await button("Send another email").click();
+say("it sends one, and says that it can be the same code", await seen("Another email was asked for. Use the code in the newest one. It can be the same code as before, and works for 10 minutes.") && await until(() => codes().length === mails + 1) && codes().at(-1) === first);
+say("the box is empty for it, and there is no complaint any more", (await codeBox.inputValue()) === "" && !(await has(WRONG)));
+await shot("login-asked-again");
+for (let i = 0; i < 2; i++) {
+  await codeBox.fill(wrong);
+  await button("Log in").click();
+  await seen(WRONG);
+}
+await codeBox.fill(first);
+await button("Log in").click();
+await page.waitForTimeout(500);
+mails = codes().length;
+const isDead = await has(WRONG);
+await button("Send another email").click();
+await until(() => codes().length === mails + 1);
+say("after three wrong ones the code is no good, and the next email has another", isDead && codes().length === mails + 1 && codes().at(-1) !== first);
+await codeBox.fill(codes().at(-1) ?? "");
+for (const [name, address] of [["Send another email", "**/api/auth/email-otp/**"], ["Log in", "**/api/auth/sign-in/**"]]) {
+  await page.route(address, (route) => route.abort(), { times: 1 });
+  await button(name).click();
+  say(`without a connection "${name}" says so, and can be tried again`, await seen(CUT_OFF) && (await codeBox.inputValue()).length === 6 && (await button("Log in").count()) === 1);
+}
+await button("Log in").click();
+say("the code in the newest email logs you in", await until(async () => (await codeBox.count()) === 0) && await until(async () => (await box("Journal entry").count()) === 1));
+
 console.log(errors.length ? `page errors:\n${errors.join("\n")}` : "no page errors");
 say("nothing went wrong in the page", errors.length === 0);
 await browser.close();

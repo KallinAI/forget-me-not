@@ -22,6 +22,9 @@ import { display, space, walnut } from "@/lib/theme";
 
 type Step = "email" | "code";
 
+/** What the login client says when the server cannot be reached: it throws, and is still waited for if nobody listens. */
+const unreached = () => ({ error: { status: 0, message: undefined } });
+
 /** `ended` is for a login that ended by itself. The page they were on is still there under this one. */
 export default function LoginScreen({ ended }: { ended?: boolean }) {
   /** Come from saving something while nobody was logged in. */
@@ -33,6 +36,8 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
   const [step, setStep] = useState<Step>(waitingFor ? "code" : "email");
   const [email, setEmail] = useState(waitingFor ?? "");
   const [code, setCode] = useState("");
+  /** A code was asked for more than once. */
+  const [again, setAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -43,13 +48,14 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
     if (!emailLooksValid || busy) return;
     setBusy(true);
     setProblem(null);
-    const { error } = await authClient.emailOtp.sendVerificationOtp({ email: cleanEmail, type: "sign-in" });
+    const { error } = await authClient.emailOtp.sendVerificationOtp({ email: cleanEmail, type: "sign-in" }).catch(unreached);
     setBusy(false);
     if (error) {
       setProblem(error.status ? (error.message ?? "Could not send a code.") : UNREACHABLE);
       return;
     }
     rememberPendingLogin(cleanEmail);
+    setAgain(step === "code");
     setCode("");
     setStep("code");
   }
@@ -58,10 +64,10 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
     if (code.length < 6 || busy) return;
     setBusy(true);
     setProblem(null);
-    const { error } = await authClient.signIn.emailOtp({ email: cleanEmail, otp: code });
+    const { error } = await authClient.signIn.emailOtp({ email: cleanEmail, otp: code }).catch(unreached);
     setBusy(false);
     // On success the session changes and the app moves on by itself.
-    if (error) setProblem(error.status ? "That code did not work. Check it, or ask for a new one." : UNREACHABLE);
+    if (error) setProblem(error.status ? "That code did not work. Check it, or have another email sent." : UNREACHABLE);
     else forgetPendingLogin();
   }
 
@@ -103,8 +109,11 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
               </>
             ) : (
               <>
+                {/* The server sends the same code for as long as it is good, and nothing at all after many in a row. It says neither. */}
                 <Text style={styles.hint}>
-                  If {cleanEmail} has an account, a 6-digit code is on its way. It works for 10 minutes.
+                  {again
+                    ? "Another email was asked for. Use the code in the newest one. It can be the same code as before, and works for 10 minutes."
+                    : `If ${cleanEmail} has an account, a 6-digit code is on its way. It works for 10 minutes.`}
                 </Text>
                 <Text style={styles.label}>Code</Text>
                 <TextInput
@@ -122,6 +131,9 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
                   returnKeyType="go"
                 />
                 <Button label="Log in" onPress={logIn} disabled={code.length < 6} busy={busy} />
+                <Pressable onPress={sendCode} disabled={busy} accessibilityRole="button" hitSlop={8}>
+                  <Text style={styles.link}>Send another email</Text>
+                </Pressable>
                 <Pressable
                   onPress={() => {
                     forgetPendingLogin();
