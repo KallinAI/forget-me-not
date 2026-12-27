@@ -8,6 +8,7 @@ import { formatDate, lastTime, onceWithoutDate } from "@/lib/format";
 import { aboutItem, isFor } from "@/lib/lists";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type MakeRoom, useRoomToType } from "@/lib/useBringUp";
+import { useKeptWords } from "@/lib/useKeptWords";
 import { Cover } from "./Cover";
 import { ListChips } from "./ListChips";
 import { ThingPicker } from "./ThingPicker";
@@ -150,9 +151,9 @@ function Choices({ listId, item, things, moves, lists, run, busy, theme, ...prop
   const { thing, suggestedBy } = item;
   const known = thing.kind === "place" ? things.find(({ id }) => id === thing.id) : undefined;
   const itsCity = (item.data as PlaceData).city ?? "";
-  const [line, setLine] = useState(item.line ?? "");
-  const [note, setNote] = useState(item.note ?? "");
-  const [city, setCity] = useState(itsCity);
+  const [line, setLine, forgetLine] = useKeptWords(`line of ${item.id}`, item.line ?? "");
+  const [note, setNote, forgetNote] = useKeptWords(`note on ${item.id}`, item.note ?? "");
+  const [city, setCity, forgetCity] = useKeptWords(`city of ${item.id}`, itsCity);
   const [asking, setAsking] = useState(false);
   const room = useRoomToType(props.onGrow);
   const newCity = known !== undefined && city.trim() !== itsCity;
@@ -164,7 +165,11 @@ function Choices({ listId, item, things, moves, lists, run, busy, theme, ...prop
       const { name, aliases, data } = known;
       await api.changeThing(known.id, { name, aliases, data: { ...data, city: city.trim() || undefined }, tags: item.tags });
     }
-    return api.changeListItem(listId, item.id, { ...(newLine ? { line: line.trim() } : {}), note: note.trim() || null });
+    const list = await api.changeListItem(listId, item.id, { ...(newLine ? { line: line.trim() } : {}), note: note.trim() || null });
+    forgetLine();
+    forgetNote();
+    forgetCity();
+    return list;
   }
 
   return (

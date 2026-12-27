@@ -193,6 +193,16 @@ await page.goto(`${base}/log`, { waitUntil: "networkidle" });
 await seen("Dinner at Joe's with Priya", false);
 await shot("notes-log");
 
+// ── A quick note, as the widget opens it ───────────────────────────────────
+const quick = async () => { await page.goto(`${base}/capture?kind=note`, { waitUntil: "networkidle" }); return page.getByPlaceholder("What happened?").filter({ visible: true }); };
+await (await quick()).fill("Lunch with Dana at");
+await page.goto(base, { waitUntil: "networkidle" });
+say("a quick note that was left half written is still there", (await (await quick()).inputValue()) === "Lunch with Dana at");
+await (await quick()).fill("Lunch with Dana at Joe's");
+await button("Save").click();
+say("saving it closes the page", await seen("Open another day") || await seen("Another day ›", true));
+say("and it is not there any more", (await (await quick()).inputValue()) === "");
+
 // ── Left open past midnight ────────────────────────────────────────────────
 const LATE = "2026-03-04";
 const halfAMinuteBefore = new Date(`${LATE}T23:59:30-06:00`);

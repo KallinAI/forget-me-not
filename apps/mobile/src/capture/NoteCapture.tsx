@@ -2,8 +2,10 @@ import * as Crypto from "expo-crypto";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from "react-native";
+import { authClient } from "@/lib/auth";
 import { MAX_WIDTH, prose, space, useTheme } from "@/lib/theme";
 import { useBarBelow } from "@/lib/useBarBelow";
+import { useKeptWords } from "@/lib/useKeptWords";
 import { useWhereAndWhen } from "./hooks";
 import { queue } from "./queue";
 import { BigButton, errorMessage, Problem, SeveralNotes } from "./ui";
@@ -12,7 +14,10 @@ import { BigButton, errorMessage, Problem, SeveralNotes } from "./ui";
 export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone: () => void }) {
   const theme = useTheme();
   const [id] = useState(() => Crypto.randomUUID());
-  const [text, setText] = useState("");
+  const { data: session } = authClient.useSession();
+  // Of whoever is logged in now, and about that day, also when either changes while this is open.
+  const [place] = useState(() => `${session?.user.id ?? "nobody"} quick note${day ? ` ${day}` : ""}`);
+  const [text, setText, forget] = useKeptWords(place);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -26,6 +31,7 @@ export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone:
     setProblem(null);
     try {
       await queue.save({ id, text, ...(await whereAndWhen()), mayBecomeSeveral: true });
+      forget();
       setSaved(true);
       setTimeout(onDone, 500);
     } catch (error) {

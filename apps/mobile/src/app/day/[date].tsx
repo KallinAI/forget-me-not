@@ -71,7 +71,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const wide = useWindowDimensions().width >= WIDE_FROM;
   const headerHeight = useHeaderHeight();
   const showing = useIsFocused();
-  // Picked up again if you left this day with an entry half written.
+  // Picked up again if you left this day with an entry half written. One that was only opened (`setDraftHere`) is closed again then.
   const [draft, setDraftHere] = useState<Draft | null>(() => draftFor(userId, date));
   function setDraft(next: Draft | null) {
     keepDraft(userId, date, next);
@@ -82,9 +82,9 @@ function Day({ date, userId }: { date: string; userId: string }) {
   // A new card can open far from what was pressed for it, so bring it into view once it is there.
   const editorPlace = useRef<ComponentRef<typeof View>>(null);
   const isNew = useRef(false);
-  function startDraft(next: Draft) {
+  function startDraft(next: Draft, keep = setDraft) {
     isNew.current = true;
-    setDraft(next);
+    keep(next);
   }
 
   const day = useQuery({
@@ -183,7 +183,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
         asked={(data?.asked ?? []).filter(({ entryId }) => entryId === entry.id)}
         assistant={data?.assistant ?? false}
         onDay
-        onEdit={draft ? undefined : () => setDraft(draftOf(entry))}
+        onEdit={draft ? undefined : () => setDraftHere(draftOf(entry))}
         onJoin={draft ? () => setDraft(joinInto(draft, entry)) : undefined}
       />
     );
@@ -207,7 +207,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
       {cards}
       {!draft ? (
         <View style={styles.byHand}>
-          <TextLink label="Write an entry by hand" onPress={() => startDraft(newDraft(date))} />
+          <TextLink label="Write an entry by hand" onPress={() => startDraft(newDraft(date), setDraftHere)} />
           {entries.length > 0 ? <ShareLink of={{ from: date, to: date }} label="Share this day" accessibilityLabel="Make a page to share from this day" /> : null}
         </View>
       ) : null}

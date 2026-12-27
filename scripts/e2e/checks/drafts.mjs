@@ -68,6 +68,15 @@ say("and nothing was saved meanwhile", (await api("GET", `/api/days/${day}`)).js
 await button("Save").click();
 await button("Edit Half-written thought").waitFor({ timeout: 15000 });
 await page.waitForTimeout(800);
+for (const [what, name] of [["a blank one", "Write an entry by hand"], ["one that is saved", "Edit Half-written thought"]]) {
+  await button(name).click();
+  await page.getByLabel("Title").waitFor({ timeout: 15000 });
+  await page.goBack();
+  await home();
+  await row().click();
+  await button(name).waitFor({ timeout: 15000 });
+  say(`${what} that was only looked at is closed again`, (await page.getByLabel("Title").count()) === 0);
+}
 
 // ---- The server saved, but its answer never came ------------------------------------------
 const lost = "2026-12-14";

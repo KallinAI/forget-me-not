@@ -18,7 +18,7 @@ export function AddTagged({ tag, userId, onGrow }: { tag: TagPageDTO; userId: st
   const theme = useTheme();
   const styles = makeStyles(theme);
   const page = tagPage(tag.name);
-  // What is typed here is kept until it is saved or given up on, like an entry on its day.
+  // What is typed here is kept until it is saved or given up on, like an entry on its day. One that was only opened is closed again when you come back.
   const [draft, setDraft] = useState<Draft | null>(() => draftFor(userId, page));
   const things = useQuery({ queryKey: ["things"], queryFn: api.things, enabled: draft !== null });
   // Known before the button is pressed, so that the boxes for its details are there at once.
@@ -35,7 +35,7 @@ export function AddTagged({ tag, userId, onGrow }: { tag: TagPageDTO; userId: st
   if (!draft) {
     return (
       <View style={styles.ways}>
-        <BigButton label="Add something" onPress={() => change({ ...newDraft(today()), tags: tag.name })} quiet={tag.entries > 0} />
+        <BigButton label="Add something" onPress={() => setDraft({ ...newDraft(today()), tags: tag.name })} quiet={tag.entries > 0} />
         <Link href={{ pathname: "/log", params: { for: tag.name } }} style={styles.link} accessibilityLabel={`Pick entries from your log for the tag ${tag.name}`}>
           Pick some from your log ›
         </Link>
