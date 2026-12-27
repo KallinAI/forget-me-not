@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -22,6 +23,8 @@ import { display, space, walnut } from "@/lib/theme";
 type Step = "email" | "code";
 
 export default function LoginScreen() {
+  /** Come from saving something while nobody was logged in. */
+  const { saved } = useLocalSearchParams<{ saved?: string }>();
   const wide = useWindowDimensions().width >= 880;
 
   // If a code was asked for a moment ago, open on the code step: you are probably back from your email.
@@ -77,6 +80,7 @@ export default function LoginScreen() {
 
             {step === "email" ? (
               <>
+                {saved ? <Text style={styles.hint}>Your note is saved on this phone. Log in to add it to your log.</Text> : null}
                 <Text style={styles.label}>Email</Text>
                 <TextInput
                   accessibilityLabel="Email"

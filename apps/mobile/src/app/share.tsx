@@ -1,6 +1,6 @@
 import { MAX_UPLOAD_BYTES } from "@forget-me-not/schema";
 import { Image } from "expo-image";
-import { Stack, useIsFocused, useNavigation, useRouter } from "expo-router";
+import { Stack, useIsFocused, useNavigation } from "expo-router";
 import { clearSharedPayloads, getResolvedSharedPayloadsAsync, getSharedPayloads, type ResolvedSharePayload, type SharePayload } from "expo-sharing";
 import { type ComponentRef, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -12,6 +12,7 @@ import { BigButton, errorMessage, Problem, SeveralNotes } from "@/capture/ui";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight } from "@/lib/useBringUp";
+import { useClose } from "@/lib/useClose";
 
 /** What was shared, sorted into words and files the log can keep. */
 interface Shared {
@@ -105,7 +106,7 @@ function describe(files: CapturedFile[]): string {
 
 /** Where the Android share sheet lands: something from another app, about to become a quick note. */
 export default function ShareScreen() {
-  const router = useRouter();
+  const close = useClose();
   const theme = useTheme();
   const styles = makeStyles(theme);
   const end = useEndOfPage(space.xl);
@@ -157,11 +158,6 @@ export default function ShareScreen() {
     return () => queueMicrotask(stop);
   }, [navigation]);
 
-  function close() {
-    if (router.canGoBack()) router.back();
-    else router.replace("/");
-  }
-
   async function save() {
     if (!shared || busy) return;
     setBusy(true);
@@ -182,7 +178,7 @@ export default function ShareScreen() {
 
   function discard() {
     letGo();
-    close();
+    close(false);
   }
 
   const empty = shared !== null && shared.files.length === 0 && !shared.text.trim();
@@ -198,12 +194,12 @@ export default function ShareScreen() {
         <View style={styles.center}>
           <Text style={styles.big}>Saved</Text>
           <Text style={styles.muted}>It goes into your log by itself.</Text>
-          <BigButton label="Done" onPress={close} />
+          <BigButton label="Done" onPress={() => close(true)} />
         </View>
       ) : !shared ? (
         <View style={styles.center}>
           <Text style={styles.muted}>Nothing was shared. Use Share in another app and pick Forget Me Not.</Text>
-          <BigButton label="Close" onPress={close} />
+          <BigButton label="Close" onPress={() => close(false)} />
         </View>
       ) : (
         <ScrollView ref={scroller} {...typing} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">

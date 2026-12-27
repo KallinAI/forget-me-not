@@ -1,6 +1,6 @@
 import * as Crypto from "expo-crypto";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, StyleSheet, Text, TextInput, View } from "react-native";
 import { authClient } from "@/lib/auth";
 import { MAX_WIDTH, prose, space, useTheme } from "@/lib/theme";
@@ -11,7 +11,7 @@ import { queue } from "./queue";
 import { BigButton, errorMessage, Problem, SeveralNotes } from "./ui";
 
 /** Type, tap Save. From the widget that is two taps. */
-export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone: () => void }) {
+export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone: (saved: boolean) => void }) {
   const theme = useTheme();
   const [id] = useState(() => Crypto.randomUUID());
   const { data: session } = authClient.useSession();
@@ -33,12 +33,18 @@ export function NoteCapture({ day, onDone }: { day?: string | undefined; onDone:
       await queue.save({ id, text, ...(await whereAndWhen()), mayBecomeSeveral: true });
       forget();
       setSaved(true);
-      setTimeout(onDone, 500);
     } catch (error) {
       setProblem(errorMessage(error));
       setBusy(false);
     }
   }
+
+  // "Saved" is there long enough to be read.
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => onDone(true), 500);
+    return () => clearTimeout(timer);
+  }, [saved, onDone]);
 
   return (
     <KeyboardAvoidingView

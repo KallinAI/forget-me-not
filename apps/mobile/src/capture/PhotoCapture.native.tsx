@@ -13,7 +13,7 @@ import { BigButton, errorMessage, Problem, SavedPanel } from "./ui";
  * The camera is live as soon as the screen opens. One tap on the shutter takes
  * the picture and keeps it; words can be added afterwards.
  */
-export function PhotoCapture({ day, onDone }: { day?: string | undefined; onDone: () => void }) {
+export function PhotoCapture({ day, onDone }: { day?: string | undefined; onDone: (saved: boolean) => void }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const camera = useRef<CameraView>(null);
@@ -89,7 +89,7 @@ export function PhotoCapture({ day, onDone }: { day?: string | undefined; onDone
       <SavedPanel
         clientId={savedId}
         what={savedCount > 1 ? `${savedCount} photos` : "Photo"}
-        onDone={onDone}
+        onDone={() => onDone(true)}
         onAnother={() => setSavedId(null)}
         anotherLabel="Take another"
       />

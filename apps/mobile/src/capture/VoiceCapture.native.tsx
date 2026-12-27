@@ -25,7 +25,7 @@ function clock(ms: number): string {
 }
 
 /** Recording starts by itself when the screen opens. One tap stops and keeps it. */
-export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined; photos?: AboutPhotos | undefined; onDone: () => void }) {
+export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined; photos?: AboutPhotos | undefined; onDone: (saved: boolean) => void }) {
   const theme = useTheme();
   const recorder = useAudioRecorder(SPEECH);
   const state = useAudioRecorderState(recorder, 250);
@@ -111,7 +111,7 @@ export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined
   }
 
   if (savedId) {
-    return <SavedPanel clientId={savedId} what="Voice note" onDone={onDone} onAnother={again} anotherLabel="Record another" />;
+    return <SavedPanel clientId={savedId} what="Voice note" onDone={() => onDone(true)} onAnother={again} anotherLabel="Record another" />;
   }
 
   return (
@@ -128,7 +128,7 @@ export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined
           ) : (
             <BigButton label="Open settings" onPress={() => void Linking.openSettings()} />
           )}
-          <BigButton label="Close" onPress={onDone} quiet />
+          <BigButton label="Close" onPress={() => onDone(false)} quiet />
         </>
       ) : (
         <>
