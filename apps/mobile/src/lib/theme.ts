@@ -72,7 +72,9 @@ export function useTheme(): Theme {
 // Both faces are bundled with the app. Controls keep the device typeface.
 export const display = "Fraunces_500Medium";
 export const prose = "SourceSerif4_400Regular";
-export const heading = { fontFamily: display, fontSize: 23, lineHeight: 30, letterSpacing: -0.65 } as const;
+// Android cuts off what reaches out of a line, and with larger letters set on the phone a line grows
+// less than what is in it. So whatever is in this face says "visible", or g and y lose their tails.
+export const heading = { fontFamily: display, fontSize: 23, lineHeight: 30, letterSpacing: -0.65, overflow: "visible" } as const;
 export const caption = { fontSize: 11, lineHeight: 16, fontWeight: "700", letterSpacing: 1.45, textTransform: "uppercase" } as const;
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const MAX_WIDTH = 744;

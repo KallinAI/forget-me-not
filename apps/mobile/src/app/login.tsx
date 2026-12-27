@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
   cover: { width: "100%", aspectRatio: 3, backgroundColor: walnut.base, paddingLeft: space.xl, justifyContent: "center" },
   card: { flexGrow: 1, width: "100%", maxWidth: 470, padding: 30, justifyContent: "center", gap: space.md },
   brand: { marginBottom: space.xxl },
-  title: { fontFamily: display, fontSize: 31, lineHeight: 37, letterSpacing: -1, color: walnut.ink, marginBottom: space.lg },
+  title: { fontFamily: display, fontSize: 31, lineHeight: 37, letterSpacing: -1, color: walnut.ink, marginBottom: space.lg, overflow: "visible" },
   label: { fontSize: 15, fontWeight: "600", color: walnut.quiet },
   hint: { fontSize: 16, lineHeight: 24, color: walnut.quiet, marginBottom: space.sm },
   input: {

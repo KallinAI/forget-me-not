@@ -40,7 +40,7 @@ export function LightSwitch({ label = false }: { label?: boolean }) {
 
 const styles = StyleSheet.create({
   brand: { flexDirection: "row", gap: space.sm, alignItems: "center" },
-  name: { color: walnut.ink, fontFamily: display, flexShrink: 1 },
+  name: { color: walnut.ink, fontFamily: display, flexShrink: 1, overflow: "visible" },
   button: { minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: space.md },
   pressed: { opacity: 0.65 },
   label: { fontSize: 14, color: walnut.quiet },

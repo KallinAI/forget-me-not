@@ -196,7 +196,7 @@ function makeStyles(theme: Theme) {
     edit: { color: theme.accent, fontSize: 14, fontWeight: "600" },
     suggested: { color: theme.muted, fontSize: 13, fontStyle: "italic" },
     // In a browser a word as long as a link would be as wide as it likes, here and in every row that has no `minWidth` for its words.
-    title: { color: theme.text, fontSize: 20, lineHeight: 27, letterSpacing: -0.35, fontFamily: display, maxWidth: "100%" },
+    title: { color: theme.text, fontSize: 20, lineHeight: 27, letterSpacing: -0.35, fontFamily: display, maxWidth: "100%", overflow: "visible" },
     grow: { flex: 1, alignItems: "flex-start" },
     small: { color: theme.muted, fontSize: 13, lineHeight: 18, marginTop: space.xs },
     body: { color: theme.text, fontFamily: prose, fontSize: 17, lineHeight: 27 },
