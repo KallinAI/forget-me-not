@@ -69,6 +69,28 @@ describe("a first name that fits one person", () => {
     expect((await askedOn("2026-03-08")).map(({ text }) => text)).toEqual(["Who is Maggie?"]);
   });
 
+  it("is somebody else's when whoever is called nearly the same is there, too", async () => {
+    await withSome("2025-11-10", "Lars showed us the kiln", "Lars");
+    const [who] = await askedOn("2025-11-10");
+    await answer(who, valueOf(who, "Just Lars"));
+    await withSome("2025-11-11", "Lars and Larsa fired the kiln", "Lars", "Larsa");
+    expect(said(await entryOf("2025-11-11", "Lars and Larsa fired the kiln"))).toEqual(["with Lars in_person", "with Larsa in_person"]);
+    const [other, ...more] = await askedOn("2025-11-11");
+    expect([other?.text, ...more]).toEqual(["Who is Larsa?"]);
+    await answer(other, valueOf(other, "Just Larsa"));
+    // Also when it could be one of two who is there.
+    await twoCalled("Elin");
+    await withSome("2025-11-12", "Glazed bowls with Elin and Elina", "Elin", "Elina");
+    expect(said(await entryOf("2025-11-12", "Glazed bowls with Elin and Elina"))).toEqual(["with Elin Birch in_person", "with Elina in_person"]);
+    const both = await askedOn("2025-11-12");
+    expect(both.map(({ text }) => text)).toEqual(['Is "Elin" Elin Birch?', "Who is Elina?"]);
+    for (const question of both) await send("POST", `/api/questions/${question.id}`, { skip: true });
+    // A whole name says enough, and letters that are only mixed up are no name of somebody else.
+    await withSome("2025-11-13", "Margaret Sands and Margareta Sands sold a vase to Lars, Lasr was thrilled", "Margaret Sands", "Margareta Sands", "Lars", "Lasr");
+    expect(said(await entryOf("2025-11-13", "Margaret Sands and Margareta Sands sold a vase to Lars, Lasr was thrilled"))).toEqual(["with Margaret Sands in_person", "with Margareta Sands in_person", "with Lars in_person"]);
+    expect(await askedOn("2025-11-13")).toEqual([]);
+  });
+
   it("is not asked about by the whole name", async () => {
     await naming("2026-03-04", "Dana Whitfield is on the radio tonight", "Dana Whitfield");
     expect(said(await entryOf("2026-03-04", "Dana Whitfield is on the radio tonight"))).toEqual(["mentioned Dana Whitfield"]);

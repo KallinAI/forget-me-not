@@ -5,7 +5,6 @@ import { sameNameThings } from "../things.ts";
 import { type BuiltLink, type KnownThing, nameKey, nearlyCalled, nearNames, resolveName, words } from "./match.ts";
 import { isNamedIn } from "./mentioned.ts";
 import { isFamily } from "./relations.ts";
-import { isShortName } from "./shortNames.ts";
 
 /**
  * Who a name in a note means. Of a first name the assistant makes its best
@@ -149,10 +148,13 @@ function openIn(one: BuiltLink, mine: readonly KnownThing[], decided: Readonly<R
   return known.isPublic || before.settled.has(pair(key, known.id)) ? null : { among: [known] };
 }
 
-/** "Margaret and Maggie came over": where Margaret is there herself, Maggie is not short for her. */
+/** The same letters the wrong way round, as in "Lasr" for "Lars", are nobody else's name. */
+const isMixedUp = (said: string, name: string) => words(said).every((word, at) => [...word].sort().join("") === [...(words(name)[at] ?? "")].sort().join(""));
+
+/** "Margaret and Maggie came over", "Lars and Larsa": where Margaret and Lars are there themselves, nobody means them by the other name. */
 function besides(open: Open | null, { said }: BuiltLink, there: readonly string[]): Open | null {
   if (!open?.nearly) return open;
-  const among = open.among.filter(({ id, name }) => !there.includes(id) || !isShortName(words(said)[0] ?? "", words(name)[0] ?? ""));
+  const among = open.among.filter(({ id, name, aliases }) => !there.includes(id) || [name, ...aliases].some((other) => isMixedUp(said, other)));
   if (among.length > 0) return { ...open, among };
   return words(said).length > 1 ? null : { among, fresh: true };
 }
@@ -164,7 +166,7 @@ function besides(open: Open | null, { said }: BuiltLink, there: readonly string[
  */
 export async function withGuesses(db: DbOrTx, ownerId: string, links: readonly BuiltLink[], mine: readonly KnownThing[], decided: Readonly<Record<string, string>>, before: NamesBefore, day: string): Promise<BuiltLink[]> {
   const all: BuiltLink[] = [];
-  const there = links.flatMap(({ link: { thing } }) => (thing.fresh ? [] : [thing.id]));
+  const there = links.flatMap(({ link: { thing }, candidates }) => (candidates ?? (thing.fresh ? [] : [thing])).map(({ id }) => id));
   const open = links.map((one) => besides(openIn(one, mine, decided, before), one, there));
   const clear = links.flatMap(({ link }, at) => (open[at] || link.thing.fresh ? [] : [link.thing.id]));
   for (const [at, one] of links.entries()) {
