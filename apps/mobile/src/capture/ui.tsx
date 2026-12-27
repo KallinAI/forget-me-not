@@ -1,7 +1,10 @@
 import { notesNeeded } from "@forget-me-not/schema";
-import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useHeaderHeight } from "expo-router/react-navigation";
+import { type ComponentRef, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { space, type Theme, useTheme } from "@/lib/theme";
+import { useEndOfPage } from "@/lib/useBarBelow";
+import { useButtonInSight } from "@/lib/useBringUp";
 import { queue } from "./queue";
 
 export function BigButton(props: {
@@ -74,6 +77,10 @@ export function errorMessage(error: unknown): string {
 export function SavedPanel(props: { clientId: string; what: string; about?: string | null; onDone: () => void; onAnother?: () => void; anotherLabel?: string }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
+  const end = useEndOfPage(space.xl);
+  const headerHeight = useHeaderHeight();
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const sight = useButtonInSight(scroller);
   const [words, setWords] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -117,33 +124,40 @@ export function SavedPanel(props: { clientId: string; what: string; about?: stri
   }
 
   return (
-    <View style={styles.panel}>
-      <Text style={styles.saved}>{props.what} saved</Text>
-      {props.about ? <Text style={styles.about}>{props.about}</Text> : null}
-      <TextInput
-        style={styles.words}
-        value={words}
-        onChangeText={(text) => {
-          setWords(text);
-          latest.current = text;
-        }}
-        placeholder="Add a few words (optional)"
-        placeholderTextColor={theme.muted}
-        multiline
-      />
-      <SeveralNotes text={words} />
-      <Problem message={problem} />
-      <BigButton label="Done" onPress={() => finish(props.onDone)} busy={busy} />
-      {props.onAnother ? (
-        <BigButton label={props.anotherLabel ?? "Another"} onPress={() => finish(props.onAnother ?? props.onDone)} quiet />
-      ) : null}
-    </View>
+    <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
+      <ScrollView ref={scroller} {...sight.page} contentContainerStyle={[styles.panel, end]} keyboardShouldPersistTaps="handled">
+        <Text style={styles.saved}>{props.what} saved</Text>
+        {props.about ? <Text style={styles.about}>{props.about}</Text> : null}
+        <View {...sight.part} style={styles.writing}>
+          <TextInput
+            style={styles.words}
+            value={words}
+            onChangeText={(text) => {
+              setWords(text);
+              latest.current = text;
+            }}
+            placeholder="Add a few words (optional)"
+            placeholderTextColor={theme.muted}
+            multiline
+            {...sight.box}
+          />
+          <SeveralNotes text={words} />
+          <Problem message={problem} />
+          <BigButton label="Done" onPress={() => finish(props.onDone)} busy={busy} />
+        </View>
+        {props.onAnother ? (
+          <BigButton label={props.anotherLabel ?? "Another"} onPress={() => finish(props.onAnother ?? props.onDone)} quiet />
+        ) : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({
-    panel: { flex: 1, justifyContent: "center", padding: space.xl, gap: space.lg, backgroundColor: theme.background },
+    screen: { flex: 1, backgroundColor: theme.background },
+    panel: { flexGrow: 1, justifyContent: "center", padding: space.xl, gap: space.lg },
+    writing: { gap: space.lg },
     saved: { color: theme.text, fontSize: 28, fontWeight: "700", textAlign: "center" },
     about: { color: theme.muted, fontSize: 15, lineHeight: 21, textAlign: "center" },
     words: {
@@ -155,6 +169,8 @@ function makeStyles(theme: Theme) {
       padding: space.lg,
       fontSize: 17,
       minHeight: 96,
+      // A long text moves inside its box, so that "Done" stays within reach.
+      maxHeight: 320,
       textAlignVertical: "top",
     },
   });
