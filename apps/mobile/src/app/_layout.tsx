@@ -141,6 +141,7 @@ function App() {
         {underLogin ? (
           // A window of its own: it lies over any other that is open, and the keyboard and a screen reader stay in it.
           <Modal visible presentationStyle="fullScreen" onRequestClose={() => BackHandler.exitApp()}>
+            <StatusBar style="light" />
             <SafeAreaProvider>
               <LoginScreen ended />
             </SafeAreaProvider>

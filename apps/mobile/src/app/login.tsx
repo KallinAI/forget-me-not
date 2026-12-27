@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -19,6 +19,7 @@ import { UNREACHABLE } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { forgetPendingLogin, readPendingLogin, rememberPendingLogin } from "@/lib/pendingLogin";
 import { display, space, walnut } from "@/lib/theme";
+import { useFocusInFront } from "@/lib/useFocusInFront";
 
 type Step = "email" | "code";
 
@@ -40,6 +41,10 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
   const [again, setAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+
+  const box = useRef<ComponentRef<typeof TextInput>>(null);
+  const isInFront = useFocusInFront(box, Boolean(ended));
+  const autoFocus = !ended || isInFront;
 
   const cleanEmail = email.trim().toLowerCase();
   const emailLooksValid = /^\S+@\S+\.\S+$/.test(cleanEmail);
@@ -91,6 +96,7 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
                 {ended ? <Text style={styles.hint}>Your login has ended. Log in again and go on where you were. What you typed is still there.</Text> : null}
                 <Text style={styles.label}>Email</Text>
                 <TextInput
+                  ref={box}
                   accessibilityLabel="Email"
                   style={styles.input}
                   value={email}
@@ -101,7 +107,7 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
                   autoCapitalize="none"
                   autoComplete="email"
                   autoCorrect={false}
-                  autoFocus
+                  autoFocus={autoFocus}
                   inputMode="email"
                   returnKeyType="send"
                 />
@@ -117,6 +123,7 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
                 </Text>
                 <Text style={styles.label}>Code</Text>
                 <TextInput
+                  ref={box}
                   accessibilityLabel="Code"
                   style={[styles.input, styles.codeInput]}
                   value={code}
@@ -125,7 +132,7 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
                   placeholder="000000"
                   placeholderTextColor={walnut.quiet}
                   autoComplete="one-time-code"
-                  autoFocus
+                  autoFocus={autoFocus}
                   inputMode="numeric"
                   maxLength={6}
                   returnKeyType="go"
