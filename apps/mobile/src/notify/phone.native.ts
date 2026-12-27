@@ -14,7 +14,8 @@ export const isAndroid = Platform.OS === "android";
  */
 export async function askToNotify(): Promise<string | null> {
   let permission = await Notifications.getPermissionsAsync();
-  if (!permission.granted && permission.canAskAgain) permission = await Notifications.requestPermissionsAsync();
+  // Also when it says that it cannot ask again: that is so once the question was merely dismissed.
+  if (!permission.granted) permission = await Notifications.requestPermissionsAsync();
   return permission.granted ? null : "Notifications are turned off for Forget Me Not. Turn them on in the phone's settings, under Notifications.";
 }
 

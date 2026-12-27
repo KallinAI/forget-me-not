@@ -27,10 +27,11 @@ export function PhotoCapture({ day, onDone }: { day?: string | undefined; onDone
   const whereAndWhen = useWhereAndWhen(day);
   const asked = useRef(false);
 
-  // The first time, the phone's own question appears straight away. The screen
-  // with the "Allow camera" button is only for someone who has said no before.
+  // The phone's own question appears straight away. The screen under it is only for
+  // someone who said no. `canAskAgain` says no as well once the question was merely
+  // dismissed, so the phone is asked each time. It knows by itself when to stay silent.
   useEffect(() => {
-    if (!permission || permission.granted || !permission.canAskAgain || asked.current) return;
+    if (!permission || permission.granted || asked.current) return;
     asked.current = true;
     void requestPermission();
   }, [permission, requestPermission]);

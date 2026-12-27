@@ -56,7 +56,8 @@ export function VoiceCapture({ day, photos, onDone }: { day?: string | undefined
     (async () => {
       try {
         let permission = await getRecordingPermissionsAsync();
-        if (!permission.granted && permission.canAskAgain) permission = await requestRecordingPermissionsAsync();
+        // Also when it says that it cannot ask again: that is so once the question was merely dismissed.
+        if (!permission.granted) permission = await requestRecordingPermissionsAsync();
         if (cancelled) return;
         if (!permission.granted) {
           setCanAsk(permission.canAskAgain);
