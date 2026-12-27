@@ -52,6 +52,23 @@ async function comeBack() {
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
 }
 
+// ── A server that does not say whether there is a login ────────────────────
+const CHECK = "**/api/auth/get-session*";
+await page.route(CHECK, (route) => route.fulfill({ status: 502, body: "Bad gateway" }));
+await page.goto(base);
+say("a server that does not answer is no reason to ask for your email", await seen("The server did not answer.") && (await emailBox.count()) === 0 && (await button("Try again").count()) === 1);
+await page.waitForTimeout(5000);
+say("nor is one that goes on like that", await has("The server did not answer.") && (await emailBox.count()) === 0);
+await shot("login-no-answer");
+await page.unroute(CHECK);
+say("once it does, your pages come by themselves", await until(async () => (await box("Journal entry").count()) === 1));
+await page.route(CHECK, (route) => route.abort());
+await page.goto(`${base}/tags`);
+await seen("The server did not answer.");
+await page.unroute(CHECK);
+await button("Try again").click();
+say("or when you press the button, and it is the page you wanted", await until(async () => (await button("Make a tag").count()) === 1, 20) && new URL(page.url()).pathname === "/tags", page.url());
+
 // ── The start page ─────────────────────────────────────────────────────────
 const words = "Walked along the river until it got dark";
 await page.clock.install();

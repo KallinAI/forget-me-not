@@ -6,7 +6,7 @@ import { type Theme, useTheme } from "@/lib/theme";
 /** More than this many things on a new list are counted: the list itself is one tap away. */
 const NAMED = 3;
 
-/** What a note did to a list, in a sentence that leads there: "“Milk” and “Eggs” are on Shopping list." Or what was there already. */
+/** What a note did to a list, in a sentence that leads there: "“Milk” and “Eggs” are on Shopping list." Or what was there already, which may be the list. */
 export function OnList({ change: { list, made, tag, items, already } }: { change: ListChange }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -14,7 +14,7 @@ export function OnList({ change: { list, made, tag, items, already } }: { change
     // The list may be gone too, so there is no way there.
     return (
       <Text style={styles.text}>
-        {namesOf(items)} {items.length === 1 ? "was" : "were"} on {list.name}.
+        {made ? `You had a list called ${list.name}.` : `${namesOf(items)} ${items.length === 1 ? "was" : "were"} on ${list.name}.`}
       </Text>
     );
   }
@@ -23,6 +23,7 @@ export function OnList({ change: { list, made, tag, items, already } }: { change
       {list.name}
     </Link>
   );
+  if (made && already) return <Text style={styles.text}>You have a list called {itself} already.</Text>;
   return made ? (
     <Text style={styles.text}>
       You have a new list, {itself}

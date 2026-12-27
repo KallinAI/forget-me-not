@@ -65,7 +65,8 @@ const undoing = (changes: ListChange[]): string =>
 /** What "Just my words" does to your lists, in full. */
 const justMine = (changes: ListChange[]): string => {
   const put = changes.filter(({ already }) => already === null);
-  return put.length > 0 ? `${undoing(put)} and keep just my words` : `Keep just my words about ${namesOf(changes.flatMap(({ items }) => items))}`;
+  const about = listed(changes.map(({ list, made, items }) => (made ? `the list ${list.name}` : namesOf(items))));
+  return put.length > 0 ? `${undoing(put)} and keep just my words` : `Keep just my words about ${about}`;
 };
 
 /** Birthdays that went on somebody's page because a note said when they are, with the way back, and what is still open about them. */

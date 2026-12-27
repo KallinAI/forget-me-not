@@ -31,6 +31,8 @@ const today = dateOf(new Date());
 const day = async (date) => (await api("GET", `/api/days/${date}`)).json;
 const said = (entry) => (entry?.links ?? []).map(({ role, thing }) => `${role} ${thing.name}`).sort().join(", ");
 const add = async (words) => { await page.getByRole("textbox").filter({ visible: true }).first().fill(words); await button("Add to this day").click(); };
+/** Whether the page is that of a day. In a narrow window its date is in two parts, and said in one. */
+const isAbout = (date) => until(async () => (await box(date).count()) === 1);
 
 // Two people called Alex, so that it has to be asked which one it was.
 for (const name of ["Alex Okafor", "Alex Reyes"]) {
@@ -96,7 +98,7 @@ await button("Open that day").click();
 say("says how to write a day", await seen("Write a day up to today"));
 await box("Which day?").fill("Dec 3, 2025");
 await button("Open that day").click();
-say("any day can be opened", await seen("Wednesday, December 3, 2025", true));
+say("any day can be opened", await isAbout("Wednesday, December 3, 2025"));
 await box("What happened that day?").fill("Lunch with Priya");
 await page.reload({ waitUntil: "networkidle" });
 say("what you typed is still there after closing the page", (await box("What happened that day?").inputValue()) === "Lunch with Priya");
@@ -290,7 +292,7 @@ await page.clock.setSystemTime(halfAMinuteBefore);
 await page.goto(`${base}/day/${LATE}`, { waitUntil: "networkidle" });
 await box("What happened?").fill("Late snack with Dana");
 await page.clock.fastForward(60_000);
-say("the page of a day stays with its day, and is not today's any more", await seen("What happened that day?", true, 20) && await has("Wednesday, March 4, 2026", true) && (await button("Today").count()) === 1);
+say("the page of a day stays with its day, and is not today's any more", await seen("What happened that day?", true, 20) && await isAbout("Wednesday, March 4, 2026") && (await button("Today").count()) === 1);
 await button("Add to this day").click();
 say("so what is written there is about that day", await until(async () => (await day(LATE)).entries.length === 1, 30) && (await day("2026-03-05")).entries.length === 0 && await seen("with Dana · in person", true, 30));
 await shot("notes-past-midnight-day");

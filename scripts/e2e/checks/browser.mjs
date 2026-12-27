@@ -175,6 +175,27 @@ for (const [width, height] of [[700, 900], [640, 450]]) {
 await page.goto(`${base}/list/${read}`, { waitUntil: "networkidle" });
 say("which says where you are, as the one at the side does", (await menu.count()) === 1 && (await marked()) === "Lists", (await menu.count()) ? await marked() : "no menu");
 await shot("narrow-list");
+// On a phone the whole date would take one line on some days and two on others, and what you press to go on would move away under your finger.
+await page.setViewportSize({ width: 360, height: 780 });
+const heights = [];
+for (const day of ["2018-05-04", "2018-09-26"]) {
+  await page.goto(`${base}/day/${day}`, { waitUntil: "networkidle" });
+  const ways = page.getByRole("button", { name: /^‹ |›$/ }).filter({ visible: true });
+  await until(async () => (await ways.count()) === 2);
+  for (const way of await ways.all()) heights.push(Math.round((await way.boundingBox()).y));
+}
+say("on a phone the ways to the days beside it are at the same height on every day", heights.length === 4 && new Set(heights).size === 1, heights.join(", "));
+say("under the whole date, in two parts", await seen("September 26", true) && (await page.getByLabel("Wednesday, September 26, 2018", { exact: true }).count()) === 1);
+await shot("narrow-day");
+const rowing = (await api("GET", "/api/log?q=rowing")).json.entries[0].id;
+const noWay = [];
+for (const path of ["/log", "/lists", "/tags", "/trips", "/photos", "/questions", "/shared", "/connections", "/import", "/tag/outside", "/day/2018-10-14", `/thing/${nell}`, `/list/${read}`, `/entry/${rowing}`]) {
+  await page.goto(`${base}${path}`, { waitUntil: "networkidle" });
+  if (!(await until(async () => (await button("Start page").count()) === 1, 10))) noWay.push(path.replace(nell, "somebody"));
+}
+say("every page that is opened by its address has a way to the start page", noWay.length === 0, `not ${noWay.join(" ")}`);
+await button("Start page").click();
+say("which leads there", await at("/"), page.url());
 // A low one has no room for all of the question for a tag, once there are some to choose from.
 await save("Packed the car", "2018-10-13", { tags: ["cozy", "garden", "lake trip", "Friday fish", "Santa Fe 2018", "Chicago with Grandma", "health"] });
 await page.setViewportSize({ width: 640, height: 400 });

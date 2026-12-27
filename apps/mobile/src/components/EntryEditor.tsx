@@ -586,9 +586,12 @@ export function EntryEditor(props: {
 /** What becomes of an entry that is deleted. What comes back is what the notes behind it say, and those of several notes say nothing of what you changed. */
 function whatStays({ notes: behind, when }: Draft, notes: NoteDTO[]): string {
   const [note, another] = notes;
-  if (note && another) return `You can put its ${notes.length} notes back at the bottom of the day, the way you wrote them. People and places you added yourself stay.`;
+  // Those are not among the deleted ones at the bottom: what they did to a list is shown there, with the way back.
+  const onLists = notes.some((one) => one.onLists) ? "What it did on your lists stays. " : "";
+  if (note && another) return `${onLists}You can put its ${notes.length} notes back ${onLists ? "on its day" : "at the bottom of the day"}, the way you wrote them. People and places you added yourself stay.`;
   if (note?.otherEntries) return "What else came of the same note stays. This one cannot be put back by itself, only with “Just my words” on one of the others.";
   if (behind.length === 0 || (!note && !isDay(readWhen(when) ?? ""))) return "People and places stay.";
+  if (onLists) return `${onLists}“Just my words” next to that, on its day, brings this back. People and places you added yourself stay.`;
   return `You can put ${note && note.changedTo === undefined ? "your note" : "it"} back at the bottom of its day. People and places you added yourself stay.`;
 }
 

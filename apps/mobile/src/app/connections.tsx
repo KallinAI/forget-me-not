@@ -1,6 +1,6 @@
 import { type ConnectionsDTO, IMMICH_EXTRAS, IMMICH_PERMISSIONS } from "@forget-me-not/schema";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Stack } from "expo-router";
+import { Link, Stack, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -12,6 +12,7 @@ import { listed, thisTimezone } from "@/lib/format";
 import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight } from "@/lib/useBringUp";
+import { useHasBack } from "@/lib/useHasBack";
 
 /** Outside services that can add to a day. Each one is optional and can be taken away again. */
 export default function ConnectionsScreen() {
@@ -19,6 +20,8 @@ export default function ConnectionsScreen() {
   const styles = makeStyles(theme);
   const end = useEndOfPage();
   const headerHeight = useHeaderHeight();
+  const router = useRouter();
+  const hasBack = useHasBack();
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const typing = useBoxInSight(scroller);
   const connections = useQuery({ queryKey: ["connections"], queryFn: api.connections });
@@ -28,6 +31,7 @@ export default function ConnectionsScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <ScrollView ref={scroller} {...typing} style={styles.screen} contentContainerStyle={[styles.content, end]} keyboardShouldPersistTaps="handled">
         <Stack.Screen options={{ title: "Connections" }} />
+        {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} />}
         <Text style={styles.muted}>
           Services Forget Me Not can look at to help you remember a day. What they know is shown next to your entries. When a day is over, it also takes from
           them who was there and where, for what you wrote about. Where it is not sure, it asks.

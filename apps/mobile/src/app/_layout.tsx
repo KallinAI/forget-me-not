@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { BackHandler, Modal, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation, useDesktop } from "@/components/Navigation";
+import { NoAnswer } from "@/components/NoAnswer";
 import { OneTap } from "@/components/OneTap";
 import { useSyncTriggers } from "@/capture/hooks";
 import { queue } from "@/capture/queue";
@@ -29,6 +30,8 @@ SplashScreen.preventAutoHideAsync();
 
 /** Pages that are there without a login. */
 const OPEN_TO_ALL = ["/login", "/capture", "/share"];
+/** How long to wait before the server is asked once more whether anybody is logged in. */
+const ASK_AGAIN_MS = 4000;
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 30_000, retry: (failures, error) => failures < 1 && !isGone(error) } },
@@ -55,7 +58,7 @@ function App() {
   const path = usePathname();
   const desktop = useDesktop();
   const [loaded, fontError] = useFonts({ Fraunces_500Medium, SourceSerif4_400Regular });
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending, error, refetch } = authClient.useSession();
   const loggedIn = Boolean(session);
   const pagesAreOpen = useUserId() !== null;
   /** The login ended by itself. The pages stay as they are, with what is typed in them, under the login page. */
@@ -73,11 +76,20 @@ function App() {
   useEffect(() => {
     void mayHaveLogin().then((may) => setHasNoLogin(!may), () => {});
   }, []);
+  // A browser does not know by itself whether it has a login. When the server does not say, the login page would be wrong for whoever has one.
+  const isUntold = Platform.OS === "web" && !checked && !loggedIn && error !== null && error.status !== 401;
+  const [noAnswer, setNoAnswer] = useState(false);
   useEffect(() => {
-    if (checking || loggedIn !== pagesAreOpen || (!loaded && !fontError)) return;
+    if (!isUntold) return;
+    setNoAnswer(true);
+    const again = setTimeout(() => void refetch(), ASK_AGAIN_MS);
+    return () => clearTimeout(again);
+  }, [isUntold, refetch]);
+  useEffect(() => {
+    if (checking || isUntold || loggedIn !== pagesAreOpen || (!loaded && !fontError)) return;
     setChecked(true);
     SplashScreen.hideAsync();
-  }, [checking, loggedIn, pagesAreOpen, loaded, fontError]);
+  }, [checking, isUntold, loggedIn, pagesAreOpen, loaded, fontError]);
 
   useSyncTriggers(session ? { account: session.user.id, token: session.session.token } : null);
   useNotificationTaps();
@@ -107,7 +119,14 @@ function App() {
     }
   }, [pagesAreOpen]);
 
-  if (!checked) return null;
+  if (!checked) {
+    // It stays while the server is asked again, or it would come and go.
+    return noAnswer ? (
+      <ReadingLight.Provider value={light}>
+        <NoAnswer onTryAgain={() => void refetch()} />
+      </ReadingLight.Provider>
+    ) : null;
+  }
 
   return (
     <ReadingLight.Provider value={light}>

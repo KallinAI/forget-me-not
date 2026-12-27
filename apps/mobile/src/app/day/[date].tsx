@@ -23,7 +23,7 @@ import { eitherOf, formatDay, today } from "@/lib/format";
 import { mayTapAgain } from "@/lib/oneTap";
 import { lookAgainIn, stillToCome, useRefreshWhenRead } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
-import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, caption, heading, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useBoxInSight, useBringUp, WIDE_FROM } from "@/lib/useBringUp";
 import { useHasBack } from "@/lib/useHasBack";
@@ -32,6 +32,8 @@ import { useUserId } from "@/lib/whosePages";
 
 /** Something may arrive from the phone while the page is open on the computer. */
 const LOOK_AGAIN_MS = 30_000;
+/** Every date fits on one line from here on. Below it some would take two, and the ways to the days beside it would move from one day to the next. */
+const ONE_LINE_FROM = 600;
 
 export default function DayScreen() {
   const params = useLocalSearchParams<{ date?: string }>();
@@ -68,8 +70,9 @@ function Day({ date, userId }: { date: string; userId: string }) {
   const router = useRouter();
   const hasBack = useHasBack();
   const client = useQueryClient();
+  const { width } = useWindowDimensions();
   // The photos and the calendar go beside the entries where there is room for both.
-  const wide = useWindowDimensions().width >= WIDE_FROM;
+  const wide = width >= WIDE_FROM;
   const headerHeight = useHeaderHeight();
   const showing = useIsFocused();
   // Picked up again if you left this day with an entry half written. One that was only opened (`setDraftHere`) is closed again then.
@@ -294,6 +297,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
     </View>
   ) : null;
   const beside = wide && signals !== null;
+  const [weekday, monthAndDay, year] = formatDay(date).split(", ");
 
   return (
     // On a phone the keyboard would otherwise cover the box being typed in.
@@ -318,10 +322,19 @@ function Day({ date, userId }: { date: string; userId: string }) {
       >
         <Stack.Screen options={{ title: isToday ? "Today" : formatDay(date, "short") }} />
 
+        {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} disabled={draft !== null} />}
         <View style={styles.top}>
-          <Text style={styles.dayTitle}>{formatDay(date)}</Text>
+          {width < ONE_LINE_FROM ? (
+            <View accessible accessibilityLabel={formatDay(date)}>
+              <Text style={styles.weekday}>
+                {weekday} · {year}
+              </Text>
+              <Text style={styles.dayTitle}>{monthAndDay}</Text>
+            </View>
+          ) : (
+            <Text style={styles.dayTitle}>{formatDay(date)}</Text>
+          )}
           <View style={styles.nav}>
-            {hasBack ? null : <TextLink label="Start page" onPress={() => router.replace("/")} disabled={draft !== null} />}
             <TextLink label={`‹ ${formatDay(addDays(date, -1), "no-year")}`} onPress={() => go(addDays(date, -1))} disabled={draft !== null} />
             <TextLink label={`${formatDay(addDays(date, 1), "no-year")} ›`} onPress={() => go(addDays(date, 1))} disabled={draft !== null} />
             {isToday ? null : <TextLink label="Today" onPress={() => go(today())} disabled={draft !== null} />}
@@ -357,6 +370,7 @@ function makeStyles(theme: Theme) {
     content: { width: "100%", maxWidth: 720, alignSelf: "center", padding: space.lg, gap: space.lg },
     contentWide: { maxWidth: 1180 },
     top: { gap: space.sm },
+    weekday: { ...caption, color: theme.warm, fontSize: 13, lineHeight: 20 },
     dayTitle: { ...heading, color: theme.text, fontSize: 31, lineHeight: 38 },
     nav: { flexDirection: "row", gap: space.xl, flexWrap: "wrap" },
     spinner: { marginVertical: space.xl },

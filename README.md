@@ -50,6 +50,7 @@ Being worked on, in this order:
 - [x] Questions that name a day in short go by that day: "Dec 23", "12/23", "the 23rd", "on Wed", "three days ago", "the last two weeks". Before, the app knew only "December" and "Wednesday" written out, and answered the others from the whole log
 - [x] A new file for the Android app with all of the above in it, and the last things the testers found there: it is there at once when you open it, also without a connection, a full phone says so instead of losing a note, and the widget is still on the home screen after an update
 - [x] Searching finds more of what is there, and less of what is not. "Couch" finds the sofa, "fridge" the refrigerator and "presents" everything tagged as a gift, in questions too. A short word no longer brings back everything that begins with it. And whatever stands beside a slash or a dash is found, an author by their initials, and "Søren" with or without the ø. Every word of every made-up note is searched for now, since that is how those mistakes turned up
+- [x] A walk through every page with a private copy of the owner's log, on a wide screen and at phone size. Nothing was broken, and small things are put right: on a phone the ways to the day before and after no longer move from one day to the next, asking for a list that is there already says so, deleting an entry says what stays on your lists, and a server that does not answer is no longer taken for nobody being logged in
 
 What the first real day asked for, in this order:
 

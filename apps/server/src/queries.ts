@@ -29,6 +29,7 @@ import { and, asc, count, countDistinct, desc, eq, exists, gte, inArray, isNotNu
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, photoGroups, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { notesOnLists } from "./items.ts";
 import { catalogOf } from "./lookup/works.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
 import { isNoStar } from "./things.ts";
@@ -268,7 +269,10 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
   const noteFiles = await mediaForNotes(db, ownerId, noteIds);
   const shared = noteIds.length > 0 ? await db.select({ noteId: entrySources.noteId, entries: countDistinct(entrySources.entryId) }).from(entrySources).where(inArray(entrySources.noteId, noteIds)).groupBy(entrySources.noteId) : [];
   const others = new Map(shared.map(({ noteId, entries: its }) => [noteId, its - 1]));
-  const notesById = new Map<string, NoteDTO>(noteRows.map((n) => [n.id, { ...toNoteDTO(n, noteFiles.get(n.id) ?? []), ...(others.get(n.id) ? { otherEntries: others.get(n.id) } : {}) }]));
+  const onLists = await notesOnLists(db, noteIds);
+  const notesById = new Map<string, NoteDTO>(
+    noteRows.map((n) => [n.id, { ...toNoteDTO(n, noteFiles.get(n.id) ?? []), ...(others.get(n.id) ? { otherEntries: others.get(n.id) } : {}), ...(onLists.has(n.id) ? { onLists: true as const } : {}) }]),
+  );
   const noteOrder = new Map(noteRows.map((n, index) => [n.id, index]));
 
   const mediaRows =

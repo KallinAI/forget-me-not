@@ -205,7 +205,7 @@ function makeStyles(theme: Theme) {
     small: { color: theme.muted, fontSize: 13, lineHeight: 18, marginTop: space.xs },
     body: { color: theme.text, fontFamily: prose, fontSize: 17, lineHeight: 27 },
     read: { alignSelf: "flex-start", paddingTop: space.sm, paddingBottom: space.xs },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: space.xs },
+    chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 7, marginTop: space.xs },
     entity: { backgroundColor: theme.tint, flexDirection: "row", gap: 5, alignItems: "center", maxWidth: "100%", borderRadius: 7, paddingHorizontal: 9, paddingVertical: 6 },
     detail: { color: theme.accent, fontSize: 13, lineHeight: 18, flexShrink: 1, minWidth: 0 },
     chip: {

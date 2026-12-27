@@ -14,7 +14,6 @@ import { type SpotNames, TimelineCard, timelineChoicesOf, TimelineFound } from "
 import { TripsFound } from "@/components/TripsFound";
 import { Field, TextLink } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
-import { authClient } from "@/lib/auth";
 import { askUntilDone } from "@/lib/drafts";
 import { dateOf, formatDate, today } from "@/lib/format";
 import { calledBy, comesIn, counts, FILE_HEADINGS, importName, NOTHING, sourceName } from "@/lib/importText";
@@ -26,6 +25,7 @@ import { SHARES } from "@/lib/shares";
 import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
+import { useUserId } from "@/lib/whosePages";
 
 const GOODREADS_PAGE = "https://www.goodreads.com/review/import";
 
@@ -94,7 +94,7 @@ export default function ImportScreen() {
   const showing = useIsFocused();
   const client = useQueryClient();
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
-  const userId = authClient.useSession().data?.user.id ?? "";
+  const userId = useUserId() ?? "";
   /** What you paste stays when you leave this page. The rest is only here. */
   const note = usePastedNote(userId);
   const [fromFile, setFromFile] = useState<Picked | null>(null);

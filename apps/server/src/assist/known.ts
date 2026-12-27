@@ -132,9 +132,9 @@ export async function stillBegin(db: DbOrTx, ownerId: string, shown: readonly Ow
 }
 
 /** Your lists that fill themselves, each with its tag. */
-export const filledOf = (db: DbOrTx, ownerId: string): Promise<FilledList[]> =>
+export const filledOf = (db: DbOrTx, ownerId: string): Promise<(FilledList & { id: string })[]> =>
   db
-    .select({ name: lists.name, tag: tags.name })
+    .select({ id: lists.id, name: lists.name, tag: tags.name })
     .from(lists)
     .innerJoin(tags, eq(tags.id, lists.tagId))
     .where(eq(lists.ownerId, ownerId))

@@ -138,7 +138,7 @@ export interface DayNoteDTO extends NoteDTO {
   late: boolean;
   /**
    * Entries built from this note, and with `list` the lists it put something on, with what that is and the id it has there, or with `made` the one it asked for, and the tag that one fills itself from.
-   * With `already` it was there when the note asked for it, and still is, or is ticked off by now ("done"), or not there any more ("gone").
+   * With `already` it was there when the note asked for it, the list itself too (`made`), and still is, or is ticked off by now ("done"), or not there any more ("gone").
    * What it put there itself and somebody has put there again since is there "anew", as long as it is.
    */
   usedIn: { id: string; title: string | null; date: string; list?: true; made?: true; tag?: string; thing?: ThingSummary; item?: string; already?: "there" | "done" | "gone" | "anew" }[];

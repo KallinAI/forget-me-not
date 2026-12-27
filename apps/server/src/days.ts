@@ -6,7 +6,7 @@ import {
   formatEntryDate,
   localDay,
 } from "@forget-me-not/schema";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
 import { leftOutOn } from "./assist/leftOut.ts";
 import { birthdaysOfNotes } from "./birthdays.ts";
@@ -79,14 +79,14 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
           .where(and(eq(lists.ownerId, ownerId), inArray(listItems.noteId, noteIds)))
           .orderBy(asc(lists.createdAt), asc(lists.id), asc(listItems.position), asc(listItems.id))
       : [];
-  // What was on a list already is said as long as the note is there, also when it is gone from that list. Otherwise the note would be nowhere to be seen.
+  // What was on a list already, or a list that was there, is said as long as the note is there, also when it is gone since. Otherwise the note would be nowhere to be seen.
   const thereRows =
     noteIds.length > 0
       ? await db
           .select({ noteId: asked.noteId, then: sql<NonNullable<AskedAbout["there"]>>`${asked.about} -> 'there'`, item: listItems.id, line: listItems.line, done: listItems.doneOn, id: lists.id, title: lists.name, thing: { id: things.id, kind: things.kind, name: things.name } })
           .from(asked)
           .leftJoin(listItems, sql`${listItems.id}::text = ${asked.about} -> 'there' ->> 'itemId'`)
-          .leftJoin(lists, eq(lists.id, listItems.listId))
+          .leftJoin(lists, or(eq(lists.id, listItems.listId), sql`not (${asked.about} -> 'there' ? 'itemId') and ${lists.id}::text = ${asked.about} -> 'there' ->> 'listId'`))
           .leftJoin(things, eq(things.id, listItems.thingId))
           .where(and(eq(asked.ownerId, ownerId), inArray(asked.noteId, noteIds), sql`${asked.about} ? 'there'`))
           .orderBy(asc(lists.createdAt), asc(lists.id), asc(listItems.position), asc(asked.id))
@@ -116,20 +116,26 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
     asOf,
     notes: noteRows.map((note) => {
       const wished = wishedRows.filter(({ noteId }) => noteId === note.id);
-      // Two things on lists that it speaks of may have become one, which is said once.
-      const there = thereRows.filter(({ noteId, item }, at) => noteId === note.id && (item === null || (!wished.some((row) => row.item === item) && thereRows.findIndex((row) => row.noteId === note.id && row.item === item) === at)));
+      const made = madeRows.filter(({ noteId }) => noteId === note.id);
+      // Two things on lists that it speaks of may have become one, which is said once. So is a list it asked for twice.
+      const there = thereRows.filter(({ noteId, then, item, id }, at) => {
+        if (noteId !== note.id) return false;
+        if (then.itemId === undefined) return !made.some((row) => row.id === id);
+        return item === null || (!wished.some((row) => row.item === item) && thereRows.findIndex((row) => row.noteId === note.id && row.item === item) === at);
+      });
       return {
         ...toNoteDTO(note, files.get(note.id) ?? []),
         late: false,
         usedIn: [
           ...usedRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, day, precision }) => ({ id, title, date: formatEntryDate(day, precision) })),
-          ...madeRows.filter(({ noteId }) => noteId === note.id).map(({ id, title, tag }) => ({ id, title, date, list: true as const, made: true as const, ...(tag === null ? {} : { tag }) })),
+          ...made.map(({ id, title, tag }) => ({ id, title, date, list: true as const, made: true as const, ...(tag === null ? {} : { tag }) })),
           ...wished.map(({ id, title, thing, item, line }) => ({ id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item })),
-          ...there.map(({ then, id, title, thing, item, line, done }) =>
-            id === null || item === null
-              ? { id: then.listId, title: then.list, date, list: true as const, thing: lineAsThing(then.itemId, then.name), item: then.itemId, already: "gone" as const }
-              : { id, title, date, list: true as const, thing: thing ?? lineAsThing(item, line), item, already: then.anew ? ("anew" as const) : done === null ? ("there" as const) : ("done" as const) },
-          ),
+          ...there.map(({ then, id, title, thing, item, line, done }) => {
+            const its = { id: then.listId, title: then.list, date, list: true as const };
+            if (then.itemId === undefined) return { ...its, title: title ?? then.list, made: true as const, already: id === null ? ("gone" as const) : ("there" as const) };
+            if (id === null || item === null) return { ...its, thing: lineAsThing(then.itemId, then.name), item: then.itemId, already: "gone" as const };
+            return { ...its, id, title, thing: thing ?? lineAsThing(item, line), item, already: then.anew ? ("anew" as const) : done === null ? ("there" as const) : ("done" as const) };
+          }),
         ],
         birthdays: birthdays.filter(({ noteId }) => noteId === note.id).map(({ id, person, birthday }) => ({ id, person, birthday })),
       };

@@ -928,6 +928,19 @@ export const entryEvents = pgTable(
 );
 
 /** What a question is about: enough to act on the answer, and to act on it again when the note is read anew. */
+/**
+ * Something that was on a list already when a note asked for it, by the names of
+ * then. With `anew` the note had put it there itself, and that gave way to
+ * another one since. Without an item it is the list that was there already.
+ */
+export interface ThereAlready {
+  listId: string;
+  list: string;
+  itemId: string;
+  name: string;
+  anew?: true;
+}
+
 export interface AskedAbout {
   /** A name that was not settled, as the link it will be. `key` is what an answer to it is kept under. */
   link?: { role: LinkRole; kind: ThingKind; name: string; key: string; placeId: string | null; data: Record<string, unknown>; detail: LinkDetail };
@@ -952,8 +965,8 @@ export interface AskedAbout {
   make?: AskedList;
   /** What is on a list already, where the name is of who suggested it. */
   item?: { listId: string; itemId: string };
-  /** What the note asks for was on a list already, called this then, or with `anew` it put it there and that gave way to another one since. Nobody is asked, so there is no answer. */
-  there?: { listId: string; list: string; itemId: string; name: string; anew?: true };
+  /** What the note asks for was there already. Nobody is asked, so there is no answer. */
+  there?: ThereAlready | { listId: string; list: string; itemId?: undefined };
   /** The earlier entry it may be one with, and the notes behind that one. */
   same?: { entryId: string; noteIds: string[] };
   /** Not answered by you: only one of the names was there that day, going by its other entries, your photos or your calendar. */

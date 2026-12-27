@@ -126,6 +126,8 @@ export interface NoteDTO {
   media: MediaDTO[];
   /** With an entry: how many others came of the same note. Left out when there are none. */
   otherEntries?: number;
+  /** With an entry: it did something to your lists as well, or asked for what was there already. So it stays when the entry is deleted. */
+  onLists?: true;
   /** You wrote its entry by hand, and these are the words of that. */
   byHand?: true;
   /** You changed its entry yourself, and this is what that says since. The note says what it always did. */

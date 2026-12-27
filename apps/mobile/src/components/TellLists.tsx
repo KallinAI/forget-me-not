@@ -131,6 +131,8 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
   // Which list it goes on is still open, so there is nothing to say about that yet.
   const isOpen = asked.some(({ kind }) => kind === "list");
   const isEntry = note.usedIn.some((use) => !use.list);
+  // "We should make a list of ramen places": there is one, and they said nothing else.
+  const isThere = changes.length > 0 && changes.every(({ made, already }) => made && already !== null);
   const inLog = (
     <Link href={{ pathname: "/day/[date]", params: { date: said.day } }} style={styles.link}>
       in your log for today
@@ -148,7 +150,9 @@ function WhatCame({ said, onUndone }: { said: LocalNote; onUndone: () => void })
           {note.reading === "failed" ? "This could not be read. It is" : "Nothing new went on a list. What you wrote is"} {inLog}.
         </Text>
       ) : isEntry ? (
-        <Text style={styles.body}>What else you wrote is {inLog}.</Text>
+        <Text style={styles.body}>
+          {isThere ? "What you wrote is" : "What else you wrote is"} {inLog}.
+        </Text>
       ) : null}
       {asked.length > 0 ? <Asked questions={asked} /> : null}
       {(again.error ?? undo.error) ? <Text style={styles.problem}>{(again.error ?? undo.error)?.message}</Text> : null}

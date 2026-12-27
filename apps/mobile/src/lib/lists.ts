@@ -60,7 +60,7 @@ export function aboutItem({ line, thing, data }: ListItemDTO): string | null {
 /** What a note did to one of your lists, or what was on it already. */
 export interface ListChange {
   list: { id: string; name: string };
-  /** There was no such list before. */
+  /** The list is what it asked for: a new one, or with `already` one there was. */
   made: boolean;
   /** The tag it fills itself from. Null for one that things are put on. */
   tag: string | null;

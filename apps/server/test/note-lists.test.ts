@@ -16,7 +16,7 @@ const pageOf = async (name: string) => {
 const on = async (name: string) => (await pageOf(name))?.items.map(({ thing, line, done }) => `${line === null ? thing.name : `"${line}"`}${done ? " done" : ""}`);
 const make = (name: string, more: Partial<ListSave> = {}) => send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, { name, ticksOff: true, ...more });
 const already = { there: " already", done: " already, ticked off", gone: " before", anew: " anew" };
-const madeOf = (note: DayNoteDTO | undefined) => note?.usedIn.map(({ title, made, thing, list, already: was }) => (made ? `made ${title}` : list ? `${thing?.name} on ${title}${was ? already[was] : ""}` : "an entry"));
+const madeOf = (note: DayNoteDTO | undefined) => note?.usedIn.map(({ title, made, thing, list, already: was }) => (made ? (was ? `${title}${already[was]}` : `made ${title}`) : list ? `${thing?.name} on ${title}${was ? already[was] : ""}` : "an entry"));
 const words = (list: string | null, ...its: string[]) => its.map((name) => ({ name, list, kind: "other" as const }));
 
 // Every test starts without lists, so that none can be meant that it does not know of.
@@ -182,7 +182,8 @@ describe("a list that fills itself", () => {
     // One is enough, whatever it is called.
     await write("2026-08-03", "Start a list of all the presents we've gotten");
     expect((await listsNow()).map(({ name }) => name)).toEqual(["Gifts"]);
-    expect((await day("2026-08-03")).entries).toHaveLength(1);
+    expect((await day("2026-08-03")).entries).toEqual([]);
+    expect(madeOf((await day("2026-08-03")).notes[0])).toEqual(["Gifts already"]);
 
     await send("POST", `/api/notes/${note.id}/own-words`);
     expect(await listsNow()).toEqual([]);
@@ -249,6 +250,15 @@ describe("a list that fills itself", () => {
     // There is one now, so it is not asked again.
     await write("2026-08-10", "We should make a list of all our trips");
     expect((await day("2026-08-10")).asked).toEqual([]);
+    expect(madeOf((await day("2026-08-10")).notes[0])).toEqual(["an entry", "Trips already"]);
+  });
+
+  it("is there for one who asks for it another way, and what they want on it stays in the log", async () => {
+    await gifts();
+    lined.newLists.set("gifts", { name: "Gifts", items: ["a scarf for Dana"], holds: "something_else" });
+    await write("2026-08-11", "Start a list of gifts: a scarf for Dana");
+    expect((await listsNow()).map(({ name }) => name)).toEqual(["Gifts"]);
+    expect(madeOf((await day("2026-08-11")).notes[0])).toEqual(["an entry", "Gifts already"]);
   });
 });
 
@@ -549,5 +559,46 @@ describe("what is on a list already", () => {
     }
     expect(await on("To watch")).toEqual(["Babel"]);
     expect([await came("2026-08-24"), await came("2026-08-25")]).toEqual([[["Babel on To watch"]], [["Babel on To watch already"]]]);
+  });
+
+  it("may be the whole list they ask for", async () => {
+    const { id } = await make("Austin packing list");
+    lined.newLists.set("packing for Austin", { name: "Packing for Austin", items: [], holds: "something_else" });
+    await write("2026-09-20", "Start a new list, packing for Austin");
+    expect((await listsNow()).map(({ name }) => name).sort()).toEqual(["Austin packing list", "Groceries"]);
+    // It says nothing else, so it is no entry.
+    expect(await day("2026-09-20")).toMatchObject({ entries: [], asked: [], notes: [{ status: "used", reading: "done" }] });
+    expect(await came("2026-09-20")).toEqual([["Austin packing list already"]]);
+
+    // Where they only think of one, there is nothing to ask, and what they said stays.
+    await write("2026-09-21", "Lunch with Dana. We should make a list, packing for Austin.");
+    expect((await day("2026-09-21")).asked.filter(({ kind }) => kind === "list")).toEqual([]);
+    expect(await came("2026-09-21")).toEqual([["an entry", "Austin packing list already"]]);
+
+    // It goes by the name it has now, and once it is gone by the one it had.
+    await send("PUT", `/api/lists/${id}`, { name: "Austin", ticksOff: true });
+    expect(await came("2026-09-20")).toEqual([["Austin already"]]);
+    await send("DELETE", `/api/lists/${id}`);
+    expect(await came("2026-09-20")).toEqual([["Austin packing list before"]]);
+
+    const [note] = (await day("2026-09-20")).notes;
+    await send("POST", `/api/notes/${note?.id}/own-words`);
+    expect(await came("2026-09-20")).toEqual([["an entry"]]);
+  });
+
+  it("keeps a note whose entry is deleted, and the way back is there", async () => {
+    const date = "2026-09-22";
+    const note = await write(date, "Lunch with Dana. Add Dune to my watch list.");
+    await write("2026-09-23", "Lunch with Dana.");
+    const [entry] = (await day(date)).entries;
+    expect(entry?.sources.notes).toMatchObject([{ id: note.id, onLists: true }]);
+    expect((await day("2026-09-23")).entries[0]?.sources.notes[0]).not.toHaveProperty("onLists");
+
+    await send("DELETE", `/api/entries/${entry?.id}`);
+    expect(await day(date)).toMatchObject({ entries: [], notes: [{ status: "used" }] });
+    expect(await came(date)).toEqual([["Dune on To watch"]]);
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    expect(await came(date)).toEqual([["an entry"]]);
+    expect(await on("To watch")).toBeUndefined();
   });
 });
