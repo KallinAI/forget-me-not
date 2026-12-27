@@ -6,7 +6,7 @@ import { type ComponentRef, useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { type Draft, draftOf, EntryEditor } from "@/components/EntryEditor";
 import { TextLink } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, isGone } from "@/lib/api";
 import { draftFor, entryPage, keepDraft } from "@/lib/drafts";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -43,13 +43,15 @@ export default function EntryScreen() {
         {problem ? (
           <View style={styles.card}>
             <Text style={styles.problem}>{problem.message}</Text>
-            <TextLink
-              label="Try again"
-              onPress={() => {
-                void entry.refetch();
-                void things.refetch();
-              }}
-            />
+            {isGone(problem) ? null : (
+              <TextLink
+                label="Try again"
+                onPress={() => {
+                  void entry.refetch();
+                  void things.refetch();
+                }}
+              />
+            )}
           </View>
         ) : entry.data && entry.isFetchedAfterMount && things.data ? (
           <Edit key={id} entry={entry.data} things={things.data} userId={userId} onGrow={bringUp} onDone={() => (hasBack ? router.back() : router.replace("/log"))} />

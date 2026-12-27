@@ -219,8 +219,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     // One person, place, dish or work, with its history.
     .get("/things/:id", async (c) => {
       const id = z.uuid().safeParse(c.req.param("id"));
-      if (!id.success) return c.json({ error: "Bad id" }, 400);
-      const page = await getThingPage(db, c.get("user").id, id.data);
+      const page = id.success ? await getThingPage(db, c.get("user").id, id.data) : null;
       return page ? c.json(page) : c.json({ error: "Nothing here." }, 404);
     })
     // Its name, what else it goes by, its facts and its tags, corrected by hand.
@@ -396,8 +395,7 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     .get("/lists", async (c) => c.json(await listLists(db, c.get("user").id)))
     .get("/lists/:id", async (c) => {
       const id = anId.safeParse(c.req.param("id"));
-      if (!id.success) return c.json({ error: "Bad list id" }, 400);
-      const page = await getList(db, c.get("user").id, id.data);
+      const page = id.success ? await getList(db, c.get("user").id, id.data) : null;
       return page ? c.json(page) : c.json({ error: "No such list." }, 404);
     })
     .put("/lists/:id", async (c) => {

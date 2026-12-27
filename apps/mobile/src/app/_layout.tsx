@@ -11,6 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation, useDesktop } from "@/components/Navigation";
 import { useSyncTriggers } from "@/capture/hooks";
 import { queue } from "@/capture/queue";
+import { isGone } from "@/lib/api";
 import { authClient } from "@/lib/auth";
 import { refreshLog } from "@/lib/refresh";
 import { PagesOf, useUserId, useWhosePages } from "@/lib/whosePages";
@@ -27,7 +28,7 @@ SplashScreen.preventAutoHideAsync();
 const OPEN_TO_ALL = ["/login", "/capture", "/share"];
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+  defaultOptions: { queries: { staleTime: 30_000, retry: (failures, error) => failures < 1 && !isGone(error) } },
 });
 
 export default function RootLayout() {
@@ -117,6 +118,8 @@ function App() {
               <Stack.Screen name="shared/[id]" options={{ title: "Shared page" }} />
               <Stack.Screen name="connections" options={{ title: "Connections" }} />
               <Stack.Screen name="import" options={{ title: "Import and export" }} />
+              <Stack.Screen name="+not-found" options={{ title: "No such page" }} />
+              <Stack.Screen name="_sitemap" options={{ title: "No such page" }} />
             </Stack.Protected>
             <Stack.Protected guard={!loggedIn || !pagesAreOpen}>
               <Stack.Screen name="login" options={{ headerShown: false }} />

@@ -1,4 +1,4 @@
-// What a browser adds to the pages: its Back button. In a real browser.
+// What a browser adds to the pages: its Back button, and addresses that somebody types. In a real browser.
 //   node browser.mjs <base> <email> <stack log> <shots folder>
 import { randomUUID } from "node:crypto";
 import { open } from "./session.mjs";
@@ -82,6 +82,32 @@ await button("Pick several entries").click();
 await line(/^Fish fry/).click();
 await back();
 say("it is the same in a tab that began with the log", new URL(page.url()).pathname === "/log" && !(await picking()) && await seen("Dentist", true), page.url());
+
+// ── An address that leads nowhere ─────────────────────────────────────────
+const nowhere = "There is no page at this address.";
+await page.goto(`${base}/nonsense`, { waitUntil: "networkidle" });
+say("an address that is none says so, on a page of the app", await seen(nowhere, true) && !(await visible("Unmatched Route").count()));
+await shot("nowhere");
+await link("Back to the start").click();
+const start = () => until(async () => (await box("Journal entry").count()) === 1);
+say("with the way to the start page", await at("/") && await start(), page.url());
+await page.goto(`${base}/_sitemap`, { waitUntil: "networkidle" });
+say("the address where the router lists the app's files is none either", await seen(nowhere, true) && !(await visible("index.tsx").count()), page.url());
+let asked = [];
+page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+for (const [kind, words] of [["list", "No such list."], ["thing", "Nothing here."], ["entry", "No such entry."], ["tag", "Nothing has this tag."]]) {
+  for (const which of [randomUUID(), "whenever"]) {
+    asked = [];
+    await page.goto(`${base}/${kind}/${which}`);
+    const says = await seen(words, true);
+    const times = asked.filter((path) => path.startsWith("/api/") && path.endsWith(`/${which}`)).length;
+    say(`/${kind}/${which === "whenever" ? which : "…"} says at once that it is not there, and not to try again`, says && times === 1 && !(await button("Try again").count()) && (await button("Start page").count()) === 1, `${says ? "said" : "not said"}, asked ${times} times`);
+  }
+}
+await page.route("**/api/lists/*", (route) => route.abort());
+await page.goto(`${base}/list/${randomUUID()}`);
+say("without a connection there still is something to try again", await seen("Could not reach the server.") && (await button("Try again").count()) === 1);
+await page.unroute("**/api/lists/*");
 
 say(`no errors in the browser${errors.length ? ": " + errors[0] : ""}`, errors.length === 0);
 await browser.close();

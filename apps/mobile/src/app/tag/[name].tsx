@@ -11,7 +11,7 @@ import { ShareLink } from "@/components/ShareLink";
 import { TagForm } from "@/components/TagForm";
 import { Tagged } from "@/components/Tagged";
 import { TextLink } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, isGone } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { plural } from "@/lib/format";
 import { whatFor } from "@/lib/tags";
@@ -54,7 +54,7 @@ export default function TagScreen() {
         {page.error ? (
           <View style={styles.section}>
             <Text style={styles.problem}>{page.error.message}</Text>
-            <TextLink label="Try again" onPress={() => void page.refetch()} />
+            {isGone(page.error) ? null : <TextLink label="Try again" onPress={() => void page.refetch()} />}
           </View>
         ) : null}
         {page.data && userId ? (

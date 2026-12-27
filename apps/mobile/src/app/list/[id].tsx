@@ -16,7 +16,7 @@ import { SameName } from "@/components/SameName";
 import { Tagged } from "@/components/Tagged";
 import { ThingPicker } from "@/components/ThingPicker";
 import { TextLink } from "@/components/ui";
-import { ApiError, api } from "@/lib/api";
+import { ApiError, api, isGone } from "@/lib/api";
 import { type DraftThing, toNewThing } from "@/lib/draftThing";
 import { type Facet, toggled } from "@/lib/facets";
 import { today } from "@/lib/format";
@@ -62,7 +62,7 @@ export default function ListScreen() {
         {page.error ? (
           <View style={styles.section}>
             <Text style={styles.problem}>{page.error.message}</Text>
-            <TextLink label="Try again" onPress={() => void page.refetch()} />
+            {isGone(page.error) ? null : <TextLink label="Try again" onPress={() => void page.refetch()} />}
           </View>
         ) : null}
         {page.data ? <ListPage key={id} list={page.data} theme={theme} onGrow={bringUp} onDeleted={() => (hasBack ? router.back() : router.replace("/lists"))} /> : null}

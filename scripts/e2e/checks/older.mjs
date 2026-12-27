@@ -5,7 +5,7 @@ const [base, email, logFile, shots] = process.argv.slice(2);
 const { browser, page } = await open({ base, email, logFile });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
-page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+page.on("console", (m) => { if (m.type() === "error") errors.push(`${m.text()} ${m.location().url}`); });
 let shotAt = 0;
 await page.setViewportSize({ width: 430, height: 1100 });
 const shot = async (name) => { await page.waitForTimeout(150); await page.screenshot({ path: `${shots}/${900 + shotAt++}-${name}.png` }); };
@@ -134,14 +134,11 @@ await seen("Does #rainy fit this older entry?");
 await link("Open the tag rainy").click();
 await button("Change the tag rainy").click();
 await box("Name").fill("Rain watching");
-const wrongName = errors.length;
 await button("Save").click();
 say("with another name it is still offered", await until(() => path() === "/tag/Rain watching") && await seen("Does #Rain watching fit this older entry?"));
 await page.goBack();
 say("and among the questions it has that name, and no other", await until(() => path() === "/questions") && await seen("Does #Rain watching fit this older entry?") && await gone("Does #rainy fit"));
 await shot("older-renamed");
-// The page with the questions was still open behind it, and may have asked for the old name once.
-errors.splice(wrongName, errors.length, ...errors.slice(wrongName).filter((one) => !one.includes("404")));
 await button("Put Rain watching on none of these").click();
 await seen("None of them got #Rain watching.");
 await page.goto(`${base}/tag/gift`, { waitUntil: "networkidle" });
@@ -176,7 +173,9 @@ await page.emulateMedia({ colorScheme: "dark" });
 await shot("older-dark");
 await page.emulateMedia({ colorScheme: "light" });
 
-say("no errors in the page", errors.length === 0, errors.join(" | "));
+// The page with the questions was still open behind the tag's, and may have asked for its old name once.
+const real = errors.filter((one) => !/404.*\/api\/tags\/rainy\b/.test(one));
+say("no errors in the page", real.length === 0, real.join(" | "));
 console.log(failed === 0 ? "all ok" : `${failed} failed`);
 await browser.close();
 process.exit(failed === 0 ? 0 : 1);

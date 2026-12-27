@@ -119,6 +119,9 @@ describe("lists", () => {
     expect((await send("PUT", `/api/lists/${id}`, { name: "x\u0000" })).status).toBe(400);
     expect((await send("PUT", "/api/lists/one", { name: "x" })).status).toBe(400);
     expect((await ctx.get("/api/lists")).status).toBe(401);
+    // An address that can be nobody's leads to nothing, like that of a list that is gone.
+    expect(await refusal(ctx.get("/api/lists/whenever", { cookie }))).toEqual({ status: 404, error: "No such list." });
+    expect(await refusal(ctx.get("/api/things/whenever", { cookie }))).toEqual({ status: 404, error: "Nothing here." });
   });
 
   it("belong to one person", async () => {

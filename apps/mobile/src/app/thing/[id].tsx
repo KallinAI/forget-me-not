@@ -12,7 +12,7 @@ import { ThingForm } from "@/components/ThingForm";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
-import { api } from "@/lib/api";
+import { api, isGone } from "@/lib/api";
 import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
@@ -93,7 +93,7 @@ export default function ThingScreen() {
         {page.error ? (
           <View style={styles.card}>
             <Text style={styles.problem}>{page.error.message}</Text>
-            <TextLink label="Try again" onPress={() => void page.refetch()} />
+            {isGone(page.error) ? null : <TextLink label="Try again" onPress={() => void page.refetch()} />}
           </View>
         ) : null}
         {/* Another one starts afresh, with nothing typed or open from the one before. */}
