@@ -4,6 +4,8 @@ import * as Location from "expo-location";
 /**
  * Where the phone is, if it already has permission and can tell quickly.
  * Never asks, never throws and never takes long: location is a bonus on a note.
+ * That goes for Google's own question about Location Accuracy too. It lies over
+ * the page, and a recording stops under it.
  */
 export async function currentLocation(): Promise<NoteLocation | null> {
   try {
@@ -13,7 +15,7 @@ export async function currentLocation(): Promise<NoteLocation | null> {
     const fix =
       recent ??
       (await Promise.race([
-        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+        Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: false }),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
       ]));
     if (!fix) return null;
