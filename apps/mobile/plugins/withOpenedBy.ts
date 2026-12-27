@@ -11,16 +11,23 @@ import { CodeGenerator, type ConfigPlugin, withMainActivity } from "expo/config-
  * it goes in the place of the first. The icon brings nothing of its own.
  *
  * Something shared that was neither saved nor discarded is still there.
+ *
+ * Back closes a window that a button of the widget or a link has opened, but
+ * Android takes its time over that. For whatever opens the app within that
+ * second, React Native would still look at the window before, and open what that
+ * one was opened with. So it lets go of it first.
  */
 const IMPORTS = `import android.content.Intent
 import android.net.Uri
 import androidx.core.os.BundleCompat
+import com.facebook.react.ReactApplication
 import expo.modules.sharing.SharingSingleton`;
 
 const ON_CREATE = `    if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
       intent = savedInstanceState?.let { BundleCompat.getParcelable(it, "shared", Intent::class.java) } ?: Intent(Intent.ACTION_MAIN)
     }
-    SharingSingleton.intent = null`;
+    SharingSingleton.intent = null
+    (application as ReactApplication).reactHost?.onHostDestroy()`;
 
 const METHODS = `  override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
