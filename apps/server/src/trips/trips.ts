@@ -8,7 +8,7 @@ import { days, entries, entryLinks, entryPhotos, things } from "../db/schema.ts"
 import { isOneOf, photoRefOf } from "../queries.ts";
 import { tagEntries } from "../tags.ts";
 import { type Told, tripsIn, type Where } from "./find.ts";
-import { baseIn, isSpokenOfAsTown, saysHome, waysIn } from "./words.ts";
+import { baseIn, isBackIn, isSpokenOfAsTown, saysHome, waysIn } from "./words.ts";
 
 /**
  * Trips in your log that you have not said anything about: what each entry says
@@ -39,8 +39,9 @@ interface Place {
 
 /** What each entry with a date says about where you were, from the first to the last. */
 export async function toldIn(db: DbOrTx, ownerId: string, since?: string): Promise<{ told: Told[]; settled: Set<string> }> {
-  const { rows } = await db.execute<{ id: string; date: string; isFromTrips: boolean; tags: string[]; places: string[]; words: string | null; spots: [latitude: number, longitude: number, count: number][] }>(sql`
+  const { rows } = await db.execute<{ id: string; date: string; written: number; isFromTrips: boolean; tags: string[]; places: string[]; words: string | null; spots: [latitude: number, longitude: number, count: number][] }>(sql`
     select e.id, to_char(e.day, 'YYYY-MM-DD') as date,
+      extract(epoch from coalesce((select min(n.captured_at) from entry_sources s join notes n on n.id = s.note_id where s.entry_id = e.id), e.created_at))::float8 as written,
       e.source in (${PHOTOS_SOURCE}, ${TIMELINE_SOURCE}) or exists (
         select 1 from entry_sources s join photo_groups g on g.note_id = s.note_id where s.entry_id = e.id and g.town is not null) as "isFromTrips",
       coalesce((select json_agg(t.name) from taggings g join tags t on t.id = g.tag_id where g.target_type = 'entry' and g.target_id = e.id), '[]') as tags,
@@ -91,16 +92,17 @@ export async function toldIn(db: DbOrTx, ownerId: string, since?: string): Promi
   const onMap = ({ name, category, latitude, longitude, region, country }: Place): Where[] =>
     latitude === undefined || longitude === undefined ? [] : category === "city" ? [{ name, region: region ?? null, country: country ?? null, center: { latitude, longitude } }] : spotAt(latitude, longitude);
 
-  const told = rows.map(({ id, date, isFromTrips, tags: its, places: at, words, spots }): Told => {
+  const told = rows.map(({ id, date, written, isFromTrips, tags: its, places: at, words, spots }): Told => {
     const there = at.flatMap((place) => places.get(place) ?? []);
-    const onTheWay = { isHomeward: words !== null && saysHome(words, its), ways: waysIn(words ?? "") };
+    const onTheWay = { isBack: there.some(({ id: place, name, category }) => (category === "city" || named.has(place)) && isBackIn(words ?? "", name)), isHomeward: words !== null && saysHome(words, its), ways: waysIn(words ?? "") };
     const away = isFromTrips ? there.filter(({ category }) => category === "city").flatMap(onMap) : [];
-    if (away.length > 0) return { id, date, away, at: [], named: [], base: [], ...onTheWay, tags: its };
+    if (away.length > 0) return { id, date, written, away, at: [], named: [], base: [], ...onTheWay, tags: its };
     const byName = there.filter((place) => onMap(place).length === 0 && named.has(place.id));
     const meanings = (some: readonly Place[]) => some.map((place) => named.get(place.id) ?? []).filter((all) => all.length > 0);
     return {
       id,
       date,
+      written,
       away: [],
       at: [...there.flatMap(onMap), ...townsAt(spots)],
       named: meanings(byName),

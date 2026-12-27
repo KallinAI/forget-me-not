@@ -24,6 +24,8 @@ export interface Where extends Town {
 export interface Told {
   id: string;
   date: string;
+  /** When it was written, in seconds, to tell what was before the way home from what was after it. */
+  written: number;
   /** Towns away from where you lived then, as the import of your photos or your Timeline found. */
   away: Where[];
   /** Spots on the map: one of your places, a photo, the phone when you wrote the note. */
@@ -32,6 +34,8 @@ export interface Told {
   named: Where[][];
   /** Those of them you set out from or came back to: "Chicago to Madison", "train back to Chicago". */
   base: Where[][];
+  /** It tells of the way back to a town it names: "flew back to Lisbon". */
+  isBack: boolean;
   /** It says that you came home from somewhere. Maybe, when that could be from work. */
   isHomeward: boolean | "maybe";
   /** How you got around: "car". */
@@ -46,7 +50,7 @@ export interface Trip {
   to: string;
   /** Where you were, the most days first. */
   towns: string[];
-  /** All the entries of these days, but for the ones at home. */
+  /** All the entries of these days, but for what was at home. The way back belongs to it. */
   entries: string[];
 }
 
@@ -60,6 +64,8 @@ const HOME_SHARE = 0.5;
 const GAP = 2;
 const SAME_TOWN_GAP = 4;
 const DRIVE_HOME_GAP = 1;
+/** What is written this many seconds after the way home is from that evening. Later than that it may be about any part of the day. */
+const THAT_EVENING = 18 * 60 * 60;
 /** Somewhere you go more often than this in a year, a weekend is no trip. A longer stay is one. */
 const OFTEN = 6;
 const LONG_STAY = 5;
@@ -122,9 +128,16 @@ export function tripsIn(told: readonly Told[], settled: ReadonlySet<string>, tod
   const runs = runsIn(days).map((run) => {
     const [first] = run.days;
     const last = run.days.at(-1) ?? first;
-    const its = told.filter(({ id, date }) => {
-      const place = places.get(id);
-      return date >= first.date && date <= last.date && !(place?.isHome && place.away.length === 0);
+    const isWayHome = ({ isBack, isHomeward }: Told) => isBack || isHomeward === true;
+    const isAway = ({ id }: Told) => places.get(id)?.away.length !== 0;
+    const isAtHome = (one: Told) => places.get(one.id)?.isHome === true && !isAway(one);
+    const homeSince = Math.min(...told.filter((one) => one.date === last.date && (isWayHome(one) || isAtHome(one))).map(({ written }) => written));
+    const isAfterwards = ({ written }: Told) => written > homeSince && written <= homeSince + THAT_EVENING;
+    const its = told.filter((one) => {
+      if (one.date < first.date || one.date > last.date) return false;
+      if (isAtHome(one)) return one.date === last.date && isWayHome(one);
+      // What does not say where it was is part of it, until you were home again.
+      return one.date < last.date || isAway(one) || isWayHome(one) || !isAfterwards(one);
     });
     return { ...run, from: first.date, to: last.date, entries: its, towns: townsOf(run.days) };
   });

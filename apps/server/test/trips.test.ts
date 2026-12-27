@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Told, tripsIn, type Where } from "../src/trips/find.ts";
-import { baseIn, saysHome, waysIn } from "../src/trips/words.ts";
+import { baseIn, isBackIn, saysHome, waysIn } from "../src/trips/words.ts";
 
 /** Trips found by rules alone, in made-up years. What is right for each was written down before there was a rule. */
 
@@ -71,7 +71,7 @@ const plus = (date: string, days: number) => new Date(Date.parse(date) + days * 
  * "2018-11-03..05" is each of these days, "photos Duluth" an entry of the photo import there, "at Chicago" one with a spot on the map,
  * "said Duluth" one with the name alone, "said Madison from Chicago" one that also says where you set out from, "back Chicago" where you came back to,
  * "home" that you came home, and "home by car" what is said of every evening too. "home Chicago by car" is said when you are there.
- * "said Duluth by car" is how you got there.
+ * "said Duluth by car" is how you got there, and "returned Chicago" the way back to a town that is on the map. They are written in this order.
  */
 function life(...lines: (Line | Line[])[]): Told[] {
   return lines
@@ -92,9 +92,11 @@ function life(...lines: (Line | Line[])[]): Told[] {
         id: `entry ${(made += 1)}`,
         date,
         away: how === "photos" ? [town(name)] : [],
-        at: how === "at" || (how === "home" && name) ? [town(name)] : [],
+        written: made,
+        at: how === "at" || how === "returned" || (how === "home" && name) ? [town(name)] : [],
         named: [...(how === "said" ? [called(name)] : []), ...(base ? [called(base)] : [])],
         base: base ? [called(base)] : [],
+        isBack: how === "back" || how === "returned",
         isHomeward: how === "home" && (way === undefined || "maybe"),
         ways: way === undefined ? [] : [way],
         tags,
@@ -223,6 +225,20 @@ describe("coming home", () => {
     expect(found(life(CHICAGO_2018, ["2018-11-03..04", "at Duluth"], ["2018-11-05", "home"], ["2018-11-05", "at Chicago"]))).toEqual(["Duluth 2018 | 2018-11-03 to 2018-11-05 | 3 | Duluth"]);
   });
 
+  it("is part of it, and what you did at home that evening is not", () => {
+    // A last swim, the way back, and then the laundry.
+    const last = (...lines: Line[]) => life(CHICAGO_2018, ["2018-11-03..04", "at Duluth"], ["2018-11-05", "at Duluth"], ...lines);
+    expect(found(last(["2018-11-05", "returned Chicago"], ["2018-11-05"], ["2018-11-05"]))).toEqual(["Duluth 2018 | 2018-11-03 to 2018-11-05 | 4 | Duluth"]);
+    expect(found(last(["2018-11-05", "home Chicago"], ["2018-11-05"]))).toEqual(["Duluth 2018 | 2018-11-03 to 2018-11-05 | 4 | Duluth"]);
+    expect(found(last(["2018-11-05", "at Chicago"], ["2018-11-05"]))).toEqual(["Duluth 2018 | 2018-11-03 to 2018-11-05 | 3 | Duluth"]);
+    // What was written before that was still on the way.
+    expect(found(last(["2018-11-05"], ["2018-11-05", "returned Chicago"]))).toEqual(["Duluth 2018 | 2018-11-03 to 2018-11-05 | 5 | Duluth"]);
+    // Out of a file all of them come at once, and what you add days later may be about the morning. Neither says which was first.
+    const lines = last(["2018-11-05", "returned Chicago"], ["2018-11-05"]);
+    expect(found(lines.map((one) => ({ ...one, written: 0 })))).toEqual(["Duluth 2018 | 2018-11-03 to 2018-11-05 | 5 | Duluth"]);
+    expect(found(lines.map((one, at) => ({ ...one, written: one.written + (at === lines.length - 1 ? 3 * 86_400 : 0) })))).toEqual(["Duluth 2018 | 2018-11-03 to 2018-11-05 | 5 | Duluth"]);
+  });
+
   it("ends it, so what comes after is another one", () => {
     expect(found(life(CHICAGO_2018, ["2018-06-01..02", "at Denver"], ["2018-06-03", "home"], ["2018-06-04..05", "at Santa Fe"]))).toEqual([
       "Santa Fe 2018 | 2018-06-04 to 2018-06-05 | 2 | Santa Fe",
@@ -299,6 +315,9 @@ describe("the words for it", () => {
     expect(base("Train back to Chicago, laundry")).toEqual(["Chicago"]);
     expect(base("Back in Lisbon, lazy day")).toEqual(["Lisbon"]);
     expect(base("Drove from O'Fallon to Madison")).toEqual(["O'Fallon"]);
+    // Coming back somewhere is not setting out from there.
+    expect(isBackIn("Flew back to Lisbon, two suitcases heavier", "Lisbon")).toBe(true);
+    expect(isBackIn("Road trip day one: Chicago to Madison", "Chicago")).toBe(false);
     for (const words of ["Drove to Madison", "Home from Lisbon", "Dinner in Chicago", "Dinner in Chicago to celebrate", "Flew back from Lisbon"]) expect(base(words), words).toEqual([]);
   });
 });

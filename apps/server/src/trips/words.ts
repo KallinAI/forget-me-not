@@ -27,8 +27,11 @@ const WAYS: Record<string, RegExp> = { car: /\b(?:drove|drive|driving|road trip)
 /** How you got around: whoever drove there is on the way back with "the drive home". */
 export const waysIn = (words: string) => Object.keys(WAYS).filter((way) => WAYS[way]?.test(words));
 
+/** You came back there: "flew back to Lisbon". */
+export const isBackIn = (words: string, name: string) => new RegExp(`(?<!\\p{L})back (?:to|in|at) (?:the )?${literally(name)}(?!\\p{L})`, "iu").test(words);
+
 /** Whether a town is where you set out from ("Chicago to Madison") or came back to ("train back to Chicago"). Most often that is home. */
 export const baseIn = (words: string, name: string) =>
-  new RegExp(`(?<!\\p{L})back (?:to|in|at) (?:the )?${literally(name)}(?!\\p{L})`, "iu").test(words) ||
+  isBackIn(words, name) ||
   // By its capital, or "dinner in Chicago to celebrate" would lead to a town called Celebrate.
   new RegExp(`(?<!\\p{L})(?<!(?:[Hh]ome|[Bb]ack) from )${literally(name)}(?: up| down| over| out)? to (?:the )?\\p{Lu}`, "u").test(words);
