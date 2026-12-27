@@ -321,3 +321,56 @@ describe("on this day", () => {
     expect((await ctx.get("/api/log/on-this-day?date=today", { cookie })).status).toBe(400);
   });
 });
+
+describe("words that stand for more than themselves", () => {
+  let third: string;
+  const found = async (q: string, more: Record<string, string> = {}) => titles(await search({ q, ...more }, third));
+
+  beforeAll(async () => {
+    await createUser(ctx.db, { email: "third@example.com", name: "Third" });
+    third = await ctx.login("third@example.com");
+    const book = randomUUID();
+    await save({ date: "2024-12-14", title: "Wrapped the last of it", body: "On the eve of the school concert, and Christmas is done early for once." }, third);
+    await save({ date: "2024-12-24", title: "Tamales at Marisol's" }, third);
+    await save({ date: "2024-12-25", title: "Pancakes and a card game" }, third);
+    await save({ date: "2024-12-25", title: "Finished Piranesi", newThings: [{ id: book, kind: "work", name: "Piranesi", data: { medium: "book" } }], links: [{ thingId: book, role: "read", detail: { progress: "finished" } }] }, third);
+    await save({ date: "2024-12", title: "Snowed in for days" }, third);
+    await save({ date: "2023-12-26", title: "Slept in" }, third);
+    await save({ date: "2023-11-23", title: "Too much pie" }, third);
+    await save({ date: "2025-01-01", title: "Jumped in the lake" }, third);
+    await save({ date: "2022-12-12", title: "Hats for New Year's Eve" }, third);
+    await save({ date: "2022-12-05", title: "A dress for new years eve" }, third);
+    await save({ date: "2022-11-30", title: "Eve starts her new job next year" }, third);
+    await save({ date: "2022-08-03", title: "Ran to the pier" }, third);
+    await save({ date: "2022-08-05", title: "Morning run" }, third);
+    await save({ date: "2022-08-06", title: "Swam across the bay" }, third);
+    await save({ date: "2022-08-07", title: "The children caught a crab" }, third);
+  });
+
+  it("finds what was on a holiday, also where nobody wrote that it was one", async () => {
+    const christmas = ["Pancakes and a card game", "Tamales at Marisol's", "Wrapped the last of it"];
+    expect(await found("christmas")).toEqual(christmas);
+    expect(await found("Xmas")).toEqual(christmas);
+    // A book you finished that day is no Christmas, and half a word is no holiday yet.
+    expect(await found("christm")).toEqual(["Wrapped the last of it"]);
+    expect(await found("christmas eve")).toEqual(["Tamales at Marisol's"]);
+    expect(await found("card christmas")).toEqual(["Pancakes and a card game"]);
+    expect(await found("christmas", { year: "2023" })).toEqual([]);
+    expect(await found("thanksgiving")).toEqual(["Too much pie"]);
+    expect(await found("new year's day")).toEqual(["Jumped in the lake"]);
+    expect((await (await ctx.get("/api/log/all?q=christmas", { cookie: third })).json()) as LogAllDTO).toMatchObject({ entries: [{ date: "2024-12-25" }, { date: "2024-12-24" }, { date: "2024-12-14" }] });
+  });
+
+  it("finds the name of one however it is written, with its words next to each other", async () => {
+    const eve = ["Jumped in the lake", "Hats for New Year's Eve", "A dress for new years eve"];
+    for (const q of ["New Year's Eve", "new years eve", "nye", "new year’s eve"]) expect([q, await found(q)]).toEqual([q, eve]);
+    expect(await found("new year's")).toEqual(eve);
+    expect(await found("hats new year's eve")).toEqual(["Hats for New Year's Eve"]);
+  });
+
+  it("knows the forms of a word that have other letters", async () => {
+    for (const q of ["run", "ran", "running", "runs"]) expect([q, await found(q)]).toEqual([q, ["Morning run", "Ran to the pier"]]);
+    for (const q of ["swim", "swimming", "swum"]) expect([q, await found(q)]).toEqual([q, ["Swam across the bay"]]);
+    for (const q of ["child", "catch", "catching a crab"]) expect([q, await found(q)]).toEqual([q, ["The children caught a crab"]]);
+  });
+});

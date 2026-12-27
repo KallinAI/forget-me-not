@@ -1,17 +1,18 @@
-import { type AnswerDTO, type AskRequest, type ContactMedium, type Deed, type EntryDTO, type InShort, type LinkRole, type ThingHit, type ThingKind, type ThingSummary, UNKNOWN_DATE, type WorkMedium } from "@forget-me-not/schema";
-import { and, asc, countDistinct, eq, exists, inArray, or, type SQL, sql } from "drizzle-orm";
+import { type AnswerDTO, type AskRequest, type ContactMedium, daysBetween, type Deed, type EntryDTO, holidayIn, type InShort, type LinkRole, type PersonData, type ThingHit, type ThingKind, type ThingSummary, UNKNOWN_DATE, type WorkMedium } from "@forget-me-not/schema";
+import { and, asc, countDistinct, eq, exists, inArray, not, or, type SQL, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { answerFromLists } from "./answerLists.ts";
 import { answerFromTag, tagsToAsk } from "./answerTags.ts";
-import { readAskedTag, saysAll } from "./assist/askedTags.ts";
+import { aroundHoliday, readAskedTag, saysAll } from "./assist/askedTags.ts";
 import { words } from "./assist/match.ts";
 import type { Assistant } from "./assist/provider.ts";
-import { type Asked, type NamedInLog, readQuestion, within } from "./assist/question.ts";
+import { A_WEEK, type Asked, type NamedInLog, readQuestion, within } from "./assist/question.ts";
 import { alsoCalled } from "./connect/towns.ts";
 import type { Db } from "./db/client.ts";
-import { entries, entryLinks, things } from "./db/schema.ts";
+import { entries, entryLinks, entrySources, notes, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
 import { hydrateEntries, isOneOf, newestFirst, thingHits } from "./queries.ts";
-import { entriesSaying, entriesTagged, lookFor } from "./search.ts";
+import { entriesSaying, entriesTagged, lookFor, wasOn } from "./search.ts";
 
 /**
  * Answers a question about the log. A model reads the question and says what to
@@ -83,13 +84,26 @@ interface Name {
   things: LogName[];
 }
 
-/** A question for the log, asked of all of it or only of what has one of these tags. */
-type InLog = Asked & { tags?: readonly string[] };
+/** One way to ask the log what was asked. */
+type InLog = Asked & {
+  /** Only of what has one of these tags. */
+  tags?: readonly string[];
+  /** Whether the holiday in it stands for what was on it, in any year, for what says its name, or for either. */
+  holidayBy?: "day" | "name" | "either";
+  /** The day that the holiday is called after, which goes before the others that belong to it. */
+  itsDay?: string;
+  /** Only of what is exercise, or of what nobody has read yet. */
+  onlyExercise?: boolean;
+  /** Whoever is named may also only come up. */
+  mentioned?: boolean;
+  /** An entry need not show that it was done. */
+  anyDeed?: boolean;
+};
 
 /** How an entry has to be linked to a thing of this kind for what was asked: seen, eaten, watched. */
-function howLinked(kind: ThingKind, did: Deed): SQL {
+function howLinked(kind: ThingKind, { did, mentioned }: InLog): SQL {
   const leaves = LEAVES[did];
-  const roles = inArray(entryLinks.role, [...(leaves?.kind === kind ? leaves.roles : ROLES[kind])]);
+  const roles = inArray(entryLinks.role, [...(leaves?.kind === kind ? leaves.roles : ROLES[kind]), ...(kind === "person" && mentioned ? (["mentioned"] as const) : [])]);
   // Eating or going somewhere with someone is not done over the phone.
   const media: readonly ContactMedium[] | undefined = leaves?.media ?? (did === "anything" ? undefined : ["in_person", "unknown"]);
   if (kind !== "person" || !media) return roles;
@@ -97,16 +111,26 @@ function howLinked(kind: ThingKind, did: Deed): SQL {
 }
 
 /** The kind of thing that what you thought of it, how far you got or what sort of work it is belongs to. Null for a reaction to anything at all. */
-function kindJudged({ workMedium, progress, names, show, did }: Asked): ThingKind | null {
-  if (workMedium || progress) return "work";
+function kindJudged({ workMedium, progress, underWay, names, show, did }: Asked): ThingKind | null {
+  if (workMedium || progress || underWay) return "work";
   const named = names.map((name) => name.kind);
   const about = named.includes("dish") ? "dish" : named.includes("work") ? "work" : (KIND_SHOWN[show] ?? LEAVES[did]?.kind ?? null);
   return about === "person" ? null : about;
 }
 
+/** You had not got to the end of it by then, and have not since. */
+function notDoneSince(): SQL {
+  const [later, its] = [alias(entries, "later"), alias(entryLinks, "its")];
+  const over = sql`${later.day} + case ${later.datePrecision} when 'year' then interval '1 year' when 'month' then interval '1 month' else interval '1 day' end`;
+  return sql`not exists (
+    select 1 from ${entryLinks} as "its" join ${entries} as "later" on ${later.id} = ${its.entryId}
+    where ${its.thingId} = ${entryLinks.thingId} and ${later.status} = 'confirmed' and ${its.detail} ->> 'progress' in ('finished', 'abandoned') and (${later.day} is null or ${over} > ${entries.day}))`;
+}
+
 /** A link with the reaction and progress asked for. Undefined when neither was. */
-function judged({ reaction, progress, want, did }: Asked): SQL | undefined {
+function judged({ reaction, progress, underWay, want, did }: Asked): SQL | undefined {
   return and(
+    underWay ? and(sql`${entryLinks.detail} ->> 'progress' in ('started', 'continued')`, notDoneSince()) : undefined,
     // What you loved you also liked.
     reaction ? inArray(sql`${entryLinks.detail} ->> 'reaction'`, reaction === "liked" ? ["liked", "loved"] : [reaction]) : undefined,
     progress ? sql`${entryLinks.detail} ->> 'progress' = ${progress}` : undefined,
@@ -123,32 +147,46 @@ const ofSort = ({ workMedium }: Asked): SQL | undefined => (workMedium ? sql`${t
  * nothing it was done with. "What did I eat with Dana" wants the entries that
  * have something eaten in them.
  */
-function mustShowDeed({ did, show, words: looked }: Asked, names: readonly Name[]): boolean {
+function mustShowDeed({ did, show, exercise, words: looked }: Asked, names: readonly Name[]): boolean {
   const kind = LEAVES[did]?.kind;
   if (!kind || names.some((name) => name.kind === kind)) return false;
   const atPlace = names.some((name) => name.kind === "place");
-  // "Went hiking" says nothing about a place.
-  if (did === "went") return looked.length === 0;
+  // "Went hiking" says nothing about a place, and neither does "went for a run".
+  if (did === "went") return looked.length === 0 && !exercise;
   // A dinner counts as eating there, whether or not the dish was written down.
   if (kind === "dish" && atPlace && show === "entries") return false;
   // "When did I last see the lighthouse" is not about company.
   return !(did === "saw" && atPlace && show !== "people");
 }
 
+/**
+ * What says that it was exercise. "The dryer ran all night" does not, once it
+ * has been read, and what nobody has read yet goes by its words alone.
+ */
+function isExercise(db: Db, ownerId: string, { words: looked }: InLog): SQL | undefined {
+  const tagged = entriesTagged(ownerId, "exercise");
+  if (looked.length === 0) return tagged;
+  const wasRead = exists(db.select({ id: notes.id }).from(entrySources).innerJoin(notes, eq(notes.id, entrySources.noteId)).where(and(eq(entrySources.entryId, entries.id), eq(notes.readState, "done"))));
+  const isAboutAWork = exists(db.select({ id: entryLinks.id }).from(entryLinks).innerJoin(things, eq(things.id, entryLinks.thingId)).where(and(eq(entryLinks.entryId, entries.id), eq(things.kind, "work"))));
+  return or(tagged, and(not(wasRead), not(isAboutAWork)));
+}
+
 /** The condition an entry has to meet to be part of the answer. */
-function fits(db: Db, ownerId: string, asked: InLog, names: readonly Name[], today: string, withDeed: boolean): SQL | undefined {
+function fits(db: Db, ownerId: string, asked: InLog, names: readonly Name[], today: string): SQL | undefined {
   const linked = (kind: ThingKind | null, ...how: (SQL | undefined)[]) =>
     exists(
       db
         .select({ id: entryLinks.id })
         .from(entryLinks)
         .innerJoin(things, eq(things.id, entryLinks.thingId))
-        .where(and(eq(entryLinks.entryId, entries.id), kind ? and(eq(things.kind, kind), howLinked(kind, asked.did)) : undefined, ...how)),
+        .where(and(eq(entryLinks.entryId, entries.id), kind ? and(eq(things.kind, kind), howLinked(kind, asked)) : undefined, ...how)),
     );
   const judgement = and(judged(asked), ofSort(asked));
   const about = judgement ? kindJudged(asked) : null;
-  const deed = withDeed && mustShowDeed(asked, names) ? (LEAVES[asked.did]?.kind ?? null) : null;
+  const deed = !asked.anyDeed && mustShowDeed(asked, names) ? (LEAVES[asked.did]?.kind ?? null) : null;
   const look = lookFor(asked.words.join(" "), { typing: false });
+  const { holiday, holidayBy } = asked;
+  const itsName = holiday && lookFor(holiday.said, { typing: false });
   // The log goes up to today, so a span that does has no end. Otherwise "this year" would leave out what is only known to be from this year.
   const until = asked.to !== null && asked.to < today ? asked.to : null;
   return and(
@@ -159,6 +197,8 @@ function fits(db: Db, ownerId: string, asked: InLog, names: readonly Name[], tod
     deed && deed !== about ? linked(deed) : undefined,
     look ? entriesSaying(db, ownerId, look) : undefined,
     asked.tags ? or(...asked.tags.map((tag) => entriesTagged(ownerId, tag))) : undefined,
+    asked.onlyExercise ? isExercise(db, ownerId, asked) : undefined,
+    holiday && holidayBy ? or(holidayBy === "name" ? undefined : wasOn(entries, holiday), holidayBy !== "day" && itsName ? entriesSaying(db, ownerId, itsName) : undefined) : undefined,
     // What has no date is in no span of time.
     asked.from ? sql`${entries.day} >= ${asked.from}` : undefined,
     // A month or a year counts when all of it lies inside the span.
@@ -168,15 +208,53 @@ function fits(db: Db, ownerId: string, asked: InLog, names: readonly Name[], tod
   );
 }
 
-/** The ways to ask, the closest to the question first. The next is only tried when nothing was found. */
-function attempts(asked: InLog, names: readonly Name[]): { asked: InLog; withDeed: boolean }[] {
+/**
+ * A holiday is what was on its days. Where nothing was, it is what says its
+ * name: the dinner that was late, the costumes for Halloween. Those give no date
+ * and no number, because that was not it.
+ */
+function byHoliday(asked: InLog): InLog[] {
+  const { holiday, want } = asked;
+  if (!holiday) return [asked];
+  // The day that was read is the one a model was told of, and only as good as that. A span of years is what was asked for.
+  const isDay = asked.from !== null && asked.to !== null && daysBetween(asked.from, asked.to) < A_WEEK;
+  const free: InLog = holiday.yearSaid || isDay ? { ...asked, from: null, to: null } : asked;
+  if (holiday.isName) return [{ ...free, ...(holiday.year === null ? {} : aroundHoliday(holidayIn(holiday, holiday.year).date)), holidayBy: "name" }];
+  // The first time is not to be looked for in the latest year.
+  const year = holiday.yearSaid || want !== "first" ? holiday.year : null;
+  if (year === null) return want === "list" ? [{ ...free, holidayBy: "either" }] : [{ ...free, holidayBy: "day" }, { ...free, holidayBy: "name", want: "list" }];
+  const { date, from, to } = holidayIn(holiday, year);
+  const around = aroundHoliday(date);
+  return [
+    { ...free, from, to, itsDay: date },
+    // "When were we last there on the Fourth of July" may be years ago.
+    ...(want === "last" && !holiday.yearSaid ? [{ ...free, holidayBy: "day" as const }] : []),
+    { ...free, from: around.from, to: holiday.yearSaid ? around.to : null, holidayBy: "name", want: "list" },
+  ];
+}
+
+/** Without the tag it may be the dryer that ran, and that is no number of runs. */
+const byExercise = (asked: InLog): InLog[] =>
+  asked.exercise ? [{ ...asked, onlyExercise: true }, ...(asked.words.length > 0 ? [{ ...asked, want: "list" as const }] : [])] : [asked];
+
+/** What you have begun and not finished, or else the last there was. */
+const byProgress = (asked: InLog): InLog[] => (asked.underWay ? [{ ...asked, want: "list" }, { ...asked, underWay: false, want: "last" }] : [asked]);
+
+function byMeal(asked: InLog): InLog[] {
   const firm = asked.words.filter((word) => !MEALS.has(word));
-  const readings = firm.length < asked.words.length ? [asked, { ...asked, words: firm }] : [asked];
-  return readings.flatMap((reading) => [
-    { asked: reading, withDeed: true },
-    // Without anything else to go by, that would be every entry there is.
-    ...(mustShowDeed(reading, names) && (names.length > 0 || reading.words.length > 0) ? [{ asked: reading, withDeed: false }] : []),
-  ]);
+  return firm.length < asked.words.length ? [asked, { ...asked, words: firm }] : [asked];
+}
+
+/** The ways to ask, the closest to the question first. The next is only tried when nothing was found. */
+function attempts(asked: InLog, names: readonly Name[]): InLog[] {
+  if (asked.ofPerson) return [{ ...asked, want: "list", show: "people", did: "anything", mentioned: true, words: asked.ofPerson === "birthday" ? ["birthday"] : [] }];
+  // Without anything else to go by, that would be every entry there is.
+  const byDeed = (reading: InLog): InLog[] =>
+    mustShowDeed(reading, names) && (names.length > 0 || reading.words.length > 0 || reading.holiday) ? [reading, { ...reading, anyDeed: true }] : [reading];
+  const byDay = (reading: InLog): InLog[] => (reading.itsDay && reading.from !== reading.to ? [{ ...reading, from: reading.itsDay, to: reading.itsDay }, reading] : [reading]);
+  // "What did Dana say about the trip" may be in an entry where she only comes up.
+  const comesUp = asked.did === "anything" && asked.show === "entries" && names.some(({ kind }) => kind === "person");
+  return [asked, ...(comesUp ? [{ ...asked, want: "list" as const, mentioned: true }] : [])].flatMap(byHoliday).flatMap(byProgress).flatMap(byExercise).flatMap(byMeal).flatMap(byDeed).flatMap(byDay);
 }
 
 const summary = ({ id, kind, name }: ThingSummary): ThingSummary => ({ id, kind, name });
@@ -185,7 +263,7 @@ const summary = ({ id, kind, name }: ThingSummary): ThingSummary => ({ id, kind,
 export async function answerAsked(db: Db, assistant: Assistant, ownerId: string, { question, today }: AskRequest): Promise<AnswerDTO> {
   const [log, lists, tags] = await Promise.all([namesInLog(db, ownerId), listLists(db, ownerId), tagsToAsk(db, ownerId)]);
   const reading = await readQuestion(assistant, { question, today, log, lists });
-  const about = await readAskedTag(assistant, question, tags, reading);
+  const about = reading.ofPerson ? null : await readAskedTag(assistant, question, tags, reading);
   const tagged = about && (await answerFromTag(db, ownerId, about, reading, (kind, name) => goingBy(log, { kind, name }), today));
   if (tagged && tagged.missing.length === 0) return tagged.answer;
   const usual = await answerReading(db, ownerId, reading, log, today);
@@ -216,43 +294,58 @@ export async function answerReading(db: Db, ownerId: string, reading: Asked, log
   const order = earliest ? [sql`${entries.day} asc nulls last`, ...newestFirst.slice(1, 3), asc(entries.createdAt), asc(entries.id)] : newestFirst;
 
   let asked: InLog = question;
-  let withDeed = true;
   let ids: string[] = [];
   for (const attempt of attempts(question, names)) {
-    ({ asked, withDeed } = attempt);
-    const rows = await db.select({ id: entries.id }).from(entries).where(fits(db, ownerId, asked, names, today, withDeed)).orderBy(...order);
+    asked = attempt;
+    const rows = await db.select({ id: entries.id }).from(entries).where(fits(db, ownerId, asked, names, today)).orderBy(...order);
     ids = rows.map((row) => row.id);
     if (ids.length > 0) break;
   }
 
   const shown = ids.slice(0, ENTRIES);
   const rows = await db.select().from(entries).where(isOneOf(entries.id, shown)).orderBy(...order);
-  const [found, about] = await Promise.all([hydrateEntries(db, ownerId, rows), ids.length > 0 ? thingsAsked(db, ownerId, asked, names, ids) : { hits: [], total: 0 }]);
+  const [found, about] = await Promise.all([hydrateEntries(db, ownerId, rows), ids.length > 0 || asked.ofPerson ? thingsAsked(db, ownerId, asked, names, ids) : { hits: [], total: 0 }]);
+  const [who, another] = asked.ofPerson ? about.hits : [];
   return {
     inShort: inShort(asked, found, ids.length, about),
     asked: {
       want: asked.want,
       show: asked.show,
-      did: withDeed || !mustShowDeed(asked, names) ? asked.did : "anything",
+      did: asked.anyDeed ? "anything" : asked.did,
       workMedium: asked.workMedium,
       reaction: asked.reaction,
       progress: asked.progress,
       from: asked.from,
       to: asked.to,
       names: [...names.map((name) => ({ name: name.name, things: name.things.map(summary) })), ...asked.unknown.map((name) => ({ name, things: [] }))],
-      words: [...(asked.tags ?? []), ...asked.words.filter((word) => !asked.unknown.some((name) => words(name).includes(word)))],
+      words: [
+        ...(asked.tags ?? []),
+        ...(asked.onlyExercise ? ["exercise"] : []),
+        ...(asked.holiday && asked.holidayBy ? [asked.holiday.said] : []),
+        ...asked.words.filter((word) => !asked.unknown.some((name) => words(name).includes(word))),
+      ],
       best: asked.best,
+      ...(asked.underWay ? { underWay: true as const } : {}),
+      ...(asked.mentioned && !asked.ofPerson ? { mentioned: true as const } : {}),
     },
     entries: found,
     total: ids.length,
     things: about.hits,
     thingTotal: about.total,
+    ...(asked.ofPerson && who && !another ? { who: { after: asked.ofPerson, ...(await knownOf(db, ownerId, who.id)) } } : {}),
   };
 }
 
+/** What the log knows of somebody besides their name. */
+async function knownOf(db: Db, ownerId: string, id: string): Promise<Omit<NonNullable<AnswerDTO["who"]>, "after">> {
+  const [person] = await db.select({ data: things.data }).from(things).where(and(eq(things.ownerId, ownerId), eq(things.id, id)));
+  const { relationship = null, notes: said = null, birthday = null } = (person?.data ?? {}) as PersonData;
+  return { relationship, notes: said, birthday };
+}
+
 /** The people, places, dishes or works that are the answer, or that it takes to tell several of one name apart. */
-async function thingsAsked(db: Db, ownerId: string, asked: Asked, names: readonly Name[], entryIds: readonly string[]): Promise<{ hits: ThingHit[]; total: number }> {
-  const howFor = (kind: ThingKind) => and(howLinked(kind, asked.did), kindJudged(asked) === kind ? judged(asked) : undefined);
+async function thingsAsked(db: Db, ownerId: string, asked: InLog, names: readonly Name[], entryIds: readonly string[]): Promise<{ hits: ThingHit[]; total: number }> {
+  const howFor = (kind: ThingKind) => and(howLinked(kind, asked), kindJudged(asked) === kind ? judged(asked) : undefined);
   const sortFor = (kind: ThingKind) => and(eq(things.kind, kind), kind === "work" ? ofSort(asked) : undefined);
   const find = async (kind: ThingKind, ids: readonly string[], where?: SQL) => {
     const how = howFor(kind);
@@ -262,6 +355,7 @@ async function thingsAsked(db: Db, ownerId: string, asked: Asked, names: readonl
     const [all] = await db
       .select({ total: countDistinct(entryLinks.thingId) })
       .from(entryLinks)
+      .innerJoin(entries, eq(entries.id, entryLinks.entryId))
       .innerJoin(things, eq(things.id, entryLinks.thingId))
       .where(and(eq(things.ownerId, ownerId), which, isOneOf(entryLinks.entryId, ids), how));
     return { hits, total: all?.total ?? hits.length };
@@ -269,6 +363,12 @@ async function thingsAsked(db: Db, ownerId: string, asked: Asked, names: readonl
   const these = (list: readonly LogName[]) => isOneOf(things.id, list.map((thing) => thing.id));
   /** Those that go by the name itself, and not by the city they are in. */
   const byName = (name: Name) => name.things.filter((thing) => thing.called.some((other) => within(words(name.name), words(other))));
+
+  // Whoever goes by that name, whether or not there is an entry with them.
+  if (asked.ofPerson) {
+    const hits = await thingHits(db, ownerId, { where: or(...names.map((name) => these(byName(name)))), limit: THINGS });
+    return { hits, total: hits.length };
+  }
 
   // How it was: what you said about the dish, the film or the place.
   if (asked.how) {
@@ -301,6 +401,7 @@ async function thingsAsked(db: Db, ownerId: string, asked: Asked, names: readonl
 }
 
 function inShort(asked: Asked, found: readonly EntryDTO[], total: number, about: { hits: ThingHit[]; total: number }): InShort {
+  if (asked.ofPerson && about.total > 0) return { type: "found" };
   const [entry] = found;
   if (!entry) return { type: "nothing" };
   // The words of a name nobody goes by can turn up in an entry about something else, so that is for you to judge.

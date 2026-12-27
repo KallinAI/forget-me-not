@@ -32,6 +32,10 @@ if (!things.some((t) => t.name === "Grandma Rose")) {
   await save({ date: daysAgo(3), title: "Picnic with Rose", newThings: [{ id: rose, kind: "person", name: "Grandma Rose", allowSameName: true }, { id: park, kind: "place", name: "Riverside Park" }], links: [{ thingId: rose, role: "with", detail: inPerson }, { thingId: park, role: "at" }] });
   await save({ date: daysAgo(20), title: "Pizza with Sam", newThings: [{ id: pizzeria, kind: "place", name: "Joe's Pizza" }, { id: pizza, kind: "dish", name: "Margherita", placeId: pizzeria }], links: [{ thingId: pizzeria, role: "at" }, { thingId: id("Sam Rivera"), role: "with", detail: inPerson }, { thingId: pizza, role: "ate", detail: { reaction: "fine" } }] });
   await save({ date: daysAgo(8), title: "Drinks with Sam", links: [{ thingId: id("Sam Rivera"), role: "with", detail: inPerson }], body: "Uncle Bob's boat came up again." });
+  await save({ date: `${now.getFullYear() - 1}-12-25`, title: "Pancakes and a card game" });
+  const [hollis, begun, done] = Array.from({ length: 3 }, () => randomUUID());
+  await save({ date: daysAgo(6), title: "Fence talk", body: "Hollis pays for half of it.", newThings: [{ id: hollis, kind: "person", name: "Hollis", data: { relationship: "neighbor", notes: "Has the good ladder", birthday: "06-04" } }], links: [{ thingId: hollis, role: "mentioned" }] });
+  await save({ date: daysAgo(5), title: "Two books at once", newThings: [{ id: begun, kind: "work", name: "Piranesi", data: { medium: "book" } }, { id: done, kind: "work", name: "Station Eleven", data: { medium: "book" } }], links: [{ thingId: begun, role: "read", detail: { progress: "started" } }, { thingId: done, role: "read", detail: { progress: "finished" } }] });
   // The search checks may have made this one already.
   if (!id("Tampopo")) await save({ date: daysAgo(40), title: "Movie night", newThings: [{ id: tampopo, kind: "work", name: "Tampopo", data: { medium: "movie" } }], links: [{ thingId: tampopo, role: "watched", detail: { reaction: "loved" } }] });
 }
@@ -96,6 +100,32 @@ await ask("When did I last see Uncle Bob?");
 await visible("Nothing in your log is called “uncle bob”").waitFor();
 say("someone who is not in the log gives no date, only the entry that has the words", (await has("But one entry has the words in it.", true)) && (await has("Drinks with Sam", true)) && !(await has("Last time", true)));
 await shot("134-uncle-bob");
+
+await ask("Who is Hollis?");
+await visible("Neighbor. Has the good ladder.").waitFor();
+say("who somebody is, with the entries they come up in", (await page.getByRole("heading", { name: "Hollis", exact: true }).filter({ visible: true }).count()) === 1 && (await has("Fence talk", true)));
+say("and that they were only mentioned, with the day", (await visible(/^Mentioned \w+ \d+, \d{4}$/).count()) === 1);
+await shot("136-who");
+
+await ask("When is Hollis's birthday?");
+await visible("June 4").waitFor();
+say("when somebody's birthday is, and how long until then", (await has("Hollis's birthday", true)) && (await visible(/^(Today|Tomorrow|In \d+ days)$/).count()) === 1);
+
+await ask("What did Hollis pay for?");
+await visible("Hollis only comes up there.").waitFor();
+say("somebody who only comes up is found, and not as if they had been there", await has("Fence talk", true));
+
+await ask("What am I reading?");
+await visible("Looked for: read · not finished yet").waitFor();
+say("what you are in the middle of, and not what you finished", (await link("Open Piranesi. ").count()) === 1 && (await link("Open Station Eleven. ").count()) === 0);
+
+await ask("What did we do on Christmas?");
+await visible("Pancakes and a card game").waitFor();
+say("a holiday is found by its day, though the entry does not say that it was one", await has("Looked for: “Christmas”", true));
+await box.fill("christmas");
+await button("Everything").waitFor();
+await visible("Pancakes and a card game").waitFor();
+say("and so it is in a search", true);
 
 await ask("Did I ever ride a camel?");
 await visible("Nothing in your log fits that").waitFor();

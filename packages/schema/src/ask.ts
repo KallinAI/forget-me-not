@@ -137,6 +137,10 @@ export interface AnswerDTO {
     words: string[];
     /** They asked for the best ones, so the ones you liked most come first. */
     best: boolean;
+    /** They asked what they are in the middle of, so only what is begun and not finished. */
+    underWay?: true;
+    /** Whoever they named was with them in none of these, and only comes up. */
+    mentioned?: true;
   };
   /** The entries that fit, as many as are worth showing: the most recent first, or for the first time the earliest first. */
   entries: EntryDTO[];
@@ -150,6 +154,8 @@ export interface AnswerDTO {
   things: ThingHit[];
   /** How many of those there are in all. */
   thingTotal: number;
+  /** What the log knows of the one person that a question asks for: "Who is Dana?", or "When is Dana's birthday?" */
+  who?: { after: "who" | "birthday"; relationship: string | null; notes: string | null; birthday: string | null };
   /** Set for a question about your lists. The answer rests on these then, and not on entries. `things` has them too, for an app that does not know this. */
   fromLists?: FromLists;
   /** Set for a question about the details of a tag. `entries` has the same ones, for an app that does not know this. */

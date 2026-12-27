@@ -1,4 +1,4 @@
-import { addDays, type AskedName, type AskedReading, askedReading, type Deed, holidaysIn, isDay, MONTH_NAMES, type Progress, type Reaction, type ThingKind, WEEKDAY_NAMES, type WorkMedium } from "@forget-me-not/schema";
+import { addDays, type AskedName, type AskedReading, askedReading, daysBetween, type Deed, holidayIn, type HolidaySaid, holidaysIn, holidaysSaid, isDay, MONTH_NAMES, type Progress, type Reaction, type ThingKind, WEEKDAY_NAMES, type WorkMedium } from "@forget-me-not/schema";
 import { type AskedLists, listsAsked } from "./askedLists.ts";
 import { SMALL, words } from "./match.ts";
 import { type Assistant, AssistantProblem, type AssistantRequest } from "./provider.ts";
@@ -47,8 +47,8 @@ const two = (value: number) => String(value).padStart(2, "0");
 /** The latest of each, which is the one people mean until the next has come. */
 function holidays(today: string): [name: string, day: string][] {
   const year = Number(today.slice(0, 4));
-  const lately = [...holidaysIn(year), ...holidaysIn(year - 1)].filter(({ date }) => date <= today);
-  return [["New Year's Day", `${year}-01-01`], ...holidaysIn(year).map(({ name }): [string, string] => [name, lately.find((one) => one.name === name)?.date ?? ""])];
+  const names = ["New Year's Day", ...holidaysIn(year).flatMap(({ name }) => (name === "Christmas" ? ["Christmas Eve", name] : [name]))];
+  return names.map((name) => [name, [year, year - 1].map((one) => holidayIn({ name }, one).date).find((date) => date <= today) ?? ""]);
 }
 
 /** The dates people name in a question, worked out here so that the model only has to copy them. */
@@ -169,10 +169,12 @@ const NOT_NAMES = new Set([
 /** Something is done with a film or a book, or thought of one. Otherwise half a title is only words. */
 const ABOUT_WORKS =
   /\b(re-?)?(read(ing)?|watch(ed|ing)?|listen(ed|ing)?|play(ed|ing)?|finish(ed)?|start(ed)?|begin|began|begun|give up|gave up|given up|abandon(ed)?|quit|see|saw|seen|liked?|loved?|enjoy(ed)?|hated?|thought|think|how was|recommend(ed)?|suggest(ed)?|lists?|books?|novels?|audiobooks?|movies?|films?|series|shows?|albums?|songs?|podcasts?|games?)\b/i;
+/** Words that only ask, and what a question is after the size of: "how much", "how far". */
+const ONLY_ASKS = ["what", "when", "how", "why", "did", "do", "does", "done", "is", "are", "am", "be", "been", "being", "will", "would", "can", "could", "should", "if", "than", "not", "no", "never", "ever", "any", "all", "every"];
+const MEASURED = /\bhow\s+(much|many|far|long|often|late|early|soon|big|small|tall|high|old|fast|quickly|slow|heavy|deep|hot|cold|expensive|good|bad|well)\b/gi;
 /** Words any question may have. A title that shares only one of these with it is not meant. */
 const ASKING = new Set([
-  ...NOT_NAMES,
-  "what", "when", "how", "why", "did", "do", "does", "done", "is", "are", "am", "be", "been", "being", "will", "would", "can", "could", "should", "if", "than", "not", "no", "never", "ever", "any", "all", "every",
+  ...NOT_NAMES, ...ONLY_ASKS,
   "last", "first", "next", "new", "old", "long", "many", "much", "more", "most", "best", "worst", "favorite", "favorites", "good", "great", "little", "big", "other", "one", "two", "three",
   "read", "reading", "watch", "watched", "listen", "listened", "play", "played", "see", "saw", "seen", "go", "going", "gone", "come", "came", "eat", "ate", "eaten", "drink", "drank", "had", "get", "got", "make", "made",
   "finish", "finished", "start", "started", "give", "gave", "given", "like", "liked", "love", "loved", "enjoy", "enjoyed", "hate", "hated", "think", "thought", "know", "tell", "told", "say", "said", "talk", "talked", "want", "need",
@@ -197,10 +199,12 @@ const SAID: [RegExp, Deed][] = [
   [/\blisten(ed|ing)?\b/i, "listened"],
 ];
 
+/** Not what somebody booked: "When did I book the dentist?" */
+const BOOK = /(?<!\b(?:i|we|you|he|she|they|to)\s+(?:(?:ever|last|first|already|finally|also)\s+)?)books?/;
 const MEDIA_SAID: [RegExp, WorkMedium][] = [
   [/\b(movies?|films?)\b/i, "movie"],
   [/\b(tv|shows|(a|the|which|what|every|new|first|last) show|series|episodes?)\b/i, "tv"],
-  [/\b(books?|novels?|audiobooks?)\b/i, "book"],
+  [new RegExp(`\\b(${BOOK.source}|novels?|audiobooks?)\\b`, "i"), "book"],
   [/\balbums?\b/i, "album"],
   [/\bsongs?\b/i, "song"],
   [/\bpodcasts?\b/i, "podcast"],
@@ -228,7 +232,70 @@ const PROGRESS_SAID: [RegExp, Progress][] = [
 
 const YES_OR_NO = /^(have|has|had|did|do|does|was|were|am|is|are)\b/i;
 /** They ask how it was, and not for what was like that. */
-const HOW_WAS_IT = /^(did|do|have) (i|we) (really |even |ever )?(like|love|enjoy|hate)|^how (did|do) (i|we) (like|enjoy|find)|^how was/i;
+const HOW_WAS_IT =
+  /^(did|do|have) (i|we) (really |even |ever )?(like|love|enjoy|hate)|^how (did|do) (i|we) (like|enjoy|find|feel about)|^how (was|were|good|bad)\b|^what (did|do) (i|we) (really |actually |even )?think (of|about)\b|^(was|were|is|are) (?!there\b).+ (any )?good\W*$/i;
+const HOW_LONG_AGO = /\bhow long (ago|since|has it been|is it since)\b/i;
+/** "How much did we pay", "how far was it": the entry says so, and it is no matter of how often. "How much coffee did I drink" is. */
+const AMOUNT = /\bhow (much (did|do|does|was|were|is|are|has|have|had|would|money|time|longer|of)|far|long|fast|old|tall|big|high|heavy|deep|expensive|cheap|late|early|cold|hot|warm)\b/i;
+
+const LATELY = "(?:\\s+(?:ever|last|first|actually|really|even|usually|also|just|both|once|already|always))*";
+/** Somebody who asks for a run of their own. */
+const RAN = new RegExp(
+  `\\b(?:i|we)${LATELY}\\s+(?:run|ran|jog(?:ged)?)\\b|\\b(?:go|goes|going|gone|went|been)\\s+(?:out\\s+)?(?:running|jogging|for\\s+(?:an?|my|our)\\s+(?:\\p{L}+\\s+){0,2}(?:run|jog))\\b|\\b(?:my|our|how many)\\s+(?:\\p{L}+\\s+){0,2}(?:runs?|jogs?)\\b|(?<!\\b(?:did|does|do|has|have|had|will|would|can|could|should)\\s+)\\bthe\\s+(?:\\p{L}+\\s+){1,2}(?:run|jog)\\b`,
+  "iu",
+);
+/** What runs besides people, and what people run besides miles. */
+const RAN_ELSE =
+  /\berrands?\b|\b(?:run|ran|running)\s+(?:out|into|late|low|short|behind|away|it|that|this(?!\s+(?:past\s+)?(?:year|month|week|weekend|morning|afternoon|evening|spring|summer|fall|autumn|winter|season))|(?:an?\s+)?(?:\p{L}+\s+)?(?:fever|temperature|bath|tab|reports?|tests?|scripts?|red light)|(?:the|my|our)\s+(?!(?:\p{L}+\s+){0,2}(?:marathon|half|race|miles?|relay|trail|loop|hills?|stairs|treadmill|\d)))\b/iu;
+const WORKED_OUT = new RegExp(`\\b(?:i|we)${LATELY}\\s+(?:work(?:ed)?\\s+out(?!\\s+(?:the|an?|how|what|why|whether|if|that|my|our)\\b)|exercised?)\\b|\\b(?:my|our|the|how many)\\s+(?:\\p{L}+\\s+){0,2}work-?outs?\\b`, "iu");
+/** These say no more than the tag does. */
+const SAYS_THE_TAG = new Set(["work", "worked", "working", "workout", "workouts", "exercise", "exercised", "exercising"]);
+
+/** "What am I reading?" is what they have begun and not finished, and not all they ever read. */
+const UNDER_WAY = /^(?:what|which)\b.*\b(?:am i|are we)\s+(?:(?:currently|still|now)\s+)?(?:reading|watching|listening to|playing|in the middle of)\b/i;
+/** What is still to come is in what an entry says, and is not its date: "When is my dentist appointment?" */
+export const IS_AHEAD = /^when(?:['’]?s|['’]ll|\s+(?:is|are|will|do|does|can|should))\b(?!\s+(?:(?:the|my|our)\s+)?(?:last|first|latest|most recent)\b)/i;
+/** The log knows a birthday by itself, whichever entry told of it. */
+const WHOSE_BIRTHDAY = /^when(?:['’]?s|\s+is|\s+was)\s+(.+?)\s+(?:birthday|bday|b-day)\W*$|^when\s+was\s+(.+?)\s+born\W*$/i;
+const WHO_IS = /^who(?:['’]?s|\s+is|\s+was|\s+are)\s+(.+?)(?:\s+again)?\W*$/i;
+
+/** A holiday that a question is about. */
+export interface AskedHoliday extends HolidaySaid {
+  /** The year that is meant. Null when it may be any. */
+  year: number | null;
+  /** The question says the year itself. */
+  yearSaid: boolean;
+  /** It is only what something is called after, like the Christmas tree, and that can have been weeks before. */
+  isName: boolean;
+}
+
+/** "Since Christmas" and "the week before Easter" are other days than that. */
+const BESIDE = /\b(?:since|before|after|until|till|between)\s+(?:(?:the|last|this|next)\s+)*$|\b(?:day|week|weekend|month|weeks|days)s?\s+(?:of|around|leading up to)\s+(?:(?:the|last|this|next)\s+)*$/i;
+const ON_THE_DAY = /^\s+(?:day|week(?:end)?|morning|afternoon|evening|night|eve|breakfast|brunch|lunch|dinner|supper|meal|party|mass|service|celebrations?)\b/i;
+/** How a question goes on when that was all of the name. Before anything else it is part of one: "the Christmas tree". */
+const GOES_ON =
+  /^\s*(?:$|[^\p{L}\d\s]|\d|(?:with|at|in|on|for|from|to|of|and|or|but|by|without|this|that|these|last|next|years?|when|while|where|before|after|between|during|until|till|since|ago|together|again|alone|now|then|than|as|if|because|did|do|does|was|were|is|are|have|has|had|will|would|can|could|should|we|i|you|he|she|they|it|my|our|your|his|her|their|the|an?|everybody|everyone|all|ever|already|instead|so|though|not|also|too|please)(?![\p{L}\d]))/iu;
+const ANY_YEAR = /\b(?:ever|always|usually|normally|typically|traditionally|every|each|never|often|how many times|over the years|any year)\b/i;
+/** Longer than this, the time that was read is not the holiday itself but the year it was in. */
+export const A_WEEK = 7;
+
+function holidayAsked(question: string, { from, to }: { from: string | null; to: string | null }, today: string): AskedHoliday | null {
+  const [named, another] = holidaysSaid(question);
+  if (!named || another || BESIDE.test(question.slice(0, named.at))) return null;
+  const rest = question.slice(named.at + named.said.length);
+  const isName = !ON_THE_DAY.test(rest) && !GOES_ON.test(rest);
+  const thisYear = Number(today.slice(0, 4));
+  // "Since 2019" is not in 2019, and "between 2019 and 2022" is several.
+  const [written, otherYear] = [...question.matchAll(/(?<!\bsince )\b(?:19|20)\d\d\b/gi)].map(([year]) => Number(year));
+  const said = otherYear ? null : written ? written : /\blast year\b/i.test(question) ? thisYear - 1 : /\bthis year\b/i.test(question) ? thisYear : null;
+  // A model copies the day from the list of dates, and that has not all of them.
+  const isNear = (year: number) => {
+    const its = holidayIn(named, year);
+    return from !== null && to !== null && daysBetween(from, to) < A_WEEK && addDays(its.from, -1) <= to && addDays(its.to, 1) >= from;
+  };
+  const read = from === null ? undefined : [0, 1].map((back) => Number(from.slice(0, 4)) - back).find(isNear);
+  return { ...named, year: said ?? (isName || ANY_YEAR.test(question) ? null : (read ?? null)), yearSaid: said !== null, isName };
+}
 
 function reactionAsked(question: string, best: boolean): Reaction | null {
   if (best || HOW_WAS_IT.test(question)) return null;
@@ -256,6 +323,12 @@ function counted(question: string): AskedReading["show"] {
   const said = [...COUNTED, ...MEDIA_SAID.map(([word]): [RegExp, AskedReading["show"]] => [word, "works"])].map(([word, show]) => ({ show, at: what.search(word) })).filter(({ at }) => at >= 0);
   return said.sort((a, b) => a.at - b.at)[0]?.show ?? "entries";
 }
+
+/**
+ * "When did I last have coffee with Dana?" Every other time a small model passes over what
+ * it was they had. Not a meal or a call: the entry may tell of one and not say the word.
+ */
+const HAD_WITH = /\b(?:have|had|grab|grabbed)\s+(?:an?\s+|some\s+)?(?!(?:fun|breakfast|brunch|lunch|dinner|supper|call|chat|talk|conversation|word)\b)(\p{L}+)\s+with\b/iu;
 
 /** After a dish these make it a sort of place: a coffee shop, that ramen place. */
 const SORT_OF_PLACE = /^\s+(shop|house|place|spot|bar|joint|truck|stand|stall|restaurant)s?\b/i;
@@ -329,8 +402,8 @@ function namesIn(reading: AskedReading, { question, log }: QuestionMaterial): Na
     const mayBe = goBy.filter((thing) => thing.kind !== "work" || (kind === "work" && ABOUT_WORKS.test(question)) || standsLikeTitle(thing));
     const as = mayBe.some((thing) => thing.kind === kind) ? kind : (mayBe[0]?.kind ?? null);
     if (as) names.push({ name: own.join(" "), kind: as });
-    // Whoever wrote a book is not in the log, but the book says who it is by.
-    else if (log.some((thing) => thing.by?.some((maker) => within(own, words(maker))))) loose.push(...own);
+    // Whoever wrote a book is not in the log, but the book says who it is by. And few entries have what was eaten as a dish.
+    else if (kind === "dish" || log.some((thing) => thing.by?.some((maker) => within(own, words(maker))))) loose.push(...own);
     else unknown.push(own.filter((word) => !NOT_NAMES.has(word)).join(" "));
   }
 
@@ -346,6 +419,14 @@ export interface Asked extends AskedReading {
   best: boolean;
   /** They ask how it was. */
   how: boolean;
+  /** They ask for a run or a workout of their own. Its words alone could also be about a program that runs. */
+  exercise: boolean;
+  /** They ask what they are in the middle of. */
+  underWay: boolean;
+  /** They ask who somebody is, or when their birthday is, and nothing else. */
+  ofPerson: "who" | "birthday" | null;
+  /** The one holiday it is about. `from` and `to` are as they were read, and may not know which days that is. */
+  holiday: AskedHoliday | null;
   /** Set when it is about lists. The rest is then what the log is asked if the lists turn out to have nothing. */
   lists: AskedLists | null;
 }
@@ -373,10 +454,17 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
   // "Did I ever", "how long has it been since" and a plain "when did" are all after the last time, unless it says the first.
   const when = YES_OR_NO.test(question) || /^when\b/i.test(question);
   const how = !best && HOW_WAS_IT.test(question);
-  const want = howMany ? "count" : /\bhow long (ago|since|has it been|is it since)\b/i.test(question) || ((when || how) && reading.want === "list") ? "last" : reading.want;
-  const show = howMany ? counted(question) : (first(SHOWN_BY, question) ?? reading.show);
-
+  // "How was Christmas?" is told by what was written that day, and not by how you liked some dish or film.
+  const told = how && names.every(({ kind }) => kind === "person");
+  const want = howMany ? "count" : told || IS_AHEAD.test(question) ? "list" : HOW_LONG_AGO.test(question) || ((when || how) && reading.want === "list") ? "last" : AMOUNT.test(question) ? "list" : reading.want;
   const dated = WHEN.test(question);
+  const underWay = !dated && UNDER_WAY.test(question);
+  const show = howMany ? counted(question) : underWay ? "works" : (first(SHOWN_BY, question) ?? reading.show);
+  const exercise = (RAN.test(question) && !RAN_ELSE.test(question)) || WORKED_OUT.test(question);
+  const [, who] = WHO_IS.exec(question) ?? [];
+  const [, whose, born] = WHOSE_BIRTHDAY.exec(question) ?? [];
+  const isOnlyThem = names.length > 0 && names.every(({ kind }) => kind === "person") && within(words(who ?? whose ?? born ?? ""), names.flatMap(({ name }) => words(name)));
+
   const day = (value: string | null) => (dated && value !== null && isDay(value) ? value : null);
   const [from, to] = [day(reading.from), /\bsince\b/i.test(question) ? null : day(reading.to)];
   const span = from !== null && to !== null && from > to ? { from: null, to: null } : { from, to };
@@ -384,15 +472,19 @@ export function tidyReading(reading: AskedReading, material: QuestionMaterial): 
   // Not what says when: "Memorial Day" is no memorial.
   const said = words(material.question.replace(new RegExp(WHEN, "gi"), " "));
   const taken = names.flatMap((name) => words(name.name));
-  const extra = [...unknown, ...loose, ...reading.words].flatMap(words)
+  const asks = new Set([...ONLY_ASKS, ...[...question.matchAll(MEASURED)].map(([, measure = ""]) => measure.toLowerCase())]);
+  const had = reading.words.length === 0 ? (HAD_WITH.exec(question)?.[1] ?? "") : "";
+  const extra = [...unknown, ...loose, ...reading.words.flatMap(words).filter((word) => !asks.has(word)), had].flatMap(words)
     // What you liked best is a matter of order, and hardly ever says so.
-    .filter((word) => said.includes(word) && !taken.includes(word) && !NOT_NAMES.has(word) && !WHEN.test(word) && !first(SAID, word) && !first(PROGRESS_SAID, word) && !wantsBest(word));
+    .filter((word) => said.includes(word) && !taken.includes(word) && !NOT_NAMES.has(word) && !(exercise && SAYS_THE_TAG.has(word)) && !WHEN.test(word) && !first(SAID, word) && !first(PROGRESS_SAID, word) && !wantsBest(word));
   return {
     want, show, did, names, workMedium, ...span,
     reaction: reactionAsked(question, best),
     progress: first(PROGRESS_SAID, question),
     words: [...new Set(extra)],
-    unknown, best, how,
+    unknown, best, how, exercise, underWay,
+    ofPerson: !isOnlyThem ? null : who === undefined ? "birthday" : "who",
+    holiday: holidayAsked(question, span, material.today),
     lists: listsAsked(question, material.lists, { names, unknown, words: extra, dated }),
   };
 }

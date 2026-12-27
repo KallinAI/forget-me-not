@@ -1,4 +1,4 @@
-import { type EntryDTO, formatEntryDate, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@forget-me-not/schema";
+import { addDays, type EntryDTO, formatEntryDate, holidayIn, type HolidaySaid, holidaysSaid, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@forget-me-not/schema";
 import { and, desc, eq, exists, gte, isNotNull, isNull, lte, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import { words } from "./assist/match.ts";
@@ -16,6 +16,7 @@ import { dishPlace, hydrateEntries, isWithin, newestFirst, thingHits } from "./q
  * Each word is looked up by itself, in the indexes migration 0009 made. An
  * entry is found when all of them turn up somewhere in it. Names are read as
  * they are now, so a search is never out of step with a name that was changed.
+ * "Christmas" also finds what was on that day and does not say so.
  */
 
 const PAGE = 30;
@@ -24,20 +25,77 @@ const NAMES = 12;
 const ALL_OF_A_KIND = 500;
 const TEXTS = 20;
 
-/** What was typed, as one question for the database per word: in any form, or as it is written. */
-type Look = SQL[];
+/** One word, or the name of a holiday. */
+interface Word {
+  /** What to ask the database for: the word in any form, or as it is written. */
+  wanted: SQL;
+  /** Set where whatever was on that holiday counts as well, whether or not it says so. */
+  on?: HolidaySaid;
+}
+type Look = Word[];
 
-/** The last word is open at the end while it may still be half typed. Null when there are no words. */
-export function lookFor(text: string | undefined, { typing }: { typing: boolean }): Look | null {
-  const found = words(text ?? "").slice(0, 12);
+/**
+ * Postgres knows that "hiked" is "hike", and not that "ran" is "run" or that
+ * children are more than one child. Only words that seldom mean anything else:
+ * "left", "found" and "fell" would bring back too much.
+ */
+const FORMS = [
+  "run ran", "swim swam swum", "ride rode ridden", "drive drove driven", "fly flew flown", "eat ate eaten", "drink drank drunk", "meet met", "buy bought", "bring brought", "write wrote written",
+  "sing sang sung", "sleep slept", "win won", "lose lost", "break broke broken", "build built", "send sent", "spend spent", "pay paid", "sell sold", "teach taught", "catch caught", "grow grew grown",
+  "throw threw thrown", "wear wore worn", "speak spoke spoken", "hear heard", "steal stole stolen", "dig dug", "feed fed", "fight fought", "freeze froze frozen", "choose chose chosen", "forget forgot forgotten", "tell told",
+  "child children", "woman women", "man men", "tooth teeth", "foot feet", "mouse mice", "goose geese", "knife knives", "loaf loaves", "wolf wolves",
+].map((forms) => forms.split(" "));
+const isFormOf = (word: string, base: string) => [base, `${base}s`, `${base}es`, `${base}ing`, `${base.replace(/e$/, "")}ing`, `${base}${base.at(-1)}ing`].includes(word);
+const formsOf = (word: string): string[] => [...new Set([word, ...(FORMS.find(([base = "", ...others]) => isFormOf(word, base) || others.includes(word)) ?? [])])];
+
+/** What was typed, in order. A holiday is one thing, however many words it has. */
+function typed(text: string): (string | HolidaySaid)[] {
+  const found: (string | HolidaySaid)[] = [];
+  let from = 0;
+  for (const holiday of holidaysSaid(text)) {
+    found.push(...words(text.slice(from, holiday.at)), holiday);
+    from = holiday.at + holiday.said.length;
+  }
+  return [...found, ...words(text.slice(from))];
+}
+
+/**
+ * A name's words next to each other, or "the eve of the concert, and Christmas is
+ * done" would be about Christmas Eve. To Postgres an "s" behind an apostrophe is
+ * a word of its own, and not everybody writes one.
+ */
+const inARow = (name: string): string[] =>
+  [...new Set([name, name.replace(/['’]/g, "")])].map((way) => way.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word !== "").join(" <-> "));
+
+/**
+ * The last word is open at the end while it may still be half typed. With
+ * `days`, a holiday also stands for whatever was on one of its days. Null when
+ * there are no words.
+ */
+export function lookFor(text: string | undefined, { typing, days: itsDays = false }: { typing: boolean; days?: boolean }): Look | null {
+  const found = typed(text ?? "").slice(0, 12);
   if (found.length === 0) return null;
-  return found.map((word, index) => {
-    const wanted = typing && index === found.length - 1 ? `${word}:*` : word;
-    return sql`(to_tsquery('english', ${wanted}) || to_tsquery('simple', ${wanted}))`;
+  return found.map((one, index): Word => {
+    const open = (word: string) => (typing && index === found.length - 1 ? `${word}:*` : word);
+    const ways = typeof one === "string" ? formsOf(one).map((form) => (form === one ? open(form) : form)) : [...inARow(one.said).map(open), ...one.called.flatMap(inARow)];
+    const wanted = ways.map((way) => `(${way})`).join(" | ");
+    return { wanted: sql`(to_tsquery('english', ${wanted}) || to_tsquery('simple', ${wanted}))`, ...(itsDays && typeof one !== "string" ? { on: one } : {}) };
   });
 }
 
-const allOf = (look: Look) => sql`(${sql.join(look, sql` && `)})`;
+const allOf = (look: Look) => sql`(${sql.join(look.map(({ wanted }) => wanted), sql` && `)})`;
+
+/** People write about their childhood too. */
+const FIRST_YEAR = 1900;
+/** Whether something was on one of the days of a holiday, in whatever year. */
+export function wasOn(entry: { day: AnyPgColumn; datePrecision: AnyPgColumn }, holiday: HolidaySaid): SQL {
+  const its: string[] = [];
+  for (let year = FIRST_YEAR; year <= new Date().getUTCFullYear() + 1; year += 1) {
+    const { from, to } = holidayIn(holiday, year);
+    for (let day = from; day <= to; day = addDays(day, 1)) its.push(day);
+  }
+  return sql`(${entry.datePrecision} = 'day' and ${entry.day} = any(${sql.param(its)}::date[]))`;
+}
 const says = (text: SQL | AnyPgColumn, look: Look) => sql`${logWords(text)} @@ ${allOf(look)}`;
 
 /** A thing with everything it goes by. */
@@ -53,8 +111,10 @@ const taggedWith = (tag: SQL) => sql`select ${taggings.targetId} from ${taggings
 /** Entries in which every one of the words turns up: in what they say, in a name they are linked to, or in a tag. */
 export function entriesSaying(db: Db, ownerId: string, look: Look): SQL {
   const said = alias(entries, "said");
+  // A book you finished that day, with nobody and nowhere, is not what anybody means by the holiday.
+  const isOnlyAWork = sql`(exists (select 1 from ${entryLinks} where ${entryLinks.entryId} = ${said.id}) and not exists (select 1 from ${entryLinks} join ${things} on ${things.id} = ${entryLinks.thingId} where ${entryLinks.entryId} = ${said.id} and ${things.kind} <> 'work'))`;
   // Each word's entries are looked up once. Left to itself, Postgres may do it again for every entry that fits otherwise.
-  const word = (wanted: SQL) => sql`${entries.id} in (with found as materialized (
+  const word = ({ wanted, on }: Word) => sql`${entries.id} in (with found as materialized (
     ${db.select({ id: said.id }).from(said).where(and(eq(said.ownerId, ownerId), sql`${entryWords(said)} @@ ${wanted}`))}
     union all ${db
       .select({ id: entryLinks.entryId })
@@ -67,6 +127,7 @@ export function entriesSaying(db: Db, ownerId: string, look: Look): SQL {
       .innerJoin(tags, eq(tags.id, taggingValues.tagId))
       .leftJoin(things, eq(things.id, taggingValues.thingId))
       .where(and(eq(tags.ownerId, ownerId), eq(taggingValues.targetType, "entry"), sql`${logWords(sql`concat_ws(' ', ${taggingValues.words}, ${namesOf(things)})`)} @@ ${wanted}`))}
+    ${on ? sql`union all ${db.select({ id: said.id }).from(said).where(and(eq(said.ownerId, ownerId), wasOn(said, on), sql`not ${isOnlyAWork}`))}` : sql``}
     union all ${taggedWith(sql`${tags.ownerId} = ${ownerId} and ${logWords(tags.name)} @@ ${wanted}`)}) table found)`;
   return sql.join(look.map(word), sql` and `);
 }
@@ -149,7 +210,7 @@ function toParts(marked: string): TextHit["parts"] {
  */
 async function findTexts(db: Db, ownerId: string, look: Look, when: When): Promise<TextHit[]> {
   const written = alias(notes, "written");
-  const word = (wanted: SQL) => sql`${notes.id} in (
+  const word = ({ wanted }: Word) => sql`${notes.id} in (
     ${db.select({ id: written.id }).from(written).where(and(eq(written.ownerId, ownerId), sql`${logWords(written.text)} @@ ${wanted}`))}
     union all ${db.select({ id: media.noteId }).from(media).where(and(eq(media.ownerId, ownerId), sql`${logWords(media.transcript)} @@ ${wanted}`))})`;
   const noEntrySaysSo = (day: typeof notes.day | typeof days.day) =>
@@ -198,7 +259,7 @@ async function findTexts(db: Db, ownerId: string, look: Look, when: When): Promi
 }
 
 export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promise<LogDTO> {
-  const look = lookFor(query.q, { typing: true });
+  const look = lookFor(query.q, { typing: true, days: true });
   // Something was typed, but nothing in it can be looked for.
   if (query.q && !look) return { things: [], lists: [], entries: [], texts: [], more: false };
   const firstPage = !query.offset;
@@ -215,7 +276,7 @@ export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promi
 
 /** Every entry that fits, the newest first, by nothing but its id and its date. */
 export async function allThatFit(db: Db, ownerId: string, query: LogQuery): Promise<LogAllDTO> {
-  const look = lookFor(query.q, { typing: true });
+  const look = lookFor(query.q, { typing: true, days: true });
   if (query.q && !look) return { entries: [], more: false };
   const rows = await db
     .select({ id: entries.id, day: entries.day, precision: entries.datePrecision })

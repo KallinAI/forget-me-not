@@ -1,4 +1,4 @@
-import { type AnswerDTO, type InShort, linesOf, type TaggedDTO, type TagValueDTO, type ThingKind, type ThingSummary, UNKNOWN_DATE, valueText } from "@forget-me-not/schema";
+import { type AnswerDTO, holidaysSaid, type InShort, isOnHoliday, linesOf, type TaggedDTO, type TagValueDTO, type ThingKind, type ThingSummary, UNKNOWN_DATE, valueText } from "@forget-me-not/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { isWithin } from "./answerLists.ts";
 import { type AskedOfTag, IS_ME, saysAll, type TagToAsk } from "./assist/askedTags.ts";
@@ -40,6 +40,9 @@ export async function tagsToAsk(db: Db, ownerId: string): Promise<TagToAsk[]> {
   return rows.rows;
 }
 
+/** "Christmas", and not a Christmas sweater. */
+const holidayAlone = (said: string) => holidaysSaid(said).find((holiday) => words(holiday.said).length === words(said).length);
+
 /** Whoever and whatever in the log goes by a name. */
 type Called = (kind: ThingKind, name: string) => ThingSummary[];
 
@@ -68,8 +71,11 @@ export async function answerFromTag(db: Db, ownerId: string, about: AskedOfTag, 
     const its = item.values.filter(({ name }) => name === one.detail);
     // Where it is left open who that was, it may well have been you.
     if (IS_ME.test(one.words)) return its.length === 0 || its.some(({ words: own }) => own !== null && IS_ME.test(own));
-    // Nothing is filled in there, and its text may say it.
-    if (its.length === 0 && one.kind === "words") return saysAll([item.title, item.body].filter(Boolean).join(" "), one.words);
+    // Nothing is filled in there, and its text may say it, or its date: what you got on Christmas was for Christmas.
+    if (its.length === 0 && one.kind === "words") {
+      const holiday = holidayAlone(one.words);
+      return saysAll([item.title, item.body].filter(Boolean).join(" "), one.words) || (holiday !== undefined && isOnHoliday(item.date, holiday));
+    }
     return its.some((value) => isIt(value, one));
   };
 

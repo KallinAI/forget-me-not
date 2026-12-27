@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { AnswerDTO, AskedReading, EntrySave, LogFiltersDTO } from "@forget-me-not/schema";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { words } from "../src/assist/match.ts";
 import { type Assistant, AssistantProblem } from "../src/assist/provider.ts";
 import { datesNear, knownIn, type NamedInLog, questionRequest, tidyReading } from "../src/assist/question.ts";
+import { notes } from "../src/db/schema.ts";
 import { createUser } from "../src/users.ts";
 import { goodreadsFile } from "./goodreads-file.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
@@ -37,6 +39,9 @@ describe("the dates a question may name", () => {
     expect(line("2026-05-10", "Mother's Day")).toBe("Mother's Day: 2026-05-10");
     expect(line(TODAY, "New Year's Day")).toBe("New Year's Day: 2026-01-01");
     expect(line(TODAY, "New Year's Eve")).toBe("New Year's Eve: 2025-12-31");
+    expect(line(TODAY, "Christmas Eve")).toBe("Christmas Eve: 2025-12-24");
+    expect(line("2026-12-24", "Christmas Eve")).toBe("Christmas Eve: 2026-12-24");
+    expect(line("2026-12-24", "Christmas")).toBe("Christmas: 2025-12-25");
     expect(line(TODAY, "this time last year")).toBe("this time last year: 2025-12-22");
   });
 
@@ -112,12 +117,37 @@ describe("putting a reading right", () => {
     expect(left("Did I hike on Easter?", "hike", "easter")).toEqual(["hike"]);
   });
 
+  it("does not look for the words that only ask", () => {
+    const left = (question: string, ...said: string[]) => tidy(question, { words: said }).words;
+    expect(left("How much was the rowing boat?", "how", "much", "boat", "rowing")).toEqual(["boat", "rowing"]);
+    expect(left("How far did we paddle that day?", "how", "far", "paddle")).toEqual(["paddle"]);
+    expect(left("Why did the ferry leave so late?", "why", "did", "ferry", "late")).toEqual(["ferry", "late"]);
+    expect(left("How late was the ferry?", "how late", "ferry")).toEqual(["ferry"]);
+    expect(left("What did I do with the kayak?", "what", "do", "kayak")).toEqual(["kayak"]);
+    // Unless somebody goes by one of them.
+    expect(tidy("When did Can come over?", { names: [person("Can")] })).toMatchObject({ unknown: ["can"], words: ["can"] });
+  });
+
   it("knows a coffee shop from a coffee, and a writer from someone nobody knows", () => {
     const more: NamedInLog[] = [{ kind: "dish", name: "Coffee", aliases: [] }, { kind: "work", name: "Beloved", aliases: [], medium: "book", by: ["Toni Morrison"] }];
     const read = (question: string, names: AskedReading["names"]) => tidyReading(reading({ names }), { question, today: TODAY, log: [...log, ...more], lists: [] });
     expect(read("When did I last have coffee?", [dish("coffee")]).names).toEqual([dish("coffee")]);
     expect(read("Which coffee shop did I like?", [dish("coffee")])).toMatchObject({ names: [], unknown: [], words: ["coffee"] });
     expect(read("What have I read by Toni Morrison?", [person("Toni Morrison")])).toMatchObject({ names: [], unknown: [], words: ["toni", "morrison"] });
+  });
+
+  it("keeps what they had with somebody, whatever the model makes of it", () => {
+    const read = (question: string, model: Partial<AskedReading> = {}) => tidy(question, { want: "last", did: "had", names: [person("Sam")], ...model });
+    expect(read("when's the last time i had coffee with sam")).toMatchObject({ names: [person("sam")], words: ["coffee"], unknown: [] });
+    // It is no dish in the log, and an entry can say it all the same.
+    expect(read("when's the last time i had coffee with sam", { names: [person("sam"), dish("coffee")] })).toMatchObject({ names: [person("sam")], words: ["coffee"], unknown: [] });
+    expect(read("When did I last grab a beer with Sam?").words).toEqual(["beer"]);
+    expect(read("How often have I had an argument with Sam?").words).toEqual(["argument"]);
+    expect(read("When did we last have oysters?", { names: [dish("oysters")] })).toMatchObject({ names: [], words: ["oysters"], unknown: [] });
+    // An entry may call neither of these by its name.
+    for (const question of ["When did I last have lunch with Sam?", "When did I last have a call with Sam?", "When did we last have fun with Sam?", "When did we last have Sam with us?"]) expect([question, read(question).words]).toEqual([question, []]);
+    // What the model says goes first.
+    expect(read("When did I last have cake with Sam on the porch?", { words: ["porch"] }).words).toEqual(["porch"]);
   });
 
   it("looks for the words of a name that is not in the log, and says so", () => {
@@ -131,6 +161,9 @@ describe("putting a reading right", () => {
     expect(tidy("What was the last movie I saw?", { did: "saw", show: "works" }).did).toBe("watched");
     expect(tidy("What did I do yesterday?", { did: "listened" }).did).toBe("anything");
     expect(tidy("When did I last have ramen?", { did: "saw", names: [dish("ramen")] }).did).toBe("had");
+    // To book something is no book.
+    for (const question of ["When did I book the dentist?", "did we already book the hotel", "When do I have to book the ferry?"]) expect([question, tidy(question, {}).workMedium]).toEqual([question, null]);
+    for (const question of ["Which books did I read?", "What was the last book I finished?", "When did I read a book by Sam?"]) expect([question, tidy(question, {}).workMedium]).toEqual([question, "book"]);
   });
 
   it("tells what is counted, and what is after the last time", () => {
@@ -157,6 +190,74 @@ describe("putting a reading right", () => {
     expect(tidy("What did I like in May?", {})).toMatchObject({ reaction: "liked", how: false });
     expect(tidy("Which places didn't I like?", {})).toMatchObject({ reaction: "disliked", how: false });
     expect(tidy("What was the best ramen I had?", { reaction: "loved" })).toMatchObject({ reaction: null, best: true, how: false });
+  });
+
+  it("asks how it was, however that is put", () => {
+    for (const question of ["What did I think of Arrival?", "what did we really think about arrival", "How did I feel about Arrival?", "Was Arrival any good?", "Is the tonkotsu ramen good?"]) expect(tidy(question, {}), question).toMatchObject({ want: "last", how: true, reaction: null });
+    // Only a dish, a work or a place has something said about how it was. The rest is told by the entries.
+    expect(tidy("How was Christmas?", { want: "last", from: "2025-12-25", to: "2025-12-25" })).toMatchObject({ want: "list", reaction: null });
+    expect(tidy("What did I think of last week?", {}).names).toEqual([]);
+    expect(tidy("What was good at Joe's?", {})).toMatchObject({ how: false });
+  });
+
+  it("does not count entries when it is asked how much or how far", () => {
+    const want = (question: string) => tidy(question, { want: "count" }).want;
+    for (const question of ["How much did I pay at Joe's?", "How much was the boat?", "how much money did we give Sam", "How far did I bike on Sunday?", "How long was the drive?", "How late did we stay up?"]) expect([question, want(question)]).toEqual([question, "list"]);
+    for (const question of ["How many times did I bike?", "How often do I see Sam?", "How much ramen did I eat in May?"]) expect([question, want(question)]).toEqual([question, "count"]);
+    expect(tidy("How long ago did I see Sam?", { want: "list" }).want).toBe("last");
+  });
+
+  it("knows which holiday is meant, and of which year", () => {
+    const holiday = (question: string, from: string | null = null, to = from) => {
+      const its = tidy(question, { from, to }).holiday;
+      return its && [its.name, its.year, ...(its.yearSaid ? ["said"] : []), ...(its.isName ? ["a name"] : [])];
+    };
+    // The dates that a model is told have Christmas, and not its eve.
+    expect(holiday("What did we do on Christmas Eve?", "2025-12-25")).toEqual(["Christmas Eve", 2025]);
+    expect(holiday("What did we eat on Christmas?", "2025-12-25")).toEqual(["Christmas", 2025]);
+    expect(holiday("What did we do for Thanksgiving last year?", "2025-01-01", "2025-12-31")).toEqual(["Thanksgiving", 2025, "said"]);
+    expect(holiday("Who came for Easter in 2019?", "2019-04-21")).toEqual(["Easter", 2019, "said"]);
+    expect(holiday("Where were we on New Year's?", "2026-01-01")).toEqual(["New Year's", 2025]);
+    expect(holiday("Who came to Thanksgiving dinner?", "2026-11-26")).toEqual(["Thanksgiving", 2026]);
+    // Any of them.
+    expect(holiday("What did we do on Thanksgiving since 2019?", "2019-01-01", null)).toEqual(["Thanksgiving", null]);
+    expect(holiday("Who came for Easter between 2019 and 2022?", "2019-01-01", "2022-12-31")).toEqual(["Easter", null]);
+    expect(holiday("What do we usually do on Thanksgiving?", "2026-11-26")).toEqual(["Thanksgiving", null]);
+    expect(holiday("What did I buy for Christmas?")).toEqual(["Christmas", null]);
+    // What is called after it may be weeks away.
+    expect(holiday("Where did I put the New Year's Eve hats?", "2025-12-31")).toEqual(["New Year's Eve", null, "a name"]);
+    expect(holiday("When did we get the Christmas tree?")).toEqual(["Christmas", null, "a name"]);
+    expect(holiday("Where is the Halloween costume from in 2024?", "2024-10-31")).toEqual(["Halloween", 2024, "said", "a name"]);
+    // And here it only says from when, or between which.
+    for (const question of ["What did I do since Christmas?", "What did I do the day after Christmas?", "the week before Easter", "Did I see Sam between Thanksgiving and Christmas?", "What did I do last week?"]) expect([question, holiday(question, "2025-12-25")]).toEqual([question, null]);
+  });
+
+  it("tells a run from everything else that runs", () => {
+    const exercise = (question: string) => tidy(question, { words: words(question) }).exercise;
+    for (const question of ["How often did I run this month?", "When was my last run?", "when did i last go for a long run", "Have we ever run a marathon?", "How far did I run on the trail?", "When did I last go running with Sam?", "how many morning runs did i do", "How was the morning run?", "how long was the last run"]) expect([question, exercise(question)]).toEqual([question, true]);
+    for (const question of ["How often did I work out in May?", "When was my last workout?", "Did I exercise last week?"]) expect([question, exercise(question)]).toEqual([question, true]);
+    for (const question of ["When did we run out of milk?", "When did I last run into Sam?", "Did I run late on Friday?", "When did I run the dishwasher?", "Which errands did I run?", "Did things work out with the landlord?", "When did I work out the budget?", "What did I do at work?", "Who ran the meeting?", "When did Sam last run?", "When did the dryer last run?", "Does the dehumidifier ever run?"]) expect([question, exercise(question)]).toEqual([question, false]);
+    // What the tag says already is not looked for in the words.
+    expect(tidy("How often did I work out in May?", { words: ["work", "out"] }).words).toEqual([]);
+    expect(tidy("How often did I run with a stroller?", { words: ["run", "stroller"] }).words).toEqual(["run", "stroller"]);
+  });
+
+  it("knows what somebody is in the middle of from what they read once", () => {
+    for (const question of ["What am I reading?", "what book am i currently reading", "Which shows are we watching right now?", "What am I in the middle of reading?"]) expect([question, tidy(question, { show: "works", did: "read" }).underWay]).toEqual([question, true]);
+    for (const question of ["What was I reading last year?", "What are we watching tonight?", "What did I read?", "What am I doing on Friday?"]) expect([question, tidy(question, { show: "works", did: "read", from: "2026-12-22", to: "2026-12-22" }).underWay]).toEqual([question, false]);
+  });
+
+  it("knows a question for somebody from one for who was there", () => {
+    const ofPerson = (question: string) => tidy(question, { show: "people", did: "saw", names: [person("Sam")] }).ofPerson;
+    for (const question of ["Who is Sam?", "who's grandma jo", "Who is Sam Rivera again?"]) expect([question, ofPerson(question)]).toEqual([question, "who"]);
+    for (const question of ["When is Sam's birthday?", "when's grandma jo's bday", "When was Sam born?"]) expect([question, ofPerson(question)]).toEqual([question, "birthday"]);
+    for (const question of ["Who is Sam's doctor?", "Who was at Joe's?", "Who is Sam with?", "Who did I see?", "Who is Uncle Bob?", "When is Sam's birthday party?", "When is my birthday?", "What did we do for Sam's birthday?"]) expect([question, ofPerson(question)]).toEqual([question, null]);
+  });
+
+  it("does not take the day something was written for the day it will be", () => {
+    const want = (question: string) => tidy(question, { want: "last" }).want;
+    for (const question of ["When is my dentist appointment?", "when's the concert", "When are we going to Boston?", "When do I see Sam again?", "When will the couch come?"]) expect([question, want(question)]).toEqual([question, "list"]);
+    for (const question of ["When was the concert?", "When's the last time I saw Sam?", "when is the first time we went to joe's", "When did the couch come?"]) expect([question, want(question)]).toEqual([question, "last"]);
   });
 
   it("tells the model about the names in the question first, and no more than twenty", () => {
@@ -485,5 +586,148 @@ describe("answers from the log", () => {
     // As before there were books called that.
     expect((await ask("When did I last see Dana?", { want: "last", did: "saw", names: [person("Dana")] })).inShort).toEqual({ type: "when", date: "2026-12-20" });
     expect((await ask("When was I last in Chicago?", { want: "last", did: "went", names: [place("Chicago")] })).inShort).toEqual({ type: "when", date: "2026-12-10" });
+  });
+});
+
+describe("answers that take more than the words of a question", () => {
+  let ctx: TestContext;
+  let cookie: string;
+  let reply: AskedReading = BLANK;
+  const model: Assistant = { provider: "test", model: "stand-in", extract: async () => ({ value: reply, model: "stand-in", usage: null }) };
+  const ids = Object.fromEntries(["tessa", "ronan", "odette", "marisol", "hollis", "piranesi", "overstory", "station"].map((name) => [name, randomUUID()])) as Record<"tessa" | "ronan" | "odette" | "marisol" | "hollis" | "piranesi" | "overstory" | "station", string>;
+
+  async function save(date: string, title: string, more: Partial<EntrySave> = {}) {
+    const res = await ctx.app.request(`/api/entries/${randomUUID()}`, { method: "PUT", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ date, title, links: [], ...more }) });
+    if (res.status !== 201) throw new Error(`${res.status} ${await res.text()}`);
+  }
+  type Link = NonNullable<EntrySave["links"]>[number];
+  const met = (thingId: string): Link => ({ thingId, role: "with", detail: { medium: "in_person" } });
+  const read = (thingId: string, progress: "started" | "continued" | "finished" | "abandoned"): Link => ({ thingId, role: "read", detail: { progress } });
+  const someone = (id: string, name: string, data = {}) => ({ id, kind: "person" as const, name, data });
+  const book = (id: string, name: string) => ({ id, kind: "work" as const, name, data: { medium: "book" as const } });
+
+  async function ask(question: string, some: Partial<AskedReading>): Promise<AnswerDTO> {
+    reply = reading(some);
+    const res = await ctx.post("/api/log/ask", { question, today: TODAY }, { cookie });
+    if (res.status !== 200) throw new Error(`${res.status} ${await res.text()}`);
+    return (await res.json()) as AnswerDTO;
+  }
+  const titles = (answer: AnswerDTO) => answer.entries.map((entry) => entry.title);
+  const names = (answer: AnswerDTO) => answer.things.map((thing) => thing.name);
+  const on = (day: string) => ({ from: day, to: day });
+
+  beforeAll(async () => {
+    ctx = await createTestContext({}, { assistant: model });
+    await createUser(ctx.db, { email: "me@example.com", name: "Me" });
+    cookie = await ctx.login("me@example.com");
+    await save("2019-12-25", "Skating with Tessa", { newThings: [someone(ids.tessa, "Tessa")], links: [met(ids.tessa)] });
+    await save("2023-07-04", "Fireworks at the lake");
+    await save("2025-11-29", "A late Thanksgiving with Marisol", { newThings: [someone(ids.marisol, "Marisol")], links: [met(ids.marisol)] });
+    await save("2025-12-24", "Tamales with Tessa", { links: [met(ids.tessa)] });
+    await save("2025-12-25", "Pancakes for lunch", { newThings: [someone(ids.ronan, "Ronan", { birthday: "1990-06-04" })], links: [met(ids.ronan)] });
+    await save("2026-11-26", "Turkey at Odette's", { newThings: [someone(ids.odette, "Odette")], links: [met(ids.odette)] });
+    await save("2026-10-18", "Got the Halloween costumes", { body: "Two bears, $40." });
+    await save("2026-12-12", "Picked out a tree", { body: "A Christmas tree from the lot by the school." });
+
+    await save("2026-12-17", "Booked the dentist", { body: "For the second week of January." });
+    await save("2026-12-03", "Ran along the canal", { tags: ["exercise"] });
+    await save("2026-12-10", "Morning run", { tags: ["exercise"] });
+    await save("2026-12-15", "The dryer ran all night");
+    await save("2026-12-16", "Lunch talk", { body: "Hollis pays for half of the fence.", newThings: [someone(ids.hollis, "Hollis", { relationship: "neighbor", notes: "Has the good ladder." })], links: [{ thingId: ids.hollis, role: "mentioned" }] });
+
+    await save("2026-09-10", "Finished Station Eleven", { newThings: [book(ids.station, "Station Eleven")], links: [read(ids.station, "finished")] });
+    await save("2026-10-02", "Started The Overstory", { newThings: [book(ids.overstory, "The Overstory")], links: [read(ids.overstory, "started")] });
+    await save("2026-10-20", "Too many trees", { links: [read(ids.overstory, "abandoned")] });
+    await save("2026-11-30", "Started Piranesi", { newThings: [book(ids.piranesi, "Piranesi")], links: [read(ids.piranesi, "started")] });
+    await save("2026-12-14", "More of Piranesi", { links: [read(ids.piranesi, "continued")] });
+    // All of these have been read by the assistant, and this one has not.
+    await ctx.db.update(notes).set({ readState: "done" });
+    await save("2026-10-05", "Ran home in the rain");
+  });
+  afterAll(() => ctx?.cleanup());
+
+  it("finds a holiday by its day, though no entry says that it was one", async () => {
+    // A model is told when Christmas was, and not when the evening before it was.
+    const eve = await ask("What did we do on Christmas Eve?", on("2025-12-25"));
+    expect(titles(eve)).toEqual(["Tamales with Tessa"]);
+    expect(eve.asked).toMatchObject(on("2025-12-24"));
+    const christmas = await ask("What did we do on Christmas?", on("2025-12-25"));
+    expect(titles(christmas)).toEqual(["Pancakes for lunch"]);
+    expect(christmas.asked).toMatchObject({ ...on("2025-12-25"), words: [] });
+    expect(titles(await ask("How was Christmas?", { want: "last", ...on("2025-12-25") }))).toEqual(["Pancakes for lunch"]);
+    // No dish was written down, and it is still that dinner.
+    const turkey = await ask("What did we eat on Thanksgiving?", { show: "dishes", did: "ate", ...on("2026-11-26") });
+    expect(titles(turkey)).toEqual(["Turkey at Odette's"]);
+    expect(turkey).toMatchObject({ things: [], inShort: { type: "found" } });
+  });
+
+  it("goes on to the days around it, to other years and to its name", async () => {
+    const tessa: Partial<AskedReading> = { did: "saw", names: [person("Tessa")], ...on("2025-12-25") };
+    const last = await ask("When did I last see Tessa on Christmas?", { ...tessa, want: "last" });
+    expect(last.inShort).toEqual({ type: "when", date: "2025-12-24" });
+    expect(last.asked).toMatchObject({ from: "2025-12-24", to: "2025-12-25" });
+    // The first time is not the one in the latest year.
+    expect((await ask("When did I first see Tessa on Christmas?", { ...tessa, want: "first" })).inShort).toEqual({ type: "when", date: "2019-12-25" });
+    expect((await ask("When were we last at the lake on the Fourth of July?", { want: "last", words: ["lake"], ...on("2026-07-04") })).inShort).toEqual({ type: "when", date: "2023-07-04" });
+    // It was two days late. That gives no date for "when was it", and is what they mean all the same.
+    const late = await ask("When did we have Thanksgiving last year?", { want: "last", from: "2025-01-01", to: "2025-12-31" });
+    expect(titles(late)).toEqual(["A late Thanksgiving with Marisol"]);
+    expect(late).toMatchObject({ inShort: { type: "found" }, asked: { want: "list", words: ["Thanksgiving"], from: "2025-08-29", to: "2025-12-27" } });
+    expect(titles(await ask("What do we usually do on Thanksgiving?", on("2026-11-26")))).toEqual(["Turkey at Odette's", "A late Thanksgiving with Marisol"]);
+    expect((await ask("Who did I see on Easter?", { show: "people", did: "saw", ...on("2026-04-05") })).inShort).toEqual({ type: "nothing" });
+  });
+
+  it("knows what is called after a holiday from what was on it", async () => {
+    const costumes = await ask("How much were the Halloween costumes?", { want: "count", words: ["costumes"], ...on("2026-10-31") });
+    expect(titles(costumes)).toEqual(["Got the Halloween costumes"]);
+    expect(costumes).toMatchObject({ inShort: { type: "found" }, asked: { from: null, to: null, words: ["Halloween", "costumes"] } });
+    expect((await ask("When did we get the Christmas tree?", { want: "last", words: ["tree"], ...on("2025-12-25") })).inShort).toEqual({ type: "when", date: "2026-12-12" });
+  });
+
+  it("counts your own runs, and not all that ran", async () => {
+    const month = await ask("How often did I run this month?", { want: "count", words: ["run"], from: "2026-12-01", to: TODAY });
+    expect(month.inShort).toEqual({ type: "count", count: 2 });
+    expect(titles(month)).toEqual(["Morning run", "Ran along the canal"]);
+    expect(month.asked.words).toEqual(["exercise", "run"]);
+    expect((await ask("When was my last workout?", { want: "last", did: "went", words: ["workout"] })).inShort).toEqual({ type: "when", date: "2026-12-10" });
+    expect((await ask("When did the dryer last run?", { want: "last", words: ["dryer", "run"] })).inShort).toEqual({ type: "when", date: "2026-12-15" });
+    // Nobody has read this one yet, so nobody has said that it was no exercise.
+    expect((await ask("How often did I run in October?", { want: "count", words: ["run"], from: "2026-10-01", to: "2026-10-31" })).inShort).toEqual({ type: "count", count: 1 });
+    // What does not have the tag gives no number.
+    expect(await ask("How often did I run with the dryer on?", { want: "count", words: ["run", "dryer"] })).toMatchObject({ inShort: { type: "found" }, total: 1, asked: { want: "list", words: ["run", "dryer"] } });
+  });
+
+  it("says what you are in the middle of", async () => {
+    const now = await ask("What am I reading?", { show: "works", did: "read" });
+    expect(names(now)).toEqual(["Piranesi"]);
+    expect(now).toMatchObject({ inShort: { type: "found" }, thingTotal: 1, asked: { underWay: true } });
+    // With nothing begun it is the last there was.
+    expect((await ask("What am I watching?", { show: "works", did: "watched" })).inShort).toEqual({ type: "nothing" });
+  });
+
+  it("finds who only comes up, and never says that you saw them", async () => {
+    const half = await ask("What does Hollis pay for?", { names: [person("Hollis")] });
+    expect(titles(half)).toEqual(["Lunch talk"]);
+    expect(half).toMatchObject({ inShort: { type: "found" }, asked: { mentioned: true } });
+    expect((await ask("When did I last see Hollis?", { want: "last", did: "saw", names: [person("Hollis")] })).inShort).toEqual({ type: "nothing" });
+    expect((await ask("What did I do with Tessa?", { names: [person("Tessa")] })).asked.mentioned).toBeUndefined();
+  });
+
+  it("says who somebody is", async () => {
+    const hollis = await ask("Who is Hollis?", { want: "last", show: "people", did: "saw", names: [person("Hollis")] });
+    expect(hollis).toMatchObject({ inShort: { type: "found" }, things: [{ name: "Hollis" }], thingTotal: 1, who: { after: "who", relationship: "neighbor", notes: "Has the good ladder.", birthday: null } });
+    expect(titles(hollis)).toEqual(["Lunch talk"]);
+    expect((await ask("Who's Tessa?", { show: "people", did: "saw", names: [person("Tessa")] })).who).toMatchObject({ relationship: null, notes: null });
+    expect((await ask("Who is Fenwick?", { show: "people", did: "saw", names: [person("Fenwick")] })).inShort).toEqual({ type: "nothing" });
+  });
+
+  it("knows a birthday by itself, and what is still ahead from when it was written down", async () => {
+    const ronan = await ask("When is Ronan's birthday?", { want: "last", names: [person("Ronan")], words: ["birthday"] });
+    expect(ronan).toMatchObject({ inShort: { type: "found" }, things: [{ name: "Ronan" }], entries: [], who: { after: "birthday", birthday: "1990-06-04" } });
+    expect((await ask("When is Tessa's birthday?", { want: "last", names: [person("Tessa")], words: ["birthday"] })).who).toMatchObject({ after: "birthday", birthday: null });
+    const dentist = await ask("When is the dentist?", { want: "last", words: ["dentist"] });
+    expect(titles(dentist)).toEqual(["Booked the dentist"]);
+    expect(dentist.inShort).toEqual({ type: "found" });
+    expect((await ask("When did I book the dentist?", { want: "last", words: ["dentist"] })).inShort).toEqual({ type: "when", date: "2026-12-17" });
   });
 });

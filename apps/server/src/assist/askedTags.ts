@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { endOf, heldAgainst, KIND_OF_ANSWER, type TagWithDetails } from "./held.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
-import { type Asked, WHEN } from "./question.ts";
+import { type Asked, IS_AHEAD, WHEN } from "./question.ts";
 import { asker } from "./read.ts";
 
 /**
@@ -174,6 +174,7 @@ const FIRST = WHICH_ONE("(?<!at )first");
 
 /** A present for Christmas is bought weeks ahead, and unpacked or told of some weeks later. */
 const [BEFORE, AFTER] = [90, 30];
+export const aroundHoliday = (day: string) => ({ from: addDays(day, -BEFORE), to: addDays(day, AFTER) });
 
 const THAT_HOLIDAY = new RegExp(`\\b(?:last|this|past)\\s+${HOLIDAY.source}`, "i");
 const IN_YEAR = /\b(?:(?:last|this|past) year|(?:19|20)\d\d)\b/i;
@@ -184,7 +185,7 @@ function timeAsked(question: string, { from, to }: Asked): { from: string | null
   const rest = question.replace(HOLIDAY, " ");
   if (!from || !(WHEN.test(rest) || THAT_HOLIDAY.test(question))) return { from: null, to: null };
   if (IN_YEAR.test(rest)) return { from: `${from.slice(0, 4)}-01-01`, to: `${from.slice(0, 4)}-12-31` };
-  return from === to ? { from: addDays(from, -BEFORE), to: addDays(from, AFTER) } : { from, to };
+  return from === to ? aroundHoliday(from) : { from, to };
 }
 
 /** What somebody did, or had done to something: "we read", "I last bake", "been fixed". */
@@ -274,7 +275,7 @@ export function checkAskedTag({ about, known, wanted }: z.infer<typeof askedOfTa
   const deeds = [...question.matchAll(DONE)].flatMap(([, word = ""]) => words(word));
   const loose = telling(question.replace(new RegExp(WHEN.source, "gi"), " ").replace(HOLIDAY, " ")).filter((word) => !deeds.includes(word)).filter((word) => !ASKING.test(word) && ![...covered, ...spoken.map((one) => one.toLowerCase())].some((one) => alike(one, word)));
   const asks = question.trim();
-  const after = count ? "count" : WHEN_WAS_IT.test(asks) ? "when" : WHETHER.test(asks) ? "whether" : answer ? "what" : "all";
+  const after = count ? "count" : WHEN_WAS_IT.test(asks) && !IS_AHEAD.test(asks) ? "when" : WHETHER.test(asks) ? "whether" : answer ? "what" : "all";
   const left = reading.names.filter(({ name }) => !its.some((one) => has(one.words, name) || has(name, one.words)));
   // Somebody it names whom no detail is for: what the tag says cannot be all that is asked.
   if (left.some(({ kind }) => kind === "person")) return null;

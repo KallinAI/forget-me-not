@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dayInWords } from "../src/dates.ts";
-import { comingHolidays, holidaysIn, lastTimeInWords } from "../src/holidays.ts";
+import { comingHolidays, holidayIn, holidaysIn, holidaysSaid, isOnHoliday, lastTimeInWords } from "../src/holidays.ts";
 
 const on = (name: string, year: number) => holidaysIn(year).find((one) => one.name === name)?.date;
 
@@ -26,6 +26,42 @@ describe("the holidays of a year", () => {
   it("have the days around them that belong to them", () => {
     const days = Object.fromEntries(holidaysIn(2026).map(({ name, from, to }) => [name, `${from} ${to}`]));
     expect(days).toMatchObject({ Christmas: "2026-12-24 2026-12-25", "New Year's Eve": "2026-12-31 2027-01-01", "Memorial Day": "2026-05-23 2026-05-25", "Labor Day": "2026-09-05 2026-09-07", Easter: "2026-04-05 2026-04-05" });
+  });
+});
+
+describe("holidays in somebody's words", () => {
+  const said = (text: string) => holidaysSaid(text).map((one) => `${one.said}: ${one.name}`);
+
+  it("are found however they are said, and the longer name counts", () => {
+    expect(said("What did we do on Christmas Eve?")).toEqual(["Christmas Eve: Christmas Eve"]);
+    expect(said("who came for xmas")).toEqual(["xmas: Christmas"]);
+    expect(said("Where are the New Year’s Eve hats?")).toEqual(["New Year’s Eve: New Year's Eve"]);
+    expect(said("NYE at the lake, then New Years Day in bed")).toEqual(["NYE: New Year's Eve", "New Years Day: New Year's Day"]);
+    expect(said("Fireworks on the 4th of July")).toEqual(["the 4th of July: Fourth of July"]);
+    expect(said("mothers day, Father's Day, St Patrick's and valentines")).toEqual(["mothers day: Mother's Day", "Father's Day: Father's Day", "St Patrick's: St. Patrick's Day", "valentines: Valentine's Day"]);
+    expect(said("From Thanksgiving to Christmas")).toEqual(["Thanksgiving: Thanksgiving", "Christmas: Christmas"]);
+  });
+
+  it("are not in words that only look like one", () => {
+    for (const text of ["Watched Bill Nye with the kids", "A postcard from Easter Island", "A new year, a new notebook", "My New Year's resolutions", "Mother's old house", "in the new year", "July 4 people came"]) expect([text, said(text)]).toEqual([text, []]);
+  });
+
+  it("have days of their own", () => {
+    const days = (text: string, year: number) => holidaysSaid(text).map((one) => holidayIn(one, year)).map(({ from, date, to }) => `${from} ${date} ${to}`);
+    expect(days("Christmas Eve", 2026)).toEqual(["2026-12-24 2026-12-24 2026-12-24"]);
+    expect(days("Christmas Day", 2026)).toEqual(["2026-12-25 2026-12-25 2026-12-25"]);
+    expect(days("Christmas", 2026)).toEqual(["2026-12-24 2026-12-25 2026-12-25"]);
+    expect(days("New Year's", 2026)).toEqual(["2026-12-31 2026-12-31 2027-01-01"]);
+    expect(days("New Year's Day", 2026)).toEqual(["2026-01-01 2026-01-01 2026-01-01"]);
+    // As in the list of them.
+    for (const holiday of holidaysIn(2026)) expect(holidayIn(holiday, 2026)).toEqual(holiday);
+  });
+
+  it("tell whether something was on one of them", () => {
+    const [christmas, eve, thanksgiving] = ["Christmas", "New Year's Eve", "Thanksgiving"].map((name) => ({ name })) as [{ name: string }, { name: string }, { name: string }];
+    expect(["2019-12-24", "2026-12-25", "2026-12-26", "2026-12", "2026", "unknown"].map((day) => isOnHoliday(day, christmas))).toEqual([true, true, false, false, false, false]);
+    expect(["2026-12-31", "2027-01-01", "2027-01-02"].map((day) => isOnHoliday(day, eve))).toEqual([true, true, false]);
+    expect(["2025-11-27", "2026-11-27", "2026-11-26"].map((day) => isOnHoliday(day, thanksgiving))).toEqual([true, false, true]);
   });
 });
 

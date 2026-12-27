@@ -1,5 +1,5 @@
-import { type AnswerDTO, type AskedReading, type Deed, type EntryDTO, type FoundOnList, type FromLists, type FromTag, type PlaceData, type Progress, type Reaction, taggedLine, UNKNOWN_DATE, valueText, type WorkMedium } from "@forget-me-not/schema";
-import { dateOf, eitherOf, formatDate, formatDay, listed, NOT_ALL_OF_IT, plural } from "./format";
+import { type AnswerDTO, type AskedReading, birthdayInWords, type Deed, type EntryDTO, type FoundOnList, type FromLists, type FromTag, nextBirthday, type PlaceData, type Progress, type Reaction, taggedLine, UNKNOWN_DATE, valueText, type WorkMedium } from "@forget-me-not/schema";
+import { dateOf, eitherOf, formatDate, formatDay, inDays, listed, NOT_ALL_OF_IT, plural } from "./format";
 
 /** Putting an answer about the log into words. */
 
@@ -106,8 +106,26 @@ export interface Headline {
   under?: string;
 }
 
+type NameAsked = AnswerDTO["asked"]["names"][number];
+const isPerson = ({ things }: NameAsked) => things.length > 0 && things.every(({ kind }) => kind === "person");
+/** Whoever goes by a name in a question, or the name itself where that is nobody or too many. */
+const whoever = ({ name, things }: NameAsked) => (things.length === 0 || things.length > 3 ? `“${name}”` : eitherOf(things.map((thing) => thing.name)));
+
+const startingBig = (words: string) => `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}`;
+const sentence = (words: string) => `${startingBig(words)}${/[.!?]$/.test(words) ? "" : "."}`;
+
+/** What the log knows of somebody: who that is, or when their birthday is. */
+function headlineOf(name: string, { after, relationship, notes, birthday }: NonNullable<AnswerDTO["who"]>, today: string): Headline {
+  if (after === "who") return { answer: name, under: [relationship, notes].flatMap((said) => (said ? [sentence(said)] : [])).join(" ") || "Your log doesn't say who that is." };
+  const over = `${name}'s birthday`;
+  const next = birthday && nextBirthday(birthday, today);
+  if (!next) return { over, answer: "Your log doesn't say when that is" };
+  return { over, answer: birthdayInWords(birthday), under: startingBig(next.turns === null ? inDays(next.away) : `turns ${next.turns} ${inDays(next.away)}`) };
+}
+
 /** The answer from the log. */
-export function headline({ inShort, asked, entries, total, thingTotal }: AnswerDTO, today: string): Headline {
+export function headline({ inShort, asked, entries, total, things, thingTotal, who }: AnswerDTO, today: string): Headline {
+  if (who) return headlineOf(things[0]?.name ?? "", who, today);
   const over = asked.want === "first" ? "First time" : "Last time";
   switch (inShort.type) {
     case "nothing":
@@ -123,6 +141,13 @@ export function headline({ inShort, asked, entries, total, thingTotal }: AnswerD
     case "found": {
       const unknown = asked.names.filter((name) => name.things.length === 0).map((name) => `“${name.name}”`);
       if (unknown.length > 0) return { answer: `Nothing in your log is called ${eitherOf(unknown)}`, under: `But ${total === 1 ? "one entry has" : `${total} entries have`} the words in it.` };
+      if (asked.mentioned) {
+        const wasThere = ({ things: its }: NameAsked) => entries.some(({ links }) => links.some(({ role, thing }) => role === "with" && its.some(({ id }) => id === thing.id)));
+        const named = asked.names.filter((name) => isPerson(name) && !wasThere(name)).map(whoever);
+        return { answer: counted(total, asked), ...(named.length > 0 ? { under: `${listed(named)} only ${named.length === 1 ? "comes" : "come"} up there.` } : {}) };
+      }
+      // How you liked it is said of each.
+      if (asked.want !== "list" && asked.show === "entries" && thingTotal > 1) return { answer: `${thingTotal} go by that name` };
       // It was asked when, and nothing that was found has a date.
       const undated = asked.want === "list" ? {} : { under: `${asked.show === "entries" && total > 1 ? `${total} times. ` : ""}Your log doesn't say when.` };
       if (asked.show === "entries") return { answer: asked.want === "list" ? counted(total, asked) : howFar(entries[0]) ?? YOU_DID[asked.did], ...undated };
@@ -155,14 +180,14 @@ const spanned = (from: string | null, to: string | null): string | null =>
   !from ? (to ? `until ${formatDate(to)}` : null) : !to ? `since ${formatDate(from)}` : from === to ? formatDate(from) : `${formatDate(from)} to ${formatDate(to)}`;
 
 /** How the question was understood, so that a wrong reading shows: "seen in person · Grandma Jo · since Oct 1, 2026". */
-export function lookedFor({ did, names, workMedium, reaction, progress, from, to, words }: AnswerDTO["asked"]): string {
-  const called = names.map(({ name, things }) => (things.length === 0 || things.length > 3 ? `“${name}”` : eitherOf(things.map((thing) => thing.name))));
+export function lookedFor({ did, names, workMedium, reaction, progress, underWay, from, to, words }: AnswerDTO["asked"]): string {
   const parts = [
     workMedium ? WORKS[workMedium][1] : null,
     DEEDS[did],
-    ...called,
+    ...names.map(whoever),
     ...words.map((word) => `“${word}”`),
     progress ? PROGRESS[progress] : null,
+    underWay ? "not finished yet" : null,
     reaction ? REACTIONS[reaction] : null,
     spanned(from, to),
   ].filter((part) => part !== null);
@@ -171,7 +196,6 @@ export function lookedFor({ did, names, workMedium, reaction, progress, from, to
 
 const quoted = (names: readonly string[]) => names.map((name) => `“${name}”`);
 
-const startingBig = (words: string) => `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}`;
 /** Whoever writes is "me" in an entry, and "you" to an answer. */
 const toYou = (said: string) => (/^me$/i.test(said) ? "you" : /^us$/i.test(said) ? "you, together" : said);
 /** So many can be said in one line. Of more, the first ones are, and how many there are besides. */
@@ -236,7 +260,7 @@ export function headlineFromLists({ asked, inShort }: AnswerDTO, { after, lists,
   const on = names.length > 2 ? "your lists" : listed(names);
   const listOf = ({ listId }: FoundOnList) => `“${lists.find(({ id }) => id === listId)?.name ?? ""}”`;
   const [first] = found;
-  const people = asked.names.filter(({ things }) => things.length > 0 && things.every(({ kind }) => kind === "person"));
+  const people = asked.names.filter(isPerson);
   const titles = asked.names.filter((name) => !people.includes(name)).map(({ name, things }) => (things.length === 1 && things[0] ? things[0].name : `“${name}”`));
   const title = listed(titles);
   const isNotOn = `${title} ${titles.length > 1 ? "are" : "is"} ${names.length > 2 ? "on none of your lists" : `not on ${eitherOf(names)}`}`;
@@ -279,13 +303,11 @@ export function headlineFromLists({ asked, inShort }: AnswerDTO, { after, lists,
 /** How a question about lists was understood: "Looked on: “To read” · suggested by Sam Rivera · books". */
 export function lookedOnLists({ asked: { names, words, workMedium, from, to } }: AnswerDTO, { lists, by, done, missing }: FromLists): string | null {
   if (missing || lists.length === 0) return null;
-  const isPerson = ({ things }: (typeof names)[number]) => things.length > 0 && things.every(({ kind }) => kind === "person");
-  const called = ({ name, things }: (typeof names)[number]) => (things.length === 0 || things.length > 3 ? `“${name}”` : eitherOf(things.map((thing) => thing.name)));
-  const people = names.filter(isPerson).map(called);
+  const people = names.filter(isPerson).map(whoever);
   const parts = [
     lists.length > 3 ? "all your lists" : listed(quoted(lists.map(({ name }) => name))),
     by ? `suggested by ${people.length > 0 ? listed(people) : "someone"}` : listed(people),
-    ...names.filter((name) => !isPerson(name)).map(called),
+    ...names.filter((name) => !isPerson(name)).map(whoever),
     workMedium ? WORKS[workMedium][1] : null,
     ...quoted(words),
     done === null || !lists.some((list) => list.ticksOff) ? null : done ? "ticked off" : "not done yet",

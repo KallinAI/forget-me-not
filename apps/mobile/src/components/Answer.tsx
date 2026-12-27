@@ -115,7 +115,7 @@ function Told({ answer, day, theme }: { answer: AnswerDTO; day: string; theme: T
 
       {things.length > 0 ? (
         <View style={styles.section}>
-          <ThingRows things={shownThings} among />
+          <ThingRows things={shownThings} among={!answer.who} />
           {shownThings.length < things.length ? <TextLink label={`Show all ${things.length}`} onPress={() => setAllThings(true)} /> : null}
           {allThings && answer.thingTotal > things.length ? <Text style={styles.muted}>And {answer.thingTotal - things.length} more.</Text> : null}
         </View>

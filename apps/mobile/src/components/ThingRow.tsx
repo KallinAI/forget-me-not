@@ -31,6 +31,7 @@ function describe(thing: ThingHit): string {
 
 /** Among the entries of an answer, "the last time" can as well be a call, so the line only says when and how often. */
 function describeAmong(thing: ThingHit): string {
+  if (thing.times === 0) return describe(thing);
   const date = thing.last ? formatDate(thing.last.date) : "date unknown";
   const when = thing.times > 1 ? `${thing.times} times, ${thing.last ? "last " : ""}${date}` : `${date.charAt(0).toUpperCase()}${date.slice(1)}`;
   return [when, thing.reaction ? REACTION_WORDS[thing.reaction] : null].filter(Boolean).join(" · ");

@@ -1,4 +1,4 @@
-import { addDays, lastOfMonth } from "./dates.ts";
+import { addDays, isDay, lastOfMonth } from "./dates.ts";
 
 /** A holiday in one year. */
 export interface Holiday {
@@ -66,11 +66,69 @@ const HOLIDAYS: readonly { name: string; on: (year: number) => string; before?: 
   { name: "New Year's Eve", on: always("12-31"), after: 1 },
 ];
 
+const inYear = ({ name, on, before = 0, after = 0 }: (typeof HOLIDAYS)[number], year: number): Holiday => {
+  const date = on(year);
+  return { name, date, from: addDays(date, -before), to: addDays(date, after) };
+};
+
 /** All of them in one year, in the order they come. */
-export const holidaysIn = (year: number): Holiday[] =>
-  HOLIDAYS.map(({ name, on, before = 0, after = 0 }) => {
-    const date = on(year);
-    return { name, date, from: addDays(date, -before), to: addDays(date, after) };
+export const holidaysIn = (year: number): Holiday[] => HOLIDAYS.map((holiday) => inYear(holiday, year));
+
+/** How people say them, with the days they mean by it, and what else each goes by. Christmas Eve is only one of the two days of Christmas. */
+const SPOKEN: readonly ((typeof HOLIDAYS)[number] & { said: string; called: readonly string[] })[] = [
+  { name: "Christmas Eve", said: "(?:christmas|xmas) eve", called: ["christmas eve", "xmas eve"], on: always("12-24") },
+  { name: "Christmas Day", said: "(?:christmas|xmas) day", called: ["christmas day", "xmas day"], on: always("12-25") },
+  { name: "Christmas", said: "christmas|xmas", called: ["christmas", "xmas"], on: always("12-25"), before: 1 },
+  { name: "New Year's Eve", said: "new year['’]?s['’]? eve|nye", called: ["new year's eve", "nye"], on: always("12-31"), after: 1 },
+  { name: "New Year's Day", said: "new year['’]?s['’]? day", called: ["new year's day"], on: always("01-01") },
+  { name: "New Year's", said: "(?<!\\b(?:an?|the|this|every|each) )new year(?!['’]?s?['’]? resolution)(?:['’]?s['’]?)?", called: ["new year's"], on: always("12-31"), after: 1 },
+  { name: "Valentine's Day", said: "valentine['’]?s['’]?(?: day)?", called: ["valentine's"], on: always("02-14") },
+  { name: "St. Patrick's Day", said: "(?:st\\.?|saint) (?:patrick|paddy)['’]?s?(?: day)?", called: ["patrick's day", "paddy's day"], on: always("03-17") },
+  { name: "Easter", said: "easter(?: sunday)?(?! island)", called: ["easter"], on: easter },
+  { name: "Mother's Day", said: "mothers?['’]?s?['’]? day", called: ["mother's day"], on: the(2, SUNDAY, 5) },
+  { name: "Memorial Day", said: "memorial day", called: ["memorial day"], on: lastMonday(5), before: 2 },
+  { name: "Father's Day", said: "fathers?['’]?s?['’]? day", called: ["father's day"], on: the(3, SUNDAY, 6) },
+  { name: "Fourth of July", said: "(?:the )?(?:fourth|4th) of july|july (?:fourth|4th)|independence day", called: ["fourth of july", "4th of july", "july fourth", "july 4th", "independence day"], on: always("07-04") },
+  { name: "Labor Day", said: "labou?r day", called: ["labor day", "labour day"], on: the(1, MONDAY, 9), before: 2 },
+  { name: "Halloween", said: "hallowe['’]?en", called: ["halloween"], on: always("10-31") },
+  { name: "Thanksgiving", said: "thanksgiving(?: day)?", called: ["thanksgiving"], on: the(4, THURSDAY, 11) },
+];
+const SAID = SPOKEN.map((one) => ({ one, words: new RegExp(`(?<![\\p{L}\\d])(?:${one.said})(?![\\p{L}\\d])`, "giu") }));
+
+/** A holiday that some words name. */
+export interface HolidaySaid {
+  name: string;
+  /** As it stands there: "xmas eve". */
+  said: string;
+  /** Where it begins. */
+  at: number;
+  /** What it goes by, in small letters. Not everybody writes the apostrophe. */
+  called: readonly string[];
+}
+
+/** The holidays that some words name, in their order: "New Year's Eve" in "the New Year's Eve hats". */
+export function holidaysSaid(text: string): HolidaySaid[] {
+  const found = SAID.flatMap(({ one: { name, called }, words }) =>
+    // Somebody may be called Nye.
+    [...text.matchAll(words)].filter(([said]) => said !== "Nye").map(({ 0: said, index: at }) => ({ name, said, at, called })),
+  );
+  const isIn = (one: HolidaySaid, other: HolidaySaid) => one.said.length < other.said.length && one.at >= other.at && one.at + one.said.length <= other.at + other.said.length;
+  return found.filter((one) => !found.some((other) => isIn(one, other))).sort((a, b) => a.at - b.at);
+}
+
+/** When that is in one year. */
+export function holidayIn({ name }: Pick<HolidaySaid, "name">, year: number): Holiday {
+  const its = SPOKEN.find((one) => one.name === name);
+  if (!its) throw new Error(`No holiday is called ${name}`);
+  return inYear(its, year);
+}
+
+/** Whether a day is one of it, in whatever year. New Year's Eve goes on into the next one. */
+export const isOnHoliday = (day: string, holiday: Pick<HolidaySaid, "name">): boolean =>
+  isDay(day) &&
+  [0, 1].some((back) => {
+    const { from, to } = holidayIn(holiday, Number(day.slice(0, 4)) - back);
+    return day >= from && day <= to;
   });
 
 /** Those at most so many days away, the nearest first. Today counts. */

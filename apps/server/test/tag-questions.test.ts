@@ -161,6 +161,8 @@ describe("answering one", () => {
     await tagged("2026-03-02", "Dana brought a teapot", "gift", { "What it is": "blue teapot", From: "Dana Whitfield", To: "me" });
     await tagged("2026-08-20", "A cookbook from Dana", "gift", { "What it is": "cookbook", From: "Dana Whitfield", To: "me", Occasion: "birthday" });
     await tagged("2026-08-21", "Theo got a kite from Dana", "gift", { "What it is": "kite", From: "Dana Whitfield", To: "Theo Brandt" });
+    await tagged("2022-12-25", "A scarf for Odette", "gift", { "What it is": "scarf", To: "Odette" });
+    await tagged("2022-07-02", "A frisbee for Odette", "gift", { "What it is": "frisbee", To: "Odette" });
     await tagged("2026-02-01", "Oil change", "car", { "What was done": "oil change", Cost: "$60" });
     await tagged("2026-10-08", "New brake pads and an oil change", "car", { "What was done": "brake pads", Cost: "$480" });
     await tagged("2026-11-12", "Oil change again", "car", { "What was done": "oil change", Cost: "$64" });
@@ -190,6 +192,15 @@ describe("answering one", () => {
     const last = await ask("What did I give Mom last Christmas?", { ...forMom, known: [...forMom.known, { detail: "Occasion", said: "last Christmas" }] }, { names, from: "2025-12-25", to: "2025-12-25" });
     expect(says(last)).toEqual(["wool blanket"]);
     expect(last.asked).toMatchObject({ from: "2025-09-26", to: "2026-01-24" });
+  });
+
+  it("takes what you gave on Christmas for a Christmas present, when nothing says what it was for", async () => {
+    const forOdette = (occasion: string) => ({ known: [{ detail: "To", said: "Odette" }, { detail: "Occasion", said: occasion }], wanted: "What it is" });
+    expect(says(await ask("What did I give Odette for Christmas?", forOdette("Christmas"), { names: [person("Odette")], from: "2025-12-25", to: "2025-12-25" }))).toEqual(["scarf"]);
+    // Neither was on that day, so it is all there is for her, and that nothing says so is said.
+    const easter = await ask("What did I give Odette for Easter?", forOdette("Easter"), { names: [person("Odette")], from: "2026-04-05", to: "2026-04-05" });
+    expect(says(easter)).toEqual(["scarf", "frisbee"]);
+    expect(easter.fromTag?.unsaid).toEqual(["Easter"]);
   });
 
   it("says who, how much and where from, one entry or several", async () => {
