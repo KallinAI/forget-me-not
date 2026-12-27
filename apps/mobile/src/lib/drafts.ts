@@ -95,9 +95,9 @@ export async function askUntilDone<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-// A browser tab closed by accident would take a half-written entry with it. Ask first.
+// A browser tab closed by accident would take what is half written with it. Ask first.
 if (Platform.OS === "web" && typeof window !== "undefined") {
   window.addEventListener("beforeunload", (event) => {
-    if (drafts.size > 0 || pages.size > 0 || isNotePasted() || underWay > 0) event.preventDefault();
+    if (forms.size > 0 || drafts.size > 0 || pages.size > 0 || isNotePasted() || underWay > 0) event.preventDefault();
   });
 }

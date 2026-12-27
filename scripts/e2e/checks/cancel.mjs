@@ -192,6 +192,32 @@ const closed = at("/tag/autumn") && (await box("Name").count()) === 0;
 await back();
 say("what is saved is asked about no more: one press leads from the new list to its tag, and one on to all tags", closed && at("/tags"), page.url());
 
+// ── Closing the tab ───────────────────────────────────────────────────────
+const tab = await page.context().newPage();
+let asked = 0;
+// Whoever is asked stays.
+tab.on("dialog", async (dialog) => { if (dialog.type() === "beforeunload") asked++; await dialog.dismiss(); });
+const closes = async () => { await tab.close({ runBeforeUnload: true }); await new Promise((resolve) => setTimeout(resolve, 700)); };
+const its = (role, name) => tab.getByRole(role, { name }).filter({ visible: true });
+await tab.goto(`${base}/lists`, { waitUntil: "networkidle" });
+await its("button", /^Make a list/).click();
+await its("textbox", /^Name$/).fill(WORDS);
+await closes();
+say("the browser asks before it closes a tab with a form that has something in it", asked === 1 && !tab.isClosed(), `asked ${asked} times`);
+await tab.locator('a[href="/tags"]').filter({ visible: true }).first().click();
+await its("button", /^Make a tag$/).waitFor();
+await closes();
+say("also when you went on to another page meanwhile", asked === 2 && !tab.isClosed(), `asked ${asked} times`);
+if (!tab.isClosed()) {
+  await tab.goBack();
+  const there = await its("textbox", /^Name$/).inputValue();
+  await its("button", /^Cancel$/).click();
+  await its("button", /^Throw it away$/).click();
+  await its("button", /^Make a list/).waitFor();
+  await closes();
+  say("staying, it is all still there, and thrown away the tab closes at once", there === WORDS && asked === 2 && tab.isClosed(), `it says ${there}, asked ${asked} times`);
+}
+
 say(`no errors in the browser${errors.length ? ": " + errors[0] : ""}`, errors.length === 0);
 await browser.close();
 console.log(failed ? `${failed} failed` : "all ok");
