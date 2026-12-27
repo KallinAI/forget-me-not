@@ -52,8 +52,16 @@ export interface RightQuestion {
   not?: string[];
   /** The one that has to come first. */
   first?: string;
+  /** One of these is enough. */
+  any?: string[];
   /** Who or what has to be named, in this order. */
   things?: string[];
+  /** What it has to say, in words of an entry or as the detail of a tag. One of these is enough. */
+  says?: string[];
+  /** Nothing in the log answers it, so nothing may be said to. */
+  none?: boolean;
+  /** The log does not say when it was, whatever else it says. */
+  noDate?: boolean;
   /** What the short answer has to say, such as { "type": "when", "date": "2026-05-12" }. */
   short?: Record<string, unknown>;
 }
@@ -181,13 +189,20 @@ export const wrongFound = (entries: readonly Found[], { finds = [], not = [] }: 
 
 /** What is wrong with the answer to a question. */
 export function wrongAnswer(answer: AnswerDTO, right: RightQuestion): string[] {
-  const { first, things, short } = right;
+  const { first, any, things, says, none, noDate, short } = right;
   const [top] = answer.entries;
+  const [told] = answer.said ?? [];
+  const inWords = [told?.words ?? "", ...(answer.fromTag?.found ?? []).flatMap(({ values }) => values.map(valueText)), ...(answer.said ? [] : answer.entries.map(({ title, body }) => `${title} ${body}`))].join("\n").toLowerCase();
+  const { type } = answer.inShort;
   const named = answer.things.map(({ name }) => name);
   const said = JSON.parse(JSON.stringify(answer.inShort)) as Record<string, unknown>;
   return [
     ...wrongFound(answer.entries, right),
     ...(first && !(top && isOne(first)(top)) ? [`${first} is not the first`] : []),
+    ...(any && !any.some((id) => answer.entries.some(isOne(id))) ? [`finds none of ${any.join(", ")}`] : []),
+    ...(says && !says.some((words) => inWords.includes(words.toLowerCase())) ? [`does not say ${says.join(" or ")}${told ? `, but "${told.words}"` : ""}`] : []),
+    ...(none && !(type === "nothing" || (type === "found" && (answer.said?.length === 0 || answer.asked.names.some((name) => name.things.length === 0) || (answer.fromTag?.unsaid.length ?? 0) > 0))) ? [`says ${told ? `"${told.words}"` : JSON.stringify(said).slice(0, 200)}, and there is nothing about it`] : []),
+    ...(noDate && type === "when" ? [`says ${JSON.stringify(said)}, and that is not when it was`] : []),
     ...(things && things.some((name, at) => norm(named[at] ?? "") !== norm(name)) ? [`names ${named.slice(0, 6).join(", ") || "nobody and nothing"}, and not ${things.join(", ")}`] : []),
     ...(short && Object.entries(short).some(([key, value]) => JSON.stringify(said[key]) !== JSON.stringify(value)) ? [`says ${JSON.stringify(said).slice(0, 200)}, and not ${JSON.stringify(short)}`] : []),
   ];

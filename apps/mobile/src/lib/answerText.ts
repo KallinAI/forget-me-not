@@ -122,15 +122,21 @@ function headlineOf(name: string, { after, relationship, notes, birthday }: NonN
   return { over, answer: birthdayInWords(birthday), under: startingBig(next.turns === null ? inDays(next.away) : `turns ${next.turns} ${inDays(next.away)}`) };
 }
 
+/** The day of an entry that words are from: "Dec 22, 2026, 5 days ago". */
+export const saidOn = (date: string, today: string): string => (date === UNKNOWN_DATE ? formatDate(date) : `${formatDate(date)}, ${ago(date, today)}`);
+
 /** The answer from the log. */
-export function headline({ inShort, asked, entries, total, things, thingTotal, who }: AnswerDTO, today: string): Headline {
+export function headline({ inShort, asked, entries, total, things, thingTotal, who, said }: AnswerDTO, today: string): Headline {
   if (who) return headlineOf(things[0]?.name ?? "", who, today);
+  if (said?.length === 0) return { answer: "Your log doesn't seem to say", under: total === 1 ? "This entry has some of the words in it." : `These ${total} entries have some of the words in them.` };
+  // Only one entry tells of it, and that may well have been the only time.
+  const isOnlyTime = said?.length === 1 && asked.want === "last";
   const over = asked.want === "first" ? "First time" : "Last time";
   switch (inShort.type) {
     case "nothing":
       return { answer: NONE_WRITTEN.entries, under: "Try it in other words, or search for a name." };
     case "when":
-      return { over, answer: inFull(inShort.date), under: ago(inShort.date, today) };
+      return { ...(isOnlyTime ? {} : { over }), answer: inFull(inShort.date), under: ago(inShort.date, today) };
     case "which":
       return { over, answer: listed(inShort.things.map((thing) => thing.name)), under: `${inFull(inShort.date)}, ${ago(inShort.date, today)}` };
     case "count":

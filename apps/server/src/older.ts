@@ -79,7 +79,8 @@ interface Told {
   links: TellingLink[];
 }
 
-async function toldIn(db: DbOrTx, ownerId: string, ids: readonly string[]): Promise<Map<string, Told>> {
+/** What each of these entries tells, by its id. */
+export async function toldIn(db: DbOrTx, ownerId: string, ids: readonly string[]): Promise<Map<string, Told>> {
   if (ids.length === 0) return new Map();
   const rows = await db
     .select({ id: entries.id, title: entries.title, body: entries.body, day: entries.day, isNote: sql<boolean>`exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = entries.id and n.given is null)` })

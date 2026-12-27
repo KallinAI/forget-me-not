@@ -45,6 +45,8 @@
 // lists it finds the names it knows. Any other question gets a reading that looks for its words.
 // Asked what a question about a tag is after, it knows presents ("What did I give Dana?", "Who gave me the
 // scarf?"), and of other tags what comes after "the", and that "how much" is after the cost and "sit" after the seats.
+// Asked which entries answer a question, it says those that have all of its words in one sentence, but for "how
+// much" and the like.
 // "MODEL DOWN" and the others work there too.
 //
 // An entry whose title is in a line under <already_saved> or <turned_down> is left out, so
@@ -277,6 +279,8 @@ const questions = [
   [/how many books/i, () => ({ want: "count", show: "works", did: "read", workMedium: "book" })],
   [/read frankenstein/i, () => ({ want: "last", did: "read", names: [named("work", "Frankenstein")] })],
   [/last week/i, (dates) => ({ show: "people", did: "saw", from: dates[0], to: dates[1] })],
+  // It passes over a word here, as a small model does.
+  [/paint the kiln/i, () => ({ want: "last", words: ["kiln"] })],
 ];
 
 /** The names a question about lists has in it. Which list it is about is for the server to work out. */
@@ -306,6 +310,20 @@ function askedOfTag(text) {
   return { asks: question, about: about.number, known: [...say(wanted === first ? null : first, what), ...say(about.details.includes("Occasion") ? "Occasion" : null, occasion)], wanted };
 }
 
+/** Which entries answer a question, and in which of their words. "Used to" is long over, and "next week" was still to come. */
+function tells(text) {
+  const asked = section(text, "question").toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? [];
+  const sought = asked.filter((word) => !/^(?:what|when|where|which|how|why|who|much|many|long|last|first|time|did|does|was|were|had|the|and|for|our|you|ever)$/.test(word)).map((word) => word.replace(/(?:ed|ing|s)$/, ""));
+  const answers = [...section(text, "entries").matchAll(/^(\d+)\. (?:\w+, )?\S+: (.*)$/gm)].flatMap(([, number, told]) => {
+    const sentence = told.split(/(?<=[.!?])\s+/).find((one) => sought.every((word) => one.toLowerCase().includes(word)));
+    if (!sentence || sought.length === 0) return [];
+    // The title of the entry comes right before, without a full stop.
+    const from = Math.min(...sought.map((word) => sentence.toLowerCase().indexOf(word)));
+    return [{ entry: Number(number), words: sentence.slice(from), when: /\bused to\b/i.test(sentence) ? "before" : /\bnext week\b/i.test(sentence) ? "later" : "today" }];
+  });
+  return { answers };
+}
+
 createServer((req, res) => {
   const chunks = [];
   req.on("data", (chunk) => chunks.push(chunk));
@@ -329,7 +347,7 @@ createServer((req, res) => {
     seen.push({ system, day, format: body.response_format?.type ?? null });
     const shape = body.response_format?.json_schema?.name;
     // What is said about a new list is sent just as it is.
-    const told = shape === "newList" ? day : section(day, { question: "question", tagQuestion: "question", lists: "lines", note: "note", names: "note", who: "note", named: "note", company: "note", found: "note", things: "note", when: "note", tags: "note", fits: "note", about: "note" }[shape] ?? "narration");
+    const told = shape === "newList" ? day : section(day, { question: "question", tagQuestion: "question", tells: "question", lists: "lines", note: "note", names: "note", who: "note", named: "note", company: "note", found: "note", things: "note", when: "note", tags: "note", fits: "note", about: "note" }[shape] ?? "narration");
     if (status !== 200) {
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: "the stand-in model does not want to" }));
       return;
@@ -338,12 +356,12 @@ createServer((req, res) => {
       res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "stand-in model is down" }));
       return;
     }
-    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "tagQuestion" ? askedOfTag(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "names" ? namesIn(day, system) : shape === "who" ? whoTheyAre(day) : shape === "named" ? namedIn(day) : shape === "company" ? company(day) : shape === "found" ? found(day) : shape === "things" ? mainThings(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "about" ? aboutWhat(day) : shape === "details" ? detailed(day) : shape === "each" ? ofEach(day) : read(day));
+    const content = /MODEL GARBAGE/.test(told) ? "Here is what I think happened." : JSON.stringify(shape === "question" ? readQuestion(day) : shape === "tagQuestion" ? askedOfTag(day) : shape === "tells" ? tells(day) : shape === "lists" ? wanted(day) : shape === "newList" ? newList(day) : shape === "note" ? readNote(day) : shape === "names" ? namesIn(day, system) : shape === "who" ? whoTheyAre(day) : shape === "named" ? namedIn(day) : shape === "company" ? company(day) : shape === "found" ? found(day) : shape === "things" ? mainThings(day) : shape === "when" ? whenWas(day) : shape === "together" ? together(day) : shape === "tags" ? tagged(day) : shape === "fits" ? fitting(day) : shape === "about" ? aboutWhat(day) : shape === "details" ? detailed(day) : shape === "each" ? ofEach(day) : read(day));
     const answer = () =>
       res
         .writeHead(200, { "content-type": "application/json" })
         .end(JSON.stringify({ model: "stand-in", usage: { prompt_tokens: 0, completion_tokens: 0 }, choices: [{ finish_reason: "stop", message: { role: "assistant", content } }] }));
     // A note has many parts, and a real model takes about a second for each.
-    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["names", "who", "named", "company", "found", "things", "when", "together", "tags", "fits", "about", "details", "each", "tagQuestion"].includes(shape) ? 100 : 1200);
+    setTimeout(answer, /MODEL SLOW/.test(told) ? 8000 : shape === "note" ? 400 : ["names", "who", "named", "company", "found", "things", "when", "together", "tags", "fits", "about", "details", "each", "tagQuestion", "tells"].includes(shape) ? 100 : 1200);
   });
 }).listen(port, "127.0.0.1", () => console.log(`fake model service on http://127.0.0.1:${port}`));

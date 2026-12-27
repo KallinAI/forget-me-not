@@ -3,7 +3,9 @@ import { and, asc, countDistinct, eq, exists, inArray, not, or, type SQL, sql } 
 import { alias } from "drizzle-orm/pg-core";
 import { answerFromLists } from "./answerLists.ts";
 import { answerFromTag, tagsToAsk } from "./answerTags.ts";
+import { answerFromWords } from "./answerWords.ts";
 import { aroundHoliday, readAskedTag, saysAll } from "./assist/askedTags.ts";
+import { isSettled } from "./assist/askedWords.ts";
 import { words } from "./assist/match.ts";
 import type { Assistant } from "./assist/provider.ts";
 import { A_WEEK, type Asked, type NamedInLog, readQuestion, within } from "./assist/question.ts";
@@ -20,7 +22,8 @@ import { entriesSaying, entriesTagged, lookFor, wasOn } from "./search.ts";
  * database, over confirmed entries only, so an answer is always something the
  * log says. A question about lists is answered from those (`answerLists.ts`),
  * and one about what a tag says more about from its details (`answerTags.ts`).
- * A question is not kept anywhere.
+ * What only the words of an entry say comes last (`answerWords.ts`). A question
+ * is not kept anywhere.
  */
 
 /** How many entries and names to send along. The totals say how many there are. */
@@ -235,7 +238,14 @@ function byHoliday(asked: InLog): InLog[] {
 
 /** Without the tag it may be the dryer that ran, and that is no number of runs. */
 const byExercise = (asked: InLog): InLog[] =>
-  asked.exercise ? [{ ...asked, onlyExercise: true }, ...(asked.words.length > 0 ? [{ ...asked, want: "list" as const }] : [])] : [asked];
+  asked.exercise
+    ? [
+        { ...asked, onlyExercise: true },
+        ...(asked.words.length > 0 ? [{ ...asked, want: "list" as const }] : []),
+        // Few entries say that it was at the gym, and those that do not may have been elsewhere.
+        ...(asked.words.includes("gym") ? [{ ...asked, onlyExercise: true, want: "list" as const, words: asked.words.filter((word) => word !== "gym") }] : []),
+      ]
+    : [asked];
 
 /** What you have begun and not finished, or else the last there was. */
 const byProgress = (asked: InLog): InLog[] => (asked.underWay ? [{ ...asked, want: "list" }, { ...asked, underWay: false, want: "last" }] : [asked]);
@@ -259,17 +269,32 @@ function attempts(asked: InLog, names: readonly Name[]): InLog[] {
 
 const summary = ({ id, kind, name }: ThingSummary): ThingSummary => ({ id, kind, name });
 
-/** Fails with an AssistantProblem when the question cannot be read. */
-export async function answerAsked(db: Db, assistant: Assistant, ownerId: string, { question, today }: AskRequest): Promise<AnswerDTO> {
-  const [log, lists, tags] = await Promise.all([namesInLog(db, ownerId), listLists(db, ownerId), tagsToAsk(db, ownerId)]);
-  const reading = await readQuestion(assistant, { question, today, log, lists });
-  const about = reading.ofPerson ? null : await readAskedTag(assistant, question, tags, reading);
+/** What the tags with details say, and where they do not know what the question calls the thing, the rest of the log. */
+async function answerFound(db: Db, assistant: Assistant, ownerId: string, question: string, reading: Asked, log: readonly LogName[], today: string): Promise<AnswerDTO> {
+  const about = reading.ofPerson ? null : await readAskedTag(assistant, question, await tagsToAsk(db, ownerId), reading);
   const tagged = about && (await answerFromTag(db, ownerId, about, reading, (kind, name) => goingBy(log, { kind, name }), today));
   if (tagged && tagged.missing.length === 0) return tagged.answer;
   const usual = await answerReading(db, ownerId, reading, log, today);
   // Nothing that has the tag says "lamp". An entry without it may, and then that is the one.
   const isElsewhere = usual.total > 0 && tagged?.missing.every((said) => saysAll(usual.asked.words.join(" "), said));
   return tagged && !isElsewhere ? tagged.answer : usual;
+}
+
+/** Fails with an AssistantProblem when the question cannot be read. */
+export async function answerAsked(db: Db, assistant: Assistant, ownerId: string, { question, today }: AskRequest): Promise<AnswerDTO> {
+  const [log, lists] = await Promise.all([namesInLog(db, ownerId), listLists(db, ownerId)]);
+  const reading = await readQuestion(assistant, { question, today, log, lists });
+  const usual = await answerFound(db, assistant, ownerId, question, reading, log, today);
+  if (isSettled(question, reading, usual)) return usual;
+  return answerFromWords(db, assistant, ownerId, question, { reading, usual, linked: (ids) => withEveryone(db, ownerId, reading, log, today, ids) });
+}
+
+/** Those of some entries that have whoever and whatever a question names on them, the way it asks for them: seen, called, eaten. */
+async function withEveryone(db: Db, ownerId: string, reading: Asked, log: readonly LogName[], today: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  const names = reading.names.map((asked): Name => ({ ...asked, things: goingBy(log, asked) }));
+  const only: InLog = { ...reading, want: "last", show: "entries", workMedium: null, reaction: null, progress: null, underWay: false, from: null, to: null, words: [], holiday: null, anyDeed: true };
+  const rows = await db.select({ id: entries.id }).from(entries).where(and(isOneOf(entries.id, ids), fits(db, ownerId, only, names, today)));
+  return new Set(rows.map(({ id }) => id));
 }
 
 /** Whoever or whatever in the log goes by a name in a question. */

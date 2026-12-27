@@ -10,6 +10,7 @@ import { goodreadsFile } from "./goodreads-file.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
 const TODAY = "2026-12-22";
+const NOT_NOW = new AssistantProblem("Not now.", { away: true });
 
 const BLANK: AskedReading = { want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: [] };
 const reading = (some: Partial<AskedReading>): AskedReading => ({ ...BLANK, ...some });
@@ -124,6 +125,7 @@ describe("putting a reading right", () => {
     expect(left("Why did the ferry leave so late?", "why", "did", "ferry", "late")).toEqual(["ferry", "late"]);
     expect(left("How late was the ferry?", "how late", "ferry")).toEqual(["ferry"]);
     expect(left("What did I do with the kayak?", "what", "do", "kayak")).toEqual(["kayak"]);
+    expect(left("What did Ronan want to do with the kayak?", "want", "kayak")).toEqual(["kayak"]);
     // Unless somebody goes by one of them.
     expect(tidy("When did Can come over?", { names: [person("Can")] })).toMatchObject({ unknown: ["can"], words: ["can"] });
   });
@@ -242,6 +244,27 @@ describe("putting a reading right", () => {
     expect(tidy("How often did I run with a stroller?", { words: ["run", "stroller"] }).words).toEqual(["run", "stroller"]);
   });
 
+  it("takes a run for no title, whatever the model says", () => {
+    expect(tidy("When was the last time I went for a run?", { want: "last", did: "went", names: [work("run")] })).toMatchObject({ exercise: true, names: [], unknown: [], words: ["run"] });
+    expect(tidy("How long was my long run on Sunday?", { names: [work("long run")] })).toMatchObject({ exercise: true, unknown: [], words: ["long", "run"] });
+    // Where nobody ran, it may be the name of something.
+    expect(tidy("When did we watch Midnight Run?", { want: "last", did: "watched", names: [work("Midnight Run")] })).toMatchObject({ exercise: false, unknown: ["midnight run"] });
+  });
+
+  it("takes the gym for exercise, unless a place in the log is called that", () => {
+    const gym = (question: string, inLog: NamedInLog[] = log) => tidyReading(reading({ did: "went", names: [place("gym")] }), { question, today: TODAY, log: inLog, lists: [] });
+    for (const question of ["How often did we make it to the gym in June?", "when was i last at the gym", "Did I go to the gym?"]) expect([question, gym(question)]).toMatchObject([question, { exercise: true, names: [], unknown: [], words: ["gym"] }]);
+    expect(gym("When was I last at the gym?", [{ kind: "place", name: "Fenwick Gym", aliases: [] }])).toMatchObject({ exercise: false, names: [place("gym")], words: [] });
+    expect(tidy("Who paid for the gym shoes?", { words: ["gym", "shoes"] }).exercise).toBe(false);
+  });
+
+  it("looks for a day that is still ahead by its name", () => {
+    // The dates that a model knows are all in the past.
+    expect(tidy("What do I have to do on Monday?", { from: "2026-12-21", to: "2026-12-21" })).toMatchObject({ from: null, to: null, words: ["monday"] });
+    expect(tidy("Is Sam coming on the 31st?", { names: [person("Sam")], from: "2025-12-31", to: "2025-12-31" })).toMatchObject({ from: null, to: null, names: [person("sam")], words: ["31st"] });
+    expect(tidy("What did I do on Monday?", { from: "2026-12-21", to: "2026-12-21" })).toMatchObject({ from: "2026-12-21", to: "2026-12-21", words: [] });
+  });
+
   it("knows what somebody is in the middle of from what they read once", () => {
     for (const question of ["What am I reading?", "what book am i currently reading", "Which shows are we watching right now?", "What am I in the middle of reading?"]) expect([question, tidy(question, { show: "works", did: "read" }).underWay]).toEqual([question, true]);
     for (const question of ["What was I reading last year?", "What are we watching tonight?", "What did I read?", "What am I doing on Friday?"]) expect([question, tidy(question, { show: "works", did: "read", from: "2026-12-22", to: "2026-12-22" }).underWay]).toEqual([question, false]);
@@ -282,6 +305,8 @@ describe("answers from the log", () => {
     provider: "test",
     model: "stand-in",
     async extract(request) {
+      // What the words of entries say has its own tests (asked-words.test.ts). Here it is what is found without.
+      if (request.shape === "tells") throw NOT_NOW;
       asked.push(request.text);
       const reply = replies.length > 1 ? replies.shift() : replies[0];
       if (reply instanceof Error) throw reply;
@@ -593,7 +618,14 @@ describe("answers that take more than the words of a question", () => {
   let ctx: TestContext;
   let cookie: string;
   let reply: AskedReading = BLANK;
-  const model: Assistant = { provider: "test", model: "stand-in", extract: async () => ({ value: reply, model: "stand-in", usage: null }) };
+  const model: Assistant = {
+    provider: "test",
+    model: "stand-in",
+    async extract({ shape }) {
+      if (shape === "tells") throw NOT_NOW;
+      return { value: reply, model: "stand-in", usage: null };
+    },
+  };
   const ids = Object.fromEntries(["tessa", "ronan", "odette", "marisol", "hollis", "piranesi", "overstory", "station"].map((name) => [name, randomUUID()])) as Record<"tessa" | "ronan" | "odette" | "marisol" | "hollis" | "piranesi" | "overstory" | "station", string>;
 
   async function save(date: string, title: string, more: Partial<EntrySave> = {}) {
@@ -695,6 +727,12 @@ describe("answers that take more than the words of a question", () => {
     expect((await ask("How often did I run in October?", { want: "count", words: ["run"], from: "2026-10-01", to: "2026-10-31" })).inShort).toEqual({ type: "count", count: 1 });
     // What does not have the tag gives no number.
     expect(await ask("How often did I run with the dryer on?", { want: "count", words: ["run", "dryer"] })).toMatchObject({ inShort: { type: "found" }, total: 1, asked: { want: "list", words: ["run", "dryer"] } });
+  });
+
+  it("shows what you did at the gym, and gives no day where nothing says that it was there", async () => {
+    const gym = await ask("When did I last make it to the gym?", { want: "last", did: "went", names: [place("gym")] });
+    expect(titles(gym)).toEqual(["Morning run", "Ran along the canal"]);
+    expect(gym).toMatchObject({ inShort: { type: "found" }, asked: { want: "list", names: [], words: ["exercise"] } });
   });
 
   it("says what you are in the middle of", async () => {

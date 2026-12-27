@@ -1,4 +1,4 @@
-import { askedOfTag, askedReading, extractedList, extractedNote, extraction, fittingTags, listedNames, mainThings, namedInNote, noteAbout, notedTags, notesTogether, saidCompany, saidDetails, saidFound, saidOfEach, saidWhen, saidWho, wishExtraction } from "@forget-me-not/schema";
+import { askedOfTag, askedReading, entriesThatTell, extractedList, extractedNote, extraction, fittingTags, listedNames, mainThings, namedInNote, noteAbout, notedTags, notesTogether, saidCompany, saidDetails, saidFound, saidOfEach, saidWhen, saidWho, wishExtraction } from "@forget-me-not/schema";
 import type { ModelSettings } from "../env.ts";
 import { faultOf } from "../faults.ts";
 import { anthropicAssistant } from "./anthropic.ts";
@@ -10,9 +10,10 @@ import { openAiStyleAssistant } from "./openai.ts";
  * note, list whom and what it names and what it is about, say who those people
  * are and which of the things in it were that day, what it gets tagged with
  * and what it says for the details of a tag, what of that goes with which of
- * several things, and which notes of a day are about the same thing.
+ * several things, which notes of a day are about the same thing, and which
+ * entries answer a question in which of their words.
  */
-export const SHAPES = { day: extraction, lists: wishExtraction, newList: extractedList, question: askedReading, note: extractedNote, names: listedNames, named: namedInNote, who: saidWho, company: saidCompany, found: saidFound, things: mainThings, when: saidWhen, tags: notedTags, fits: fittingTags, about: noteAbout, tagQuestion: askedOfTag, details: saidDetails, each: saidOfEach, together: notesTogether } as const;
+export const SHAPES = { day: extraction, lists: wishExtraction, newList: extractedList, question: askedReading, tells: entriesThatTell, note: extractedNote, names: listedNames, named: namedInNote, who: saidWho, company: saidCompany, found: saidFound, things: mainThings, when: saidWhen, tags: notedTags, fits: fittingTags, about: noteAbout, tagQuestion: askedOfTag, details: saidDetails, each: saidOfEach, together: notesTogether } as const;
 
 /** What a model is asked, already written out as text. */
 export interface AssistantRequest {
@@ -61,6 +62,7 @@ export const SORRY: Record<AssistantRequest["shape"], { declined: string; tooMuc
   each: NOTE_SORRY,
   together: DAY_SORRY,
   question: QUESTION_SORRY,
+  tells: QUESTION_SORRY,
   tagQuestion: QUESTION_SORRY,
 };
 

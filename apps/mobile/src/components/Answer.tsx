@@ -1,4 +1,4 @@
-import type { AnswerDTO, FromLists, FromTag } from "@forget-me-not/schema";
+import type { AnswerDTO, FromLists, FromTag, SaidThere } from "@forget-me-not/schema";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";
@@ -9,14 +9,16 @@ import { ShowMore } from "@/components/ShowMore";
 import { TaggedLines } from "@/components/Tagged";
 import { ThingRows } from "@/components/ThingRow";
 import { TextLink } from "@/components/ui";
-import { type Headline, headline, headlineFromLists, headlineFromTag, lookedFor, lookedInTag, lookedOnLists } from "@/lib/answerText";
+import { type Headline, headline, headlineFromLists, headlineFromTag, lookedFor, lookedInTag, lookedOnLists, saidOn } from "@/lib/answerText";
 import { api } from "@/lib/api";
-import { asHeading, heading, space, type Theme, useTheme } from "@/lib/theme";
+import { asHeading, heading, prose, space, type Theme, useTheme } from "@/lib/theme";
 import { useToday } from "@/lib/useToday";
 
 const FIRST_THINGS = 8;
 const FIRST_ENTRIES = 5;
 const FIRST_LINES = 10;
+/** So many entries are shown in their own words over the entries themselves. */
+const MOST_SAID = 3;
 /** An answer stays good until the log changes, and that asks again by itself. */
 const KEEP_MS = 5 * 60_000;
 
@@ -53,20 +55,35 @@ export function Answer({ question }: { question: string }) {
   return fromLists ? <ToldFromLists key={question} answer={answer.data} from={fromLists} day={day} /> : <Told key={question} answer={answer.data} day={day} theme={theme} />;
 }
 
-/** The answer in a few words, and how the question was understood. */
-function InShort({ told, looked, children }: { told: Headline; looked: string | null; children?: ReactNode }) {
+/** The answer in a few words, or in those of your entries, and how the question was understood. */
+function InShort({ told, looked, children }: { told: Headline | null; looked: string | null; children?: ReactNode }) {
   const styles = makeStyles(useTheme());
   return (
     <View style={styles.card} accessibilityLiveRegion="polite">
-      {told.over ? <Text style={styles.over}>{told.over}</Text> : null}
-      <Text {...asHeading} style={styles.said}>
-        {told.answer}
-      </Text>
-      {told.under ? <Text style={styles.under}>{told.under}</Text> : null}
-      {looked ? <Text style={styles.muted}>{looked}</Text> : null}
+      {told?.over ? <Text style={styles.over}>{told.over}</Text> : null}
+      {told ? (
+        <Text {...asHeading} style={styles.said}>
+          {told.answer}
+        </Text>
+      ) : null}
+      {told?.under ? <Text style={styles.under}>{told.under}</Text> : null}
       {children}
+      {looked ? <Text style={styles.muted}>{looked}</Text> : null}
     </View>
   );
+}
+
+/** What entries say to a question, each in its own words and with its day. The first of them is the answer. */
+function InTheirWords({ said, day }: { said: readonly SaidThere[]; day: string }) {
+  const styles = makeStyles(useTheme());
+  return said.slice(0, MOST_SAID).map(({ entryId, words, date }, at) => (
+    <View key={entryId} style={styles.quote}>
+      <Text {...(at === 0 ? asHeading : {})} style={styles.words}>
+        “{words}”
+      </Text>
+      <Text style={styles.day}>{saidOn(date, day)}</Text>
+    </View>
+  ));
 }
 
 function ToldFromLists({ answer, from, day }: { answer: AnswerDTO; from: FromLists; day: string }) {
@@ -109,10 +126,15 @@ function Told({ answer, day, theme }: { answer: AnswerDTO; day: string; theme: T
   const shownThings = allThings ? things : things.slice(0, FIRST_THINGS);
   const shownEntries = allEntries ? answer.entries : answer.entries.slice(0, FIRST_ENTRIES);
   const left = answer.total - answer.entries.length;
+  const said = answer.said ?? [];
+  // Their words are the answer, unless it is a date. Then they say what it was on that day.
+  const [dated] = answer.inShort.type === "when" ? said : [];
 
   return (
     <View style={styles.told}>
-      <InShort told={headline(answer, day)} looked={lookedFor(answer.asked)} />
+      <InShort told={said.length > 0 && !dated ? null : headline(answer, day)} looked={lookedFor(answer.asked)}>
+        {dated ? <Text style={styles.words}>“{dated.words}”</Text> : <InTheirWords said={said} day={day} />}
+      </InShort>
 
       {things.length > 0 ? (
         <View style={styles.section}>
@@ -146,6 +168,9 @@ function makeStyles(theme: Theme) {
     over: { color: theme.accent, fontSize: 13, fontWeight: "600" },
     said: { color: theme.text, fontSize: 24, fontWeight: "700", lineHeight: 31 },
     under: { color: theme.text, fontSize: 16, lineHeight: 23 },
+    quote: { gap: 2, paddingVertical: space.xs },
+    words: { color: theme.text, fontFamily: prose, fontSize: 19, lineHeight: 28 },
+    day: { color: theme.muted, fontSize: 14, lineHeight: 20 },
     section: { gap: space.sm },
     heading: { ...heading, color: theme.text },
     muted: { color: theme.muted, fontSize: 14, lineHeight: 20, marginTop: space.xs },

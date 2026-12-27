@@ -30,6 +30,7 @@ import { type Told, whichTogether } from "../assist/together.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER, wrongInTogether } from "../assist/togetherTrial.ts";
 import { TRIAL_TOWNS, UNSEEN_TOWNS, wrongInTowns } from "../assist/townTrial.ts";
 import { checkWishes, linesThatAsk, wishRequest } from "../assist/wishes.ts";
+import { readInWords, TRIAL_IN_WORDS, wrongInWords } from "../assist/wordsTrial.ts";
 import { dayOf, PLAIN_LISTS, TRIAL_LISTS, TRIAL_WISHES, UNSEEN_WISHES, wrongWishes } from "../assist/wishTrial.ts";
 import { loadModelSettings } from "../env.ts";
 
@@ -64,6 +65,7 @@ import { loadModelSettings } from "../env.ts";
  *   --details     notes that have a tag, and what each says for the details of it
  *   --each        notes that tell of several things with one tag, and what goes with which
  *   --tag-questions  questions about such details, and some that only sound like it
+ *   --in-words    questions that only the words of entries answer, and some that nothing does
  *   --unseen      with one of those: the ones kept apart
  *   --library     the questions with a whole library in the log and questions about it, or the sentences with the lists that come with one
  */
@@ -72,8 +74,8 @@ const args = process.argv.slice(2);
 const overrides: Record<string, string> = {};
 const numbers = { "--times": 1, "--at-once": 1 };
 let show = false;
-type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "rambling" | "who" | "named" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "each" | "tag-questions";
-const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--rambling", "--who", "--named", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--each", "--tag-questions"];
+type Other = "questions" | "lists" | "new-lists" | "filled" | "both" | "notes" | "long" | "other-days" | "rambling" | "who" | "named" | "old-photos" | "towns" | "together" | "tags" | "own-tags" | "older" | "old-tags" | "details" | "each" | "tag-questions" | "in-words";
+const OTHERS: readonly string[] = ["--questions", "--lists", "--new-lists", "--filled", "--both", "--notes", "--long", "--other-days", "--rambling", "--who", "--named", "--old-photos", "--towns", "--together", "--tags", "--own-tags", "--older", "--old-tags", "--details", "--each", "--tag-questions", "--in-words"];
 let instead: Other | null = null;
 let unseen = false;
 let library = false;
@@ -89,7 +91,7 @@ for (let index = 0; index < args.length; index++) {
   else if (arg === "--only" && args[index + 1]) only = (args[++index] as string).toLowerCase();
   else if ((arg === "--times" || arg === "--at-once") && Number(args[index + 1]) >= 1) numbers[arg] = Math.floor(Number(args[++index]));
   else {
-    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--rambling|--who|--named|--old-photos|--towns|--together|--tags|--own-tags|--older|--old-tags|--details|--each|--tag-questions] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
+    console.error("Usage: model:try [--times N] [--at-once N] [--only TEXT] [--show] [--questions|--lists|--new-lists|--filled|--both|--notes|--long|--other-days|--rambling|--who|--named|--old-photos|--towns|--together|--tags|--own-tags|--older|--old-tags|--details|--each|--tag-questions|--in-words] [--unseen] [--library] [MODEL_URL=... MODEL_NAME=...]");
     process.exit(2);
   }
 }
@@ -220,6 +222,13 @@ if (instead === "tag-questions") {
     const reading = await readQuestion(assistant!, { question: each.question, today: TRIAL_TODAY, log: TAG_LOG, lists: TRIAL_LISTS });
     const got = await readAskedTag(assistant!, each.question, TAGS_ASKED, reading);
     return { got, wrong: wrongInTagQuestion(got, each, TRIAL_TODAY) };
+  });
+  process.exit(0);
+}
+if (instead === "in-words") {
+  await tryEach(TRIAL_IN_WORDS, "questions for the words of entries", (each) => each.question, async (each) => {
+    const got = await readInWords(assistant!, each.question);
+    return { got, wrong: wrongInWords(got, each) };
   });
   process.exit(0);
 }

@@ -322,7 +322,7 @@ The latest answer about each two is stored, so order can be recomputed. Ranked l
 
 - **Exact:** filter by thing, tag, role and date. Each thing has a page with its full history and a "last time" line.
 - **Text:** full-text search across entries, journal text and quick notes.
-- **Questions:** the model interprets the question and the database answers it from confirmed records, with links to the entries.
+- **Questions:** the model interprets the question and the database answers it from confirmed records, with links to the entries. Where only your words have the answer, the model picks out which ones, and they are shown as you wrote them.
 - **Lists:** all three cover lists and their items, including things that are on a list but have never been logged.
 
 ### Trips
@@ -903,6 +903,8 @@ Questions in plain language, built 2026-12-22. What was settled while building i
 - The model is sent the question, the names in the log that share a word with it, and a list of dates ("last weekend", "Thanksgiving") worked out by the server. Nothing about a question is kept, on the server or in its log.
 - A small model is good at dates and at telling a dish from a place, and careless with the rest. Most of that can be read off the question's own words, so fixed rules put it right. The local model reads a question in about a second. On 33 questions kept apart it got 27 right the first time; after more rules, all 62 made-up questions come out right, give or take one from run to run.
 - Since 2026-12-26 it also knows what you are in the middle of ("What am I reading?"), who somebody is, when their birthday is, and how a holiday was, with what you wrote that day. "How often did I run?" counts exercise. Of what is still ahead ("When is the concert?") it shows the entry and gives no date, since the only one there is would be the day you wrote it down. Somebody who only comes up in an entry is found, and the answer says that they only come up.
+- Since 2026-12-27 it also answers from what you wrote: how late the ferry was, what the glaze cost, what the landlord said. Before, that came back as a list of entries with those words in them, and for "When did we last wash the boat?" as the day of the last one with a boat in it. Names, tags and dates still come first. Where they do not have the answer, the eight entries that share the most with the question go to the model, which says which of them answer it and copies the words. Rules hold those against the entry. They are shown as a quote with its day, and a date is only given when it was that very day. When no entry says it, the page says so and shows what comes close.
+- Since 2026-12-27, days that a question names in short ("Dec 23", "the 23rd", "the last two weeks") are worked out by rules. The model had read most of them right, but its dates only counted when the question had a word in it that the rules knew for one, and these were not among them. So the answer was about the whole log, and nothing said so.
 - Not covered: comparing ("did I see Sam more than Dana"), sums, and anything that takes two steps to work out. Those come back as a list of entries.
 
 Looking titles up, built 2026-12-22. What was settled while building it:

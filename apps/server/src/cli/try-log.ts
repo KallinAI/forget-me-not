@@ -171,6 +171,7 @@ for (let run = 1; run <= Number(values.times); run += 1) {
           JSON.stringify(asked),
           ...(fromTag ? [`#${fromTag.tag} ${fromTag.after} ${fromTag.wanted ?? ""}, ${fromTag.known.map(({ detail, said }) => `${detail}: ${said}`).join("; ")}${fromTag.unsaid.length > 0 ? `, not found: ${fromTag.unsaid.join(", ")}` : ""}`] : []),
           ...(fromLists ? [`lists: ${fromLists.lists.map(({ name }) => name).join(", ")}`] : []),
+          ...(answer.said ?? []).map(({ date, words }) => `${date} says: ${words}`),
           ...answer.entries.slice(0, 5).map(({ date, title }) => `${date} ${title}`),
         ];
         if (values.show) console.log(`\n${question.ask}\n    ${lines.join("\n    ")}`);

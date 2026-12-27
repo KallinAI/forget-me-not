@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { NoteUploadResult, ReadNote } from "@forget-me-not/schema";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { answerAsked } from "../src/answer.ts";
 import { readNext } from "../src/assist/fill.ts";
 import { nameNext } from "../src/assist/nameEarlier.ts";
 import { goOver } from "../src/assist/night.ts";
@@ -163,6 +164,40 @@ describe("another entry you deleted", () => {
     expect(entries).toHaveLength(1);
     expect(later.length).toBeGreaterThan(0);
     expect(withWord("Quillfeather", later)).toEqual([]);
+  });
+});
+
+describe("an entry that a question comes upon", () => {
+  /** Asks about the kiln, and has something happen while the entries that speak of it are read. */
+  async function askedWhile(happens: () => Promise<unknown>): Promise<string[]> {
+    const sent: string[] = [];
+    const model: Assistant = {
+      ...assistant,
+      extract: async ({ shape, text }) => {
+        const extracted = (value: unknown) => ({ value, model: null, usage: null });
+        if (shape === "question") return extracted({ want: "list", show: "entries", did: "anything", names: [], workMedium: null, reaction: null, progress: null, from: null, to: null, words: ["kiln"] });
+        sent.push(`${shape}: ${text}`);
+        await happens();
+        // It picks none of them, and is asked once more then.
+        return extracted({ answers: [] });
+      },
+    };
+    await answerAsked(ctx.db, model, ownerId, { question: "Why was the kiln cold?", today: "2026-06-20" });
+    return sent;
+  }
+  const save = (id: string, title: string, status = 201) => send("PUT", `/api/entries/${id}`, { date: "2026-05-28", title }, status);
+
+  it("is not sent again once you deleted it or wrote it anew", async () => {
+    const [kiln, other] = [randomUUID(), randomUUID()];
+    await save(kiln, "The kiln was cold, and the doctor said it is nothing");
+    await save(other, "Swept the floor around the kiln");
+    await ctx.settled();
+    expect(withDoctor(await askedWhile(async () => undefined))).toEqual(["tells", "tells"]);
+    expect(withDoctor(await askedWhile(() => save(kiln, "The kiln was cold", 200)))).toEqual(["tells"]);
+    await save(kiln, "The kiln was cold, and the doctor said it is nothing", 200);
+    await ctx.settled();
+    expect(withDoctor(await askedWhile(() => send("DELETE", `/api/entries/${kiln}`)))).toEqual(["tells"]);
+    expect(withDoctor(await askedWhile(async () => undefined))).toEqual([]);
   });
 });
 

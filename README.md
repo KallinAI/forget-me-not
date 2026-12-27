@@ -46,6 +46,8 @@ Being worked on, in this order:
 - [x] Backups to rely on: one that breaks off halfway no longer counts as one and is tried again ten minutes later, and a clock that is wrong right after the server starts no longer dates one wrongly or has old ones removed
 - [x] Mistakes of older versions leave the log by themselves: recent notes that an older one read, or where it took a whole group or a title for somebody, are read again, now also when they were put together into one entry, and nothing the older version got wrong is taken for something the log knows. The rest stays as it is, and so does whatever you changed or confirmed
 - [x] Nothing half typed is lost by leaving: Back, the arrow at the top and closing the tab ask first when a form for a list, a tag or a person has something in it that is not saved, and an answer to a question that you only began is there again when you come back
+- [x] Questions whose answer is only in what you wrote: "How late was the ferry?" and "What did we pay for the glaze?" are answered with your own words from that entry and their day. "When did we last wash the boat?" goes by what the entries say about it, and no longer by the last one that has a boat in it. When none of them says, that is what the page says
+- [x] Questions that name a day in short go by that day: "Dec 23", "12/23", "the 23rd", "on Wed", "three days ago", "the last two weeks". Before, the app knew only "December" and "Wednesday" written out, and answered the others from the whole log
 - [ ] The last things the testers found in the Android app, and then a new app file with all of it
 
 What the first real day asked for, in this order:
@@ -230,7 +232,7 @@ The assistant is optional and off until you give the server a model. That can be
 
 It reads one note at a time and fills in a small form: who, where, what. It never writes your log. The text of an entry is always your own words, and fixed rules hold every name against them, so a person or place you did not mention is left out. Rules also match the names to your log: one clear match is linked, several make a question, and a new one gets a page. What you wrote, picked or took off yourself is never undone.
 
-A question about the log works the other way round from a chatbot. The model never answers it: it only says what to look for, and the database finds that in your log. The page shows how the question was understood, so a wrong reading is easy to spot. The model sees the question and the names in it, not the log.
+A question about the log works the other way round from a chatbot. The model never answers it: it only says what to look for, and the database finds that in your log. The page shows how the question was understood, so a wrong reading is easy to spot. The model sees the question and the names in it, not the log. Some answers are only in what you wrote, like what the ferry cost or why it was late. For those it gets the few entries that come closest and picks out the words that answer, and the page shows them as they stand there, with their day. Words that are not in the entry do not count.
 
 The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use. It reads a short note in about four seconds, tags included, a long one in about fifteen, and a question in about one, and it lets go of the card after five idle minutes.
 
@@ -353,6 +355,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | A new list | `--new-lists` | 39 of 41 | 28 of 28 |
 | Questions | `--questions` | 63 of 63 | 177 of 178 |
 | Questions with 480 books in the log | `--questions --library` | 108 of 109 | |
+| Questions that only the words of an entry answer | `--in-words` | 42 of 43 | |
 | Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 |
 
 </details>
@@ -386,7 +389,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 
 - This repository is public. Nothing from the owner's log belongs in it: no names, words or numbers, and not the same story in other words either. Make examples up from scratch.
 - On the server, try things in the test account. The real log is in daily use, and `scripts/deploy.sh` backs it up before every update.
-- The model never writes the text of an entry and never answers a question by itself.
+- The model never writes the text of an entry and never answers a question in words of its own.
 - When in doubt, something is left out or asked about. A wrong name in "when did I last see Grandma?" is worse than a missing one.
 
 ## Credits

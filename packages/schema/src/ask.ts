@@ -45,6 +45,13 @@ export const askedReading = z.object({
 });
 export type AskedReading = z.infer<typeof askedReading>;
 
+/**
+ * What a model says of entries that have words in common with a question: which
+ * of them answer it, in which of their own words, and whether that was on the
+ * day of the entry.
+ */
+export const entriesThatTell = z.object({ answers: z.array(z.object({ entry: z.number().int(), words: z.string(), when: z.enum(["today", "before", "later"]) })) });
+
 export const askRequest = z.strictObject({
   question: z.string().trim().min(1).max(300),
   /** The date where you are, for "last week" and the like. */
@@ -128,6 +135,15 @@ export interface FromTag {
   lines: number;
 }
 
+/** The words of an entry that answer a question. */
+export interface SaidThere {
+  entryId: string;
+  /** Copied from the entry. */
+  words: string;
+  /** The day of the entry. What it tells of can have been on another one. */
+  date: string;
+}
+
 export interface AnswerDTO {
   inShort: InShort;
   /** How the question was understood, so that a wrong reading shows. */
@@ -157,6 +173,8 @@ export interface AnswerDTO {
   thingTotal: number;
   /** What the log knows of the one person that a question asks for: "Who is Dana?", or "When is Dana's birthday?" */
   who?: { after: "who" | "birthday"; relationship: string | null; notes: string | null; birthday: string | null };
+  /** Set where the answer is in the words of an entry: what it cost, how long it took. `entries` has the same ones in the same order. */
+  said?: SaidThere[];
   /** Set for a question about your lists. The answer rests on these then, and not on entries. `things` has them too, for an app that does not know this. */
   fromLists?: FromLists;
   /** Set for a question about the details of a tag. `entries` has the same ones, for an app that does not know this. */

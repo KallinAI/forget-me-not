@@ -36,6 +36,8 @@ if (!things.some((t) => t.name === "Grandma Rose")) {
   const [hollis, begun, done] = Array.from({ length: 3 }, () => randomUUID());
   await save({ date: daysAgo(6), title: "Fence talk", body: "Hollis pays for half of it.", newThings: [{ id: hollis, kind: "person", name: "Hollis", data: { relationship: "neighbor", notes: "Has the good ladder", birthday: "06-04" } }], links: [{ thingId: hollis, role: "mentioned" }] });
   await save({ date: daysAgo(5), title: "Two books at once", newThings: [{ id: begun, kind: "work", name: "Piranesi", data: { medium: "book" } }, { id: done, kind: "work", name: "Station Eleven", data: { medium: "book" } }], links: [{ thingId: begun, role: "read", detail: { progress: "started" } }, { thingId: done, role: "read", detail: { progress: "finished" } }] });
+  await save({ date: daysAgo(12), title: "Pottery", body: "The glaze was $18 a jar. The kiln cracked, and two of my mugs are gone." });
+  await save({ date: daysAgo(50), title: "At the workshop", body: "The kiln there is twice as big. We want to fire the bowls next week." });
   // The search checks may have made this one already.
   if (!id("Tampopo")) await save({ date: daysAgo(40), title: "Movie night", newThings: [{ id: tampopo, kind: "work", name: "Tampopo", data: { medium: "movie" } }], links: [{ thingId: tampopo, role: "watched", detail: { reaction: "loved" } }] });
 }
@@ -112,8 +114,33 @@ await visible("June 4").waitFor();
 say("when somebody's birthday is, and how long until then", (await has("Hollis's birthday", true)) && (await visible(/^(Today|Tomorrow|In \d+ days)$/).count()) === 1);
 
 await ask("What did Hollis pay for?");
-await visible("Hollis only comes up there.").waitFor();
-say("somebody who only comes up is found, and not as if they had been there", await has("Fence talk", true));
+await visible("“Hollis pays for half of it.”").waitFor();
+say("somebody who only comes up is found, and not as if they had been there", (await has("Fence talk", true)) && !(await has("Looked for: seen", false)));
+
+await ask("How much was the glaze?");
+await visible("“The glaze was $18 a jar.”").waitFor();
+say("what something cost is answered in your own words, with their day", (await visible(/^\w+ \d+, \d{4}, 12 days ago$/).count()) === 1 && (await has("The entry", true)) && (await has("Looked for: “glaze”", true)));
+say("and they are the heading, for whoever has the page read out", (await page.getByRole("heading", { name: "“The glaze was $18 a jar.”" }).filter({ visible: true }).count()) === 1);
+await shot("137-words");
+
+const inShort = new Date(`${daysAgo(12)}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+await ask(`What did I do on ${inShort}?`);
+await visible(new RegExp(`^Looked for: ${inShort}, \\d{4}$`)).waitFor();
+say("a day that is named in short is that day", (await has("Pottery", true)) && !(await has("At the workshop", true)));
+
+await ask("When did the kiln crack?");
+await visible("“The kiln cracked, and two of my mugs are gone.”").waitFor();
+say("the day something happened, with the words for it", (await has("12 days ago", true)) && !(await has("Last time", true)));
+await shot("138-day-and-words");
+
+await ask("When did we fire the bowls?");
+await visible("“We want to fire the bowls next week.”").waitFor();
+say("what was still to come then gives no day as the answer", (await visible(/^\w+ \d+, \d{4}, 7 weeks ago$/).count()) === 1 && (await page.getByRole("heading", { name: /^\w+day, / }).filter({ visible: true }).count()) === 0);
+
+await ask("When did we paint the kiln?");
+await visible("Your log doesn't seem to say").waitFor();
+say("nothing is claimed when no entry tells of it, and the ones with some of the words are there", (await has("These 2 entries have some of the words in them.", true)) && (await has("Pottery", true)) && (await has("At the workshop", true)) && !(await has("Last time", true)));
+await shot("139-not-said");
 
 await ask("What am I reading?");
 await visible("Looked for: read · not finished yet").waitFor();
@@ -155,6 +182,11 @@ await phone.goto(`${base}/log?ask=${encodeURIComponent("What did I eat at Joe's?
 await phone.getByText("2 dishes").waitFor();
 await phone.screenshot({ path: `${shots}/135-phone.png`, fullPage: true });
 say("nothing sticks out on a phone", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+await phone.emulateMedia({ colorScheme: "dark" });
+await phone.goto(`${base}/log?ask=${encodeURIComponent("How much was the glaze?")}`, { waitUntil: "networkidle" });
+await phone.getByText("“The glaze was $18 a jar.”").waitFor();
+await phone.screenshot({ path: `${shots}/139b-phone-words.png`, fullPage: true });
+say("and neither do the words of an entry", await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 console.log(failed === 0 ? "all ok" : `${failed} failed`);
 await browser.close();
 process.exit(failed === 0 ? 0 : 1);

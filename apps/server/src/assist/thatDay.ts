@@ -166,6 +166,9 @@ function settled<T extends Pick<SaidWhen, "when" | "words">>(said: T, link: Extr
   return isSaidSo ? { ...said, when: "today" } : said;
 }
 
+/** Whether some words are about a day still to come, or one long over, and not about the one they were written on. */
+export const speaksOfAnotherDay = (words: string): boolean => !isOfThatDay(words) && (isToCome(words) || BACK_THEN.test(words));
+
 /** "We were going to see The Third Man": and did not. Past a "but" it is about what you did instead. */
 const FELL_THROUGH = /\b(?:was|were)(?:n['’]t)? (?:all |both |just |only )?(?:going|supposed|meant|planning|hoping|about) to\b(?:(?!\b(?:but|so|then|instead|ended)\b)[^.!?;])*$/iu;
 /** "Three bags that can go to Goodwill now". */

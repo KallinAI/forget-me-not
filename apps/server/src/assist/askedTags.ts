@@ -1,9 +1,10 @@
 import { addDays, type AskedName, askedOfTag, type FromTag, TAG_STARTERS } from "@forget-me-not/schema";
 import type { z } from "zod";
+import { saysWhen, WHEN, withoutDays } from "./askedDays.ts";
 import { endOf, heldAgainst, KIND_OF_ANSWER, type TagWithDetails } from "./held.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { Assistant, AssistantProblem, AssistantRequest } from "./provider.ts";
-import { type Asked, IS_AHEAD, WHEN } from "./question.ts";
+import { type Asked, IS_AHEAD } from "./question.ts";
 import { asker } from "./read.ts";
 
 /**
@@ -183,7 +184,7 @@ const IN_YEAR = /\b(?:(?:last|this|past) year|(?:19|20)\d\d)\b/i;
 function timeAsked(question: string, { from, to }: Asked): { from: string | null; to: string | null } {
   if (!HOLIDAY.test(question)) return { from, to };
   const rest = question.replace(HOLIDAY, " ");
-  if (!from || !(WHEN.test(rest) || THAT_HOLIDAY.test(question))) return { from: null, to: null };
+  if (!from || !(saysWhen(rest) || THAT_HOLIDAY.test(question))) return { from: null, to: null };
   if (IN_YEAR.test(rest)) return { from: `${from.slice(0, 4)}-01-01`, to: `${from.slice(0, 4)}-12-31` };
   return from === to ? aroundHoliday(from) : { from, to };
 }
@@ -222,7 +223,7 @@ export function checkAskedTag({ about, known, wanted }: z.infer<typeof askedOfTa
   const its: AskedOfTag["known"] = [];
   for (const { detail: name, said } of known) {
     // "Last year" is a time and no occasion, but "last Christmas" is both.
-    if (WHEN.test(said) && !HOLIDAY.test(said)) continue;
+    if (saysWhen(said) && !HOLIDAY.test(said)) continue;
     // Entries say "Biscuit" for "Who", whatever the model calls it.
     const where = tag.said.filter((one) => same(one.words, said)).map((one) => one.detail);
     // It gives a detail the name one had in an example. Then it is what the entry goes by, unless it is somebody.
@@ -273,7 +274,7 @@ export function checkAskedTag({ about, known, wanted }: z.infer<typeof askedOfTa
   const covered = [...its.map((one) => one.words), ...reading.names.map(({ name }) => name), tag.name, ...details.map(({ name }) => name)].flatMap(words);
   const spoken = question.match(new RegExp(SPOKEN[norm(tag.name)]?.source ?? "(?!)", "gi")) ?? [];
   const deeds = [...question.matchAll(DONE)].flatMap(([, word = ""]) => words(word));
-  const loose = telling(question.replace(new RegExp(WHEN.source, "gi"), " ").replace(HOLIDAY, " ")).filter((word) => !deeds.includes(word)).filter((word) => !ASKING.test(word) && ![...covered, ...spoken.map((one) => one.toLowerCase())].some((one) => alike(one, word)));
+  const loose = telling(withoutDays(question).replace(new RegExp(WHEN.source, "gi"), " ").replace(HOLIDAY, " ")).filter((word) => !deeds.includes(word)).filter((word) => !ASKING.test(word) && ![...covered, ...spoken.map((one) => one.toLowerCase())].some((one) => alike(one, word)));
   const asks = question.trim();
   const after = count ? "count" : WHEN_WAS_IT.test(asks) && !IS_AHEAD.test(asks) ? "when" : WHETHER.test(asks) ? "whether" : answer ? "what" : "all";
   const left = reading.names.filter(({ name }) => !its.some((one) => has(one.words, name) || has(name, one.words)));
