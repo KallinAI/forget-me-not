@@ -511,6 +511,16 @@ The day, and what is not saved yet, put right 2026-12-26 after the same testers:
 - Saving something while nobody is logged in leads to the login page, which says that the note is safe on the phone.
 - The question Google asks about location accuracy no longer lies over a new note. Without a location a note simply has none.
 
+Logging in and getting around, put right 2026-12-26 after testers on a phone and in a browser:
+
+- When a login ends while a page is open, the login page comes up over it, and everything typed is still there afterwards. Somebody else who logs in there sees nothing of it, and logging out clears the pages.
+- When a code does not work, another login email can be sent right there. Without a connection the login page says so.
+- The app opens with the login the phone knows, without waiting for the server. Before, on a connection where nothing came back, the quick note was not there for two minutes.
+- When you only dismissed the phone's question about the camera, the microphone or notifications, it is asked again the next time. After a no, the way to the settings is shown as before.
+- A video on a note plays, in the browser or in the phone's own player.
+- Back in the browser ends the picking of entries first, and keeps what was picked.
+- An address that leads nowhere says so, and has a way back to the start.
+
 ### Phase 2: from notes to entries
 
 Built in four steps, in this order. The first three made an evening session where nothing joined the log without a yes. Step 4 turned that around after the first day of real use.
@@ -1234,6 +1244,8 @@ Lists from pasted notes, built 2026-12-22. What was settled while building it:
 - Nothing a line says is lost. What is no name, author, year, place or date stays with it as its note.
 - What is ticked off with a date becomes an entry, "Read Circe", in May 2023. Without a date it is an entry without one. A list of birthdays puts people in the log with their birthdays.
 - After that it is an import like any other: names you have already are asked about, the same note again brings in only what is new, and it can be undone.
+- Put right 2026-12-26, after testers brought in notes of their own: a line that has no date and is on no list, like a title above some days or "Sent from my iPhone", is left out from the start and the page says so, where it used to hold up everything. A list can be just words, like what to pack. Crossed out lines, titles with a dash in them, stars, and a password among birthdays are read rightly.
+- A file picked in the wrong place is told where it belongs, and what went wrong stands under the button that was pressed. An undo says what it took out and what had to stay, and is offered once more only when it can do something.
 - Twelve messy notes, made up by the small model, were kept apart and read once before anything was learned from them. 83 of 106 names were right, all authors that were found were right, and 20 lines were taken for things that are none. Three common forms were behind most of it. With those learned it is 98 of 106 and 13 lines, but these notes are no longer unseen. What is left are notes that ramble.
 
 Dated notes, built 2026-12-22. What was settled while building it:

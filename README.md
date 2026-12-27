@@ -37,7 +37,8 @@ Being worked on, in this order:
 - [x] Sharing into the Android app and its widget, which testers tried on 2026-12-24: a second thing you shared got lost, one you had saved came up again, a link needed a connection, and after Android had closed the app a button of the widget led nowhere
 - [x] The Android app keeps up with the day and with you: the start page goes on to the new day at midnight and after a flight, what you typed and did not save is there again when you come back, and a recording no longer ends without a word when the screen goes dark
 - [x] The first half of what else the testers found. On the phone, boxes and buttons no longer hide behind the keyboard, waiting notes go out as soon as the connection is back, and the phone's own bar goes dark with the app. On the Import page, birthdays you paste go on the pages of people you have already, and a pasted note is still there when you come back to it. A page to share knows more of the ways your words name somebody. Asking for something that is on a list already says so. And "one of my favorites" counts as something you love
-- [ ] The other half: more on the Import page, and small things on the other pages and in the Android app
+- [x] Most of the other half. When a login ends by itself, what you were typing is still there after the next one. A video on a note plays. A person's page shows more than the last 200 entries, and Back in the browser ends the picking of entries before it leaves the page. On the Import page, a title or a signature around dated notes no longer holds up the rest, a list can be just words, and an undo says what it took out. The Android app opens at once on a bad connection too, and asks again when you only dismissed one of the phone's questions
+- [ ] What is left of it: small things on the pages and in the Android app
 
 What the first real day asked for, in this order:
 
