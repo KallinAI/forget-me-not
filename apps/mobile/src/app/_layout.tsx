@@ -22,6 +22,7 @@ import { useNotificationTaps } from "@/notify/taps";
 import { display, ReadingLight, useReadingLight, walnut } from "@/lib/theme";
 import "@/lib/useBackEnds"; // Before the router listens to the browser's Back.
 import { useYourPlace } from "@/lib/useYourPlace";
+import { restoreWidget } from "@/widget/restore";
 import LoginScreen from "./login";
 
 SplashScreen.preventAutoHideAsync();
@@ -84,6 +85,7 @@ function App() {
 
   useEffect(() => {
     void restoreQuickAdd();
+    void restoreWidget();
   }, []);
 
   // The evening reminder says how many questions there are, so it is worked out again whenever the app opens.
