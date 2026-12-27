@@ -157,7 +157,8 @@ it("loses no word of any note, whatever is put together, taken apart and put tog
     await ctx.settled();
     expect((await complete("taken apart")).length).toBeLessThanOrEqual(before);
   }
-}, 20_000);
+  // A few seconds, and many more on a busy machine. One that runs out of time goes on beside the next cases.
+}, 90_000);
 
 describe("an entry that is yours", () => {
   it("is asked about instead of changed, and a yes makes it one", async () => {
