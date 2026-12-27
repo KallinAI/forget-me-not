@@ -121,7 +121,7 @@ function OnPhone({ note, children }: { note: LocalNote; children: ReactNode }) {
 }
 
 function when(note: LocalNote, now: string): string {
-  const time = formatTime(note.capturedAt);
+  const time = formatTime(note.capturedAt, note.timezone);
   if (note.day !== writtenOn(note)) return `For ${formatDay(note.day, "short")}`;
   return note.day === now ? time : `${formatDay(note.day, "short")}, ${time}`;
 }

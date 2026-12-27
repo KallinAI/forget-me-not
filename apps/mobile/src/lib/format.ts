@@ -1,4 +1,4 @@
-import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, type MentionsDTO, MONTH_NAMES, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, WEEKDAY_NAMES, type WorkMedium } from "@forget-me-not/schema";
+import { type ContactMedium, type EntryLinkDTO, isDay, type LinkRole, localDay, type MentionsDTO, MONTH_NAMES, parsePartialDate, type PlaceCategory, type Progress, type Reaction, takeDate, type ThingDTO, UNKNOWN_DATE, WEEKDAY_NAMES, type WorkMedium } from "@forget-me-not/schema";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -55,12 +55,12 @@ export function formatDay(date: string, length: "long" | "short" | "no-year" = "
   return `${weekday}, ${MONTH_NAMES[month - 1]} ${day}, ${year}`;
 }
 
-/** The date a moment falls on where this device is, as YYYY-MM-DD. */
-export function dateOf(iso: string): string {
-  const moment = new Date(iso);
-  const two = (value: number) => String(value).padStart(2, "0");
-  return `${moment.getFullYear()}-${two(moment.getMonth() + 1)}-${two(moment.getDate())}`;
-}
+/**
+ * The date a moment falls on where this device is, as YYYY-MM-DD. It goes by the
+ * name of the timezone: `getDate()` and the like stay in the one the app was
+ * started in, and on a phone it can be open since before a flight.
+ */
+export const dateOf = (iso: string): string => localDay(new Date(iso), thisTimezone());
 
 /** Today's date where this device is. */
 export const today = (): string => dateOf(new Date().toISOString());

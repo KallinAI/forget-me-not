@@ -285,6 +285,21 @@ describe("more than one note can hold", () => {
   });
 });
 
+describe("a note written on a trip", () => {
+  it("is of the day it was there, on the phone as in the log, wherever the phone is now", async () => {
+    await phone.logIn(ANA);
+    phone.state.online = false;
+    await save("Landed with Theo");
+    for (const [timezone, day] of [["America/Chicago", "2026-12-26"], ["Asia/Tokyo", "2026-12-27"]]) {
+      phone.storage.exec(`update notes set captured_at = '2026-12-27T02:30:00.000Z', timezone = '${timezone}'`);
+      expect(await phone.queue.list()).toMatchObject([{ day }]);
+    }
+    phone.state.online = true;
+    await phone.queue.sync();
+    expect(await logOf(ANA)).toMatchObject([{ text: "Landed with Theo", day: "2026-12-27" }]);
+  });
+});
+
 describe("a note that the server will not have", () => {
   it("is none because of what another app hands over", async () => {
     await phone.logIn(ANA);

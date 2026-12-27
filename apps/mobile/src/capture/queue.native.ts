@@ -4,7 +4,7 @@ import { Directory, File, Paths, UploadType } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
 import { ApiError, api, UNREACHABLE, withTimeLimit } from "@/lib/api";
 import { sessionHeaders } from "@/lib/auth";
-import { dateOf, thisTimezone } from "@/lib/format";
+import { thisTimezone, writtenOn } from "@/lib/format";
 import type { AttachmentState, CaptureInput, CapturedFile, CaptureQueue, LocalAttachment, LocalNote, SyncOutcome } from "./types";
 
 /**
@@ -255,7 +255,7 @@ function toLocalNote(note: NoteRow, files: AttachmentRow[]): LocalNote {
     clientId: note.client_id,
     capturedAt: note.captured_at,
     timezone: note.timezone,
-    day: note.day ?? dateOf(note.captured_at),
+    day: note.day ?? writtenOn({ capturedAt: note.captured_at, timezone: note.timezone }),
     location:
       note.lat !== null && note.lng !== null
         ? { lat: note.lat, lng: note.lng, ...(note.accuracy_m !== null ? { accuracyM: note.accuracy_m } : {}) }

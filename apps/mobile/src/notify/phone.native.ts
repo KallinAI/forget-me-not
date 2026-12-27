@@ -1,5 +1,7 @@
+import { momentOf } from "@forget-me-not/schema";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { thisTimezone } from "@/lib/format";
 
 /** What everything this app says by itself on a phone has in common. Only the phone's own files here use it. */
 
@@ -29,7 +31,4 @@ export async function cancelAll(prefix: string): Promise<void> {
 }
 
 /** The moment it is that hour on that date, on this phone's clock. */
-export function at(date: string, hour: number): Date {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1, hour, 0, 0, 0);
-}
+export const at = (date: string, hour: number): Date => momentOf(date, hour, thisTimezone());

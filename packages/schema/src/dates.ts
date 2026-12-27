@@ -113,6 +113,34 @@ export function localDay(instant: Date, timezone: string): string {
   return instant.toISOString().slice(0, 10);
 }
 
+/** What the clocks of a timezone show at a moment, as if they were those of UTC. */
+function clockIn(timezone: string, moment: number): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+  }).formatToParts(new Date(moment));
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
+}
+
+/** The other way round: the moment the clocks of a timezone show an hour of a full date. */
+export function momentOf(day: string, hour: number, timezone: string): Date {
+  const shown = Date.parse(`${day}T00:00:00Z`) + hour * 3_600_000;
+  try {
+    // Twice, because the clocks may be changed between the first guess and the moment itself.
+    const guess = shown - (clockIn(timezone, shown) - shown);
+    return new Date(guess - (clockIn(timezone, guess) - shown));
+  } catch {
+    // Unknown timezone name.
+    return new Date(shown);
+  }
+}
+
 /** A day lasts until you are asleep, not until midnight: up to this hour the next morning. */
 const DAY_ENDS_HOUR = 4;
 
