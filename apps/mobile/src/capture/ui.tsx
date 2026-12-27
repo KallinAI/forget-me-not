@@ -1,6 +1,6 @@
 import { notesNeeded } from "@forget-me-not/schema";
-import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { queue } from "./queue";
 
@@ -78,12 +78,33 @@ export function SavedPanel(props: { clientId: string; what: string; onDone: () =
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  // What the box has, and what of it the note has by now.
+  const latest = useRef("");
+  const kept = useRef("");
+  async function keep() {
+    const text = latest.current.trim();
+    if (text === kept.current) return;
+    await queue.setText(props.clientId, text);
+    kept.current = text;
+  }
+
+  // Back leaves this too, and the phone may close the app behind another one. The words go with the note then as well.
+  useEffect(() => {
+    const app = AppState.addEventListener("change", (state) => {
+      if (state === "background") void keep().catch(() => undefined);
+    });
+    return () => {
+      app.remove();
+      void keep().catch(() => undefined);
+    };
+  }, []);
+
   async function finish(then: () => void) {
-    if (words.trim()) {
+    if (words.trim() !== kept.current) {
       setBusy(true);
       setProblem(null);
       try {
-        await queue.setText(props.clientId, words);
+        await keep();
       } catch (error) {
         // The words are still in the box. Leaving now would lose them without a word.
         setProblem(errorMessage(error));
@@ -101,7 +122,10 @@ export function SavedPanel(props: { clientId: string; what: string; onDone: () =
       <TextInput
         style={styles.words}
         value={words}
-        onChangeText={setWords}
+        onChangeText={(text) => {
+          setWords(text);
+          latest.current = text;
+        }}
         placeholder="Add a few words (optional)"
         placeholderTextColor={theme.muted}
         multiline
