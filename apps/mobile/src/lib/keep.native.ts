@@ -11,9 +11,14 @@ export function keptWords(key: string): string {
   }
 }
 
+/** Done before the next letter comes. Left to finish by themselves, an earlier one could be the last to be written, and stay. */
 export function keepWords(key: string, words: string): void {
-  const kept = words ? Storage.setItem(PREFIX + key, words) : Storage.removeItem(PREFIX + key);
-  void Promise.resolve(kept).catch(() => undefined);
+  try {
+    if (words) Storage.setItemSync(PREFIX + key, words);
+    else Storage.removeItemSync(PREFIX + key);
+  } catch {
+    // The phone is full, say. Then the words last as long as the page.
+  }
 }
 
 /** For logging out. */
