@@ -150,6 +150,32 @@ await seen("It's in", true);
 say("and are on it as they were written", JSON.stringify((await items("packing list austin"))?.map(({ line }) => line)) === JSON.stringify(["charger", "passport", "sunscreen"]), JSON.stringify((await items("packing list austin"))?.map(({ line }) => line)));
 await button("Import something else").click();
 
+// ── Lines that are easily read wrongly ─────────────────────────
+await box("Your note").fill(`Books 2023
+✓ Klara and the Sun
+~~Infinite Jest~~
+✓ Piranesi
+
+Movies watched
+Mission: Impossible – Dead Reckoning Part One 6.5/10
+Past Lives 9/10
+
+Restaurants to try
+Kasama
+*** Dana says it's great
+
+Birthdays
+- Dana 5/6
+wifi password at cabin: larch-otter-22`);
+await button("Read it").click();
+await seen("What would come in", true);
+const onThem = (await page.getByRole("button", { name: /^Change / }).filter({ visible: true }).evaluateAll((all) => all.map((one) => one.getAttribute("aria-label").replace("Change ", "")))).join(" | ");
+say("what is crossed out is a book of its own, and a title keeps its dash", onThem === "Klara and the Sun | Infinite Jest | Piranesi | Mission: Impossible – Dead Reckoning Part One | Past Lives | Kasama | Dana", onThem);
+say("what somebody says of a restaurant is a remark on it", (await seen("Dana says it's great", true)) && !(await has("* Dana says it's great")));
+say("a password among birthdays is nobody", (await seen("1 line stays out. It reads like a remark.", true)) && (await has("wifi password at cabin: larch-otter-22", true)));
+await shot("lines");
+await button("Back to the note").click();
+
 // ── Birthdays of people who are in the log already ─────────────
 const people = { Dana: { id: uuid(), data: {} }, Theo: { id: uuid(), data: { birthday: "10-03" } } };
 await api("PUT", `/api/entries/${uuid()}`, {

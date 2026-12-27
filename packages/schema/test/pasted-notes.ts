@@ -412,6 +412,233 @@ Percival Everett - James`,
       },
     ],
   },
+  {
+    about: "what is crossed out, between lines with a check mark",
+    text: `Books 2023
+✓ Klara and the Sun
+~~Infinite Jest~~
+✓ Piranesi`,
+    right: [{ name: "Books 2023", sort: "book", use: "did", when: "2023", items: [["Klara and the Sun", { done: true }], ["Infinite Jest", { done: true }], ["Piranesi", { done: true }]] }],
+  },
+  {
+    about: "what is crossed out among dashes, with something said about it",
+    text: `Movies to watch
+- Perfect Days
+~~Heat~~
+- ~~Aftersun~~ (2022)
+~~Poor Things~~ - loved it
+- Past Lives
+  ~~with Dana~~ alone
+- ~~Tuesday~~ Tampopo`,
+    right: [
+      {
+        name: "Movies to watch",
+        sort: "movie",
+        use: "todo",
+        items: [["Perfect Days"], ["Heat", { done: true }], ["Aftersun", { done: true, year: 2022 }], ["Poor Things", { done: true, reaction: "loved", note: "loved it" }], ["Past Lives", { note: "with Dana alone" }], ["Tuesday Tampopo"]],
+      },
+    ],
+  },
+  {
+    about: "a check mark only where something is done, and nothing in front of the rest",
+    text: `Movies to watch
+✓ Past Lives
+Perfect Days
+✓ Poor Things
+cried the whole way home
+Aftersun, rec by Dana
+✓ Heat
+Still holds up`,
+    right: [
+      {
+        name: "Movies to watch",
+        sort: "movie",
+        use: "todo",
+        items: [["Past Lives", { done: true }], ["Perfect Days"], ["Poor Things", { done: true, note: "cried the whole way home" }], ["Aftersun", { from: "Dana" }], ["Heat", { done: true, note: "Still holds up" }]],
+      },
+    ],
+  },
+  {
+    about: "titles with a dash of their own, next to remarks behind one",
+    text: `Movies watched
+Mission: Impossible – Dead Reckoning Part One 6.5/10
+Past Lives 9/10
+Star Wars: Episode IV - A New Hope (1977)
+The Lord of the Rings - The Two Towers, loved it
+Dune - Part Two - with Dana
+Spirited Away - Miyazaki
+Oppenheimer - IMAX
+Casablanca - A Classic
+Heat - The one with the diner
+Aftersun - Must See
+Poor Things - loved part one
+*Perfect Days* - The Music Box
+"Tampopo" - The Music Box`,
+    right: [
+      {
+        name: "Movies watched",
+        sort: "movie",
+        use: "did",
+        items: [
+          ["Mission: Impossible – Dead Reckoning Part One", { reaction: "liked", note: "6.5/10" }],
+          ["Past Lives", { reaction: "loved", note: "9/10" }],
+          ["Star Wars: Episode IV - A New Hope", { year: 1977 }],
+          ["The Lord of the Rings - The Two Towers", { reaction: "loved", note: "loved it" }],
+          ["Dune - Part Two", { note: "with Dana" }],
+          ["Spirited Away", { note: "Miyazaki" }],
+          ["Oppenheimer", { note: "IMAX" }],
+          ["Casablanca", { note: "A Classic" }],
+          ["Heat", { note: "The one with the diner" }],
+          ["Aftersun", { note: "Must See" }],
+          ["Poor Things", { note: "loved part one" }],
+          ["Perfect Days", { note: "The Music Box" }],
+          ["Tampopo", { note: "The Music Box" }],
+        ],
+      },
+    ],
+  },
+  {
+    about: "several films of a series, each behind the same words",
+    text: `Movies to watch
+Mission: Impossible - Fallout
+Mission: Impossible - Rogue Nation
+Heat - Michael Mann
+Avengers - Endgame`,
+    right: [
+      {
+        name: "Movies to watch",
+        sort: "movie",
+        use: "todo",
+        items: [["Mission: Impossible - Fallout"], ["Mission: Impossible - Rogue Nation"], ["Heat", { note: "Michael Mann" }], ["Avengers", { note: "Endgame" }]],
+      },
+    ],
+  },
+  {
+    about: "books with a dash of their own, and ones with whoever wrote them in front",
+    text: `Books to read
+- The Lord of the Rings - The Two Towers
+- Toni Morrison - The Bluest Eye
+- Dune - Frank Herbert`,
+    right: [
+      {
+        name: "Books to read",
+        sort: "book",
+        use: "todo",
+        items: [["The Lord of the Rings - The Two Towers"], ["Toni Morrison", { note: "The Bluest Eye" }], ["Dune", { by: ["Frank Herbert"] }]],
+      },
+    ],
+  },
+  {
+    about: "several stars in front of what is said about the one above",
+    text: `Restaurants to try
+Kasama
+*** Dana says it's great
+Avec
+** get the dates
+-- Omar's tip
+Lula Cafe
+
+Bars to try
+* The Violet Hour
+** Juliet & Romeo
+*** with extra mint
+* Bar Goto`,
+    right: [
+      {
+        name: "Restaurants to try",
+        sort: "restaurant",
+        use: "todo",
+        items: [["Kasama", { note: "Dana says it's great" }], ["Avec", { from: "Omar", note: "get the dates\nOmar's tip" }], ["Lula Cafe"]],
+      },
+      { name: "Bars to try", sort: "bar", use: "todo", items: [["The Violet Hour", { note: "Juliet & Romeo\nwith extra mint" }], ["Bar Goto"]] },
+    ],
+  },
+  {
+    about: "stars in front of the ones that were liked best",
+    text: `Books 2023
+Dune
+** Babel, loved it
+Circe
+*** Piranesi (Susanna Clarke)
+** so short
+Emma
+
+movies to watch
+past lives
+** perfect days
+aftersun`,
+    right: [
+      { name: "Books 2023", sort: "book", use: "did", when: "2023", items: [["Dune"], ["Babel", { reaction: "loved", note: "loved it" }], ["Circe"], ["Piranesi", { by: ["Susanna Clarke"], note: "so short" }], ["Emma"]] },
+      { name: "movies to watch", sort: "movie", use: "todo", items: [["past lives"], ["perfect days"], ["aftersun"]] },
+    ],
+  },
+  {
+    about: "stars that say nothing but that there is a line, and some around a heading",
+    text: `*** Restaurants to try ***
+** Kasama
+*** Dana says it's great
+** Avec
+
+--- Books to read ---
+Dune
+Babel`,
+    right: [
+      { name: "Restaurants to try", sort: "restaurant", use: "todo", items: [["Kasama", { note: "Dana says it's great" }], ["Avec"]] },
+      { name: "Books to read", sort: "book", use: "todo", items: [["Dune"], ["Babel"]] },
+    ],
+  },
+  {
+    about: "a password among birthdays",
+    text: `Birthdays
+- Dana 5/6
+wifi password at cabin: larch-otter-22
+likes tulips
+- Theo 10/2
+met at the lake`,
+    right: [
+      {
+        name: "Birthdays",
+        sort: "person",
+        use: "log",
+        items: [["Dana", { birthday: "05-06", note: "likes tulips" }], ["Theo", { birthday: "10-02", note: "met at the lake" }]],
+        out: ["wifi password at cabin: larch-otter-22"],
+      },
+    ],
+  },
+  {
+    about: "a password that is somebody's, and one at a cafe",
+    text: `Birthdays
+- Dana 5/6, wifi password: larch-otter-22
+- Theo 10/2
+  wifi password: larch-otter-23
+
+Coffee shops
+- Floriole
+wifi: lemon-cake-4
+- Metric`,
+    right: [
+      { name: "Birthdays", sort: "person", use: "log", items: [["Dana", { birthday: "05-06" }], ["Theo", { birthday: "10-02", note: "wifi password: larch-otter-23" }]] },
+      { name: "Coffee shops", sort: "cafe", use: "list", items: [["Floriole", { note: "wifi: lemon-cake-4" }], ["Metric"]] },
+    ],
+  },
+  {
+    about: "passwords among lines without a bullet",
+    text: `birthdays
+mom 3/3
+wifi password at cabin: larch-otter-22
+dana
+theo 10/2
+garage code = 4711
+
+Books to read
+Dune
+Cabin wifi: larch-otter-22
+Babel`,
+    right: [
+      { name: "birthdays", sort: "person", use: "log", items: [["mom", { birthday: "03-03" }], ["dana"], ["theo", { birthday: "10-02" }]], out: ["wifi password at cabin: larch-otter-22", "garage code = 4711"] },
+      { name: "Books to read", sort: "book", use: "todo", items: [["Dune"], ["Babel"]], out: ["Cabin wifi: larch-otter-22"] },
+    ],
+  },
 ];
 
 /** Asked of a small model: notes "messy in the way real notes are". Only what can be told from the text is right here. */

@@ -22,6 +22,8 @@ export interface Row {
   number: boolean;
   box: boolean;
   done: boolean;
+  /** It is struck out, which marks it as much as a bullet does. */
+  struck: boolean;
   /** Of a heading in markdown, from 1. */
   level: number;
   /** All of it is in bold or italics. */
@@ -35,6 +37,8 @@ const DECORATION = /^(?:\p{Extended_Pictographic}[\uFE0F\u200D\p{Emoji_Modifier}
 const DECORATION_AFTER = /(?:\s*\p{Extended_Pictographic}[\uFE0F\u200D\p{Emoji_Modifier}♀♂]*)+$/u;
 const DONE_MARK = /\s*[✅✔✓☑]\uFE0F?$/u;
 const EMPHASIS = /(^|[\s([“"'/—–-])(\*{1,3}|_{1,3}|~~|`)(\S|\S.*?\S)\2(?=$|[\s)\].,;:!?”"'/—–-])/gu;
+/** Several of the same sign in front, or on both sides: "** get the dates", "--- Books ---". */
+export const SIGNS = /^([-*+=_~•·–—→►➤»])\1+\s+(\S.*?)(?:\s+\1{2,})?$/;
 export const withoutMarks = (text: string) => text.replace(EMPHASIS, "$1$3").replace(EMPHASIS, "$1$3");
 export const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -47,7 +51,7 @@ export function rowsOf(text: string): Row[] {
       return;
     }
     let rest = raw.replace(/\u00a0/g, " ").trim();
-    const row: Row = { line: index + 1, indent: /^\s*/.exec(raw)?.[0].replace(/\t/g, "    ").length ?? 0, text: "", bullet: false, number: false, box: false, done: false, level: 0, strong: false, gap };
+    const row: Row = { line: index + 1, indent: /^\s*/.exec(raw)?.[0].replace(/\t/g, "    ").length ?? 0, text: "", bullet: false, number: false, box: false, done: false, struck: false, level: 0, strong: false, gap };
     const take = (pattern: RegExp) => {
       const found = pattern.exec(rest);
       if (found) rest = rest.slice(found[0].length);
@@ -61,10 +65,11 @@ export function rowsOf(text: string): Row[] {
       row.done = /[xX✓✔☑☒✅]/.test(box[0]);
     }
     if (take(/^(?:\(?\d{1,3}[.)\]]|#\d{1,3}[:.)]?)\s+/)) row.bullet = row.number = true;
-    const struck = /^~~(.+)~~$/.exec(rest);
+    // Something may be said behind it: "~~Heat~~ - loved it". With other words behind it, only a slip was struck out.
+    const struck = /^~~(.+?)~~(?=$|\s*[-–—:,(]|\s+\d)/.exec(rest);
     if (struck?.[1]) {
-      rest = struck[1];
-      row.done = true;
+      rest = `${struck[1]}${rest.slice(struck[0].length)}`;
+      row.struck = row.done = true;
     }
     if (!row.level && DONE_MARK.test(rest)) {
       rest = rest.replace(DONE_MARK, "");
@@ -156,7 +161,7 @@ export function useIn(heading: string, sort: PastedSort | null): PastedUse | nul
 }
 
 export const headingName = (text: string) =>
-  tidy(withoutMarks(text).replace(DECORATION_AFTER, "").replace(DECORATION, ""))
+  tidy(withoutMarks(text.replace(SIGNS, "$2")).replace(DECORATION_AFTER, "").replace(DECORATION, ""))
     .replace(/\s*:+$/, "")
     .slice(0, 100)
     .trim();
@@ -173,7 +178,7 @@ export function isHeading(rows: readonly Row[], at: number): boolean {
   const opens = !before || row.gap;
   if (next.bullet && opens) return true;
   // Among short lines only one that says what a list does is a heading, or the first title on it would be.
-  return (opens || (next.bullet && Boolean(before?.bullet) && row.indent === 0)) && listWords(row.text);
+  return (opens || (next.bullet && Boolean(before?.bullet) && row.indent === 0 && !row.struck)) && listWords(row.text);
 }
 const headless = (text: string) => text.replace(DECORATION_AFTER, "");
 export function listWords(text: string): boolean {

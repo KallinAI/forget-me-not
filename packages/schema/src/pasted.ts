@@ -1,6 +1,6 @@
 import { judgedInRemark, OUT_OF, ratingIn } from "./judged.ts";
 import type { Reaction } from "./links.ts";
-import { FOOD, headingName, inSmallLetters, isHeading, isSentence, isSmall, listWords, NOT_FOR_THE_LOG, place, type Row, rowsOf, SMALL, sortIn, tidy, unrolled, useIn, WANTED, withoutMarks, work } from "./pastedLines.ts";
+import { FOOD, headingName, inSmallLetters, isHeading, isSentence, isSmall, listWords, NOT_FOR_THE_LOG, place, type Row, rowsOf, SIGNS, SMALL, sortIn, tidy, unrolled, useIn, WANTED, withoutMarks, work } from "./pastedLines.ts";
 import type { PlaceCategory, ThingKind, WorkMedium } from "./things.ts";
 import { dateIn, leadOf, takeDate } from "./writtenDates.ts";
 
@@ -146,10 +146,16 @@ const DID_IT = /^(?:done|read|watched|seen|saw(?: it)?|finished|visited|been(?: 
 interface Part {
   how: "bracket" | "dash" | "more";
   text: string;
+  /** The dash as it is written. */
+  dash?: string;
 }
 /** Words a title may go on with after a comma: "The Good, the Bad and the Ugly". */
 const GOES_ON = /^(?:and|or|nor|but|the|a|an|of|in|on|at|to|for|from|by|with|as|if|not|is)\b/;
 const PART_OF_A_TITLE = /^(?:part|pt|vol|volume|chapter|no)\.?\s*\w+$/i;
+/** Which of several it is: "Part One", "Vol. 2", "Episode IV". */
+const WHICH_PART = /\b(?:(?:part|pt|vol|volume|chapter)\.?\s+(?:\d{1,2}|[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten)|episode\s+[ivx]+)$/i;
+/** In capitals like a title, but said about one. */
+const SAID_OF_IT = /\b(?:classic|masterpiece|disaster|must|best|worst|favou?rites?|season|finale|pilot|imax)\b/i;
 
 /** "Avec (West Loop) - get the dates" in its parts: what it is, and what is said about it. */
 function partsOf(text: string, colons: boolean): { head: string; parts: Part[] } {
@@ -192,7 +198,7 @@ function partsOf(text: string, colons: boolean): { head: string; parts: Part[] }
     const dash = /^\s+(?:[-–—|~]{1,2}|->|=>)(?:\s+|$)/.exec(rest) ?? (colons && !started && head.trim() ? /^\s*:\s+/.exec(rest) : null);
     if (dash) {
       started = true;
-      parts.push({ how: "dash", text: "" });
+      parts.push({ how: "dash", text: "", dash: dash[0].trim() });
       at += dash[0].length;
       continue;
     }
@@ -200,6 +206,21 @@ function partsOf(text: string, colons: boolean): { head: string; parts: Part[] }
     at++;
   }
   return { head: tidy(head), parts: parts.map((part) => ({ ...part, text: tidy(part.text) })).filter((part) => /[\p{L}\p{N}★⭐$]/u.test(part.text)) };
+}
+
+/**
+ * Whether what follows a dash is still the title: "Mission: Impossible – Dead
+ * Reckoning Part One", "Star Wars - The Last Jedi". "Heat - Michael Mann" and
+ * "Oppenheimer - IMAX" could be anything, so there it is something said about it.
+ */
+function goesOnAsTitle(head: string, after: string, medium: WorkMedium | undefined, ways: Ways): boolean {
+  if (medium && (MUSIC.includes(medium) || medium === "podcast")) return false;
+  const its = (RATED_AFTER.exec(after)?.[1] ?? after).replace(/,\s.*$/, "");
+  const part = WHICH_PART.exec(its);
+  // Of a show it is how far you are, and in front of a book there can be whoever wrote it.
+  if (part && (part.index === 0 || isTitle(its))) return medium !== "tv";
+  if (!isTitle(its) || SAID_OF_IT.test(its) || (medium === "book" && isName(head))) return false;
+  return ways.series.has(head.toLowerCase()) || /^(?:The|An?)\s+\p{Lu}|\p{Lu}\S*\s+of\s+(?:the\s+)?\p{Lu}/u.test(its);
 }
 
 /** Puts what is left of a line back together as a note. */
@@ -228,6 +249,8 @@ interface Ways {
   whereAfterDash: boolean;
   /** "1/5 - Past Lives": the day it was done stands in front. */
   dayFirst: boolean;
+  /** What stands in front of a dash more than once: "Avengers - Infinity War" and "Avengers - Endgame" are two of a series. */
+  series: ReadonlySet<string>;
 }
 
 /** "2023" or "May 2023" standing alone above a part of a list. An older year is a title: "1984". */
@@ -245,10 +268,13 @@ function dayInFront(text: string): { date: string; rest: string } | null {
 const HAS_MAKERS: readonly (WorkMedium | undefined)[] = ["book", "album", "song", "podcast"];
 const MUSIC: readonly (WorkMedium | undefined)[] = ["album", "song"];
 const isTitle = (text: string) => /^[\p{Lu}\d]/u.test(text) && inSmallLetters(text) === 0 && !/[.!?]$/.test(text) && !/^(?:loved|liked|great|good|best|amazing|boring|funny|recommended|must|need|finished|reading|ok|meh)\b/i.test(text);
+/** Whether a line starts with what could be a title: "Babel, loved it". */
+const isNamed = (text: string) => isTitle(nameOf(partsOf(withoutMarks(text), false).head.replace(/,.*$/, "")));
 
 function waysOf(rows: readonly { text: string }[], sort: PastedSort | null): Ways {
   const lines = rows.map(({ text }) => partsOf(withoutMarks(text), false));
   let [maker, title, where] = [0, 0, 0];
+  const titled = lines.filter(({ parts: [first] }) => first?.how === "dash" && isTitle(first.text)).map(({ head }) => head.toLowerCase());
   for (const { head, parts } of lines) {
     const after = parts[0]?.how === "dash" ? parts[0].text.replace(/\.$/, "") : null;
     if (after === null) continue;
@@ -261,6 +287,7 @@ function waysOf(rows: readonly { text: string }[], sort: PastedSort | null): Way
     makerFirst: MUSIC.includes(sort?.medium) ? maker >= title : HAS_MAKERS.includes(sort?.medium) && maker > 1 && maker > title,
     whereAfterDash: where >= 2 && where * 2 >= lines.length,
     dayFirst: rows.length > 0 && rows.filter(({ text }) => dayInFront(text)).length * 2 >= rows.length,
+    series: new Set(titled.filter((head, at) => titled.indexOf(head) !== at)),
   };
 }
 
@@ -282,7 +309,6 @@ function readLine(text: string, remarks: readonly string[], sort: PastedSort | n
   const marked = /(?:^|\s)(\*{1,3}|_{1,3})(?=\S)((?:(?!\1).)+?)\1(?=$|[\s.,;:)])/u.exec(text)?.[2];
   let { head, parts } = partsOf(wanted(withoutMarks(text)), colons);
   const left: Part[] = [];
-  const said = [...parts.map((part) => part.text), ...remarks];
 
   const makersIn = (names: string, lone: boolean): string[] | null => {
     const all = names.replace(/\.$/, "").split(MADE_BY_MANY).filter(Boolean);
@@ -296,6 +322,13 @@ function readLine(text: string, remarks: readonly string[], sort: PastedSort | n
     head = first.text;
     parts = parts.slice(1);
   }
+
+  const [next] = parts;
+  if (isWork && next?.how === "dash" && read.by.length === 0 && head !== marked && !/^[“"«„]/.test(head) && goesOnAsTitle(head, next.text, sort.medium, ways)) {
+    head = `${head} ${next.dash} ${next.text}`;
+    parts = parts.slice(1);
+  }
+  const said = [...parts.map((part) => part.text), ...remarks];
 
   // “The Road” by Cormac McCarthy
   const quoted = /^[“"«„]([^”"»]+)[”"»]\s*,?\s*(.*)$/u.exec(head);
@@ -519,7 +552,8 @@ interface Section {
   guessed: boolean;
   use: PastedUse | null;
   when: string | null;
-  rows: { row: Row; group: string | null }[];
+  /** `aside`: it has several signs in front, like "*** Dana says it's great". */
+  rows: { row: Row; group: string | null; aside: boolean }[];
 }
 
 function sectionsOf(rows: readonly Row[]): Section[] {
@@ -537,7 +571,8 @@ function sectionsOf(rows: readonly Row[]): Section[] {
     }
     if (!isHeading(rows, at)) {
       if (!now) sections.push((now = { line: row.line, name: "", sort: null, guessed: false, use: null, when: null, rows: [] }));
-      now.rows.push({ row, group });
+      const said = SIGNS.exec(row.text)?.[2];
+      now.rows.push({ row: said ? { ...row, text: said } : row, group, aside: said !== undefined });
       return;
     }
     const name = headingName(row.text);
@@ -580,6 +615,9 @@ const inWords = ({ text, group, remarks, ticked }: PastedItem): Read & Pick<Past
   name: tidy(withoutMarks(text)), by: [], year: null, where: null, birthday: null, note: [group, ...remarks].filter(Boolean).join("\n") || null, from: null, reaction: null, done: ticked, on: null, sort: null, tags: [],
 });
 
+/** "Wifi password at cabin: ...", which is no book and nobody. "Dana 5/6, wifi password: ..." says something about Dana. */
+const PASSWORD = /^(?:(?!\s[-–—]\s|\d[/.-]\d)[^:=,;(])*\b(?:wi-?fi|pass(?:word|code)s?|(?:door|gate|garage|alarm|entry) codes?)\b[^:=]*[:=]\s*\S/i;
+
 function listOf(section: Section): PastedList {
   const { line, name, when } = section;
   const all = section.rows.map(({ row }) => row);
@@ -589,21 +627,27 @@ function listOf(section: Section): PastedList {
   }
 
   const small = all.filter(({ text }) => isSmall(text)).length * 5 >= all.length * 3;
-  const bulleted = all.some(({ bullet }) => bullet);
+  // A check mark alone is no bullet: what has none is only not done yet, unless it is no title among titles.
+  const bulleted = all.some(({ bullet, box, done }) => bullet && !(box && done));
+  const ticked = all.filter(({ box }) => box);
+  const inTitles = ticked.length > 0 && ticked.every(({ text }) => isNamed(text));
   const items: PastedItem[] = [];
-  let last: Row | null = null;
-  for (const { row: written, group } of section.rows) {
+  let above: { item: PastedItem; row: Row } | null = null;
+  for (const { row: written, group, aside } of section.rows) {
     const row = { ...written, text: written.text.replaceAll("\t", " - ") };
-    const above = items.at(-1);
-    const isRemark =
-      above && last && !above.out && above.group === group &&
-      (row.indent >= last.indent + 2 || (!row.bullet && !row.gap && (bulleted ? last.bullet && (isSmall(row.text) || !isSentence(row.text)) : !small && isSmall(row.text))));
-    if (isRemark) {
-      above.remarks.push(tidy(withoutMarks(row.text)));
+    // "*** Dana says it's great" is about what is above it. "** Babel, loved it" may be a favorite.
+    const isAside = aside && !small && !isNamed(row.text);
+    const isPassword = section.sort !== null && section.sort.kind !== "place" && PASSWORD.test(row.text);
+    const goesOn = above?.row.bullet && (bulleted || (inTitles && !isNamed(row.text))) ? isSmall(row.text) || !isSentence(row.text) : !bulleted && !small && isSmall(row.text);
+    const isRemark = isAside || (goesOn && !row.bullet && !row.struck && !row.gap && !isPassword);
+    if (above && !above.item.out && above.item.group === group && (row.indent >= above.row.indent + 2 || isRemark)) {
+      above.item.remarks.push(tidy(withoutMarks(row.text)));
       continue;
     }
-    items.push({ ...blank(row, group), out: !small && isSentence(partsOf(wanted(withoutMarks(row.text)), false).head || row.text) });
-    last = row;
+    const item: PastedItem = { ...blank(row, group), out: isPassword || (!small && isSentence(partsOf(wanted(withoutMarks(row.text)), false).head || row.text)) };
+    items.push(item);
+    // What stands under a password is about whoever is above it.
+    if (!isPassword) above = { item, row };
   }
 
   let { sort } = section;
