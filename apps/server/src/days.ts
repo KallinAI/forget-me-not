@@ -10,12 +10,14 @@ import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { openQuestions } from "./assist/clarify.ts";
 import { leftOutOn } from "./assist/leftOut.ts";
 import { birthdaysOfNotes } from "./birthdays.ts";
+import { saysMore } from "./byHand.ts";
 import type { Db } from "./db/client.ts";
-import { asked, type AskedAbout, days, entries, entrySources, listItems, lists, notes, tags, things } from "./db/schema.ts";
+import { asked, type AskedAbout, days, entries, entrySources, inTelling, listItems, lists, notes, tags, things } from "./db/schema.ts";
 import { lineAsThing, rankOffers, tickOffers } from "./lists.ts";
 import { mediaForNotes, toNoteDTO } from "./notes.ts";
+import { typedIn } from "./placing.ts";
 import { hydrateEntries } from "./queries.ts";
-import { isBehind } from "./shown.ts";
+import { asWords, isBehind } from "./shown.ts";
 
 /** Every function here is scoped to one owner. Nothing reads or writes across accounts. */
 
@@ -44,13 +46,20 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
   const status: DayStatus = row?.status ?? "open";
   const reviewedAt = row?.reviewedAt ?? null;
 
-  const noteRows = await db
+  const allRows = await db
     .select()
     .from(notes)
     .where(and(eq(notes.ownerId, ownerId), eq(notes.day, date)))
     .orderBy(asc(notes.capturedAt), asc(notes.id));
+  const files = await mediaForNotes(db, ownerId, allRows.map(({ id }) => id));
+  // What a deleted entry was put together from comes back with it, and is not there a second time to be put back by itself. Unless it says more than that.
+  const gone = allRows.flatMap(({ id, status }) => (status === "dismissed" ? [id] : []));
+  const keepers = gone.length === 0 ? [] : await db.select({ given: notes.given }).from(notes).where(and(eq(notes.ownerId, ownerId), eq(notes.status, "dismissed"), sql`${notes.given} -> 'of' ?| ${sql.param(gone)}::text[]`));
+  const noteRows = allRows.filter((note) => {
+    const its = [typedIn(note), ...(files.get(note.id) ?? []).map(({ transcript }) => transcript)].filter(Boolean).join("\n\n");
+    return !gone.includes(note.id) || !keepers.some(({ given }) => given?.of?.includes(note.id) && !saysMore(its, asWords(given)));
+  });
   const noteIds = noteRows.map((n) => n.id);
-  const files = await mediaForNotes(db, ownerId, noteIds);
 
   const usedRows =
     noteIds.length > 0
@@ -107,7 +116,7 @@ export async function getDay(db: Db, ownerId: string, date: string, assistant = 
     .select()
     .from(entries)
     .where(and(eq(entries.ownerId, ownerId), eq(entries.day, date), eq(entries.datePrecision, "day")))
-    .orderBy(asc(inOrderOfNotes), asc(entries.createdAt), asc(entries.sourceId), asc(entries.id));
+    .orderBy(asc(inOrderOfNotes), asc(entries.createdAt), ...inTelling, asc(entries.id));
 
   return {
     date,

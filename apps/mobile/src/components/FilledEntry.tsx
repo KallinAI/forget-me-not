@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { formatTime, writtenOn } from "@/lib/format";
 import { hasMoved, useThereForAMoment } from "@/lib/oneTap";
-import { stillToCome } from "@/lib/reading";
+import { begunBy, keeperOf, stillToCome } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Asked } from "./Asked";
@@ -35,10 +35,10 @@ export function FilledEntry(props: {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const client = useQueryClient();
-  const { notes } = entry.sources;
-  const [first] = notes;
+  const { notes, joined = 1 } = entry.sources;
+  const first = begunBy(notes);
   // A note about last Tuesday that was written today has no time on that day. Neither has an entry you wrote by hand.
-  const time = first && !first.byHand && writtenOn(first) === entry.date ? formatTime(first.capturedAt, first.timezone) : null;
+  const time = first && writtenOn(first) === entry.date ? formatTime(first.capturedAt, first.timezone) : null;
 
   const act = useMutation({ mutationFn: (what: () => Promise<unknown>) => what(), onSuccess: () => refreshLog(client).then(hasMoved) });
   const isNew = !useThereForAMoment();
@@ -52,15 +52,16 @@ export function FilledEntry(props: {
   const files = notes.flatMap((note) => note.media);
   const unheard = files.filter((file) => file.transcriptState === "failed").map(({ id }) => id);
   const unread = assistant ? notes.find((note) => note.reading === "failed") : undefined;
-  // What you wrote or changed by hand has what you put there.
-  const isYours = notes.some(({ byHand, changedTo }) => byHand || changedTo !== undefined);
+  // What you wrote or changed by hand has what you put there, and goes by the note that says so.
+  const keeper = keeperOf(notes);
+  const its = keeper ?? first;
   // "Just my words" can be taken back, for as long as it is still nothing but those. An entry about old photos has who and where from those.
-  const nothingMore = isYours || entry.links.length === 0 || entry.sources.photos.length > 0;
-  const plain = assistant && first?.reading === "off" && notes.length === 1 && !entry.filledIn && nothingMore ? first : undefined;
+  const nothingMore = keeper || entry.links.length === 0 || entry.sources.photos.length > 0;
+  const plain = assistant && its?.reading === "off" && joined === 1 && !entry.filledIn && nothingMore ? its : undefined;
   const isComing = stillToCome(notes, assistant) !== null;
   const named = entry.title ?? "this entry";
   // Whom you picked yourself stays, too.
-  const mine = isYours ? "Just what I put there" : "Just my words";
+  const mine = keeper ? "Just what I put there" : "Just my words";
 
   return (
     <EntryCard entry={entry} isFollowed onDay={onDay} time={time} onEdit={props.onEdit} onTagOff={entry.filledIn && !onJoin && !act.isPending ? tagOff : undefined}>
@@ -77,8 +78,8 @@ export function FilledEntry(props: {
       ) : entry.filledIn ? (
         <View style={styles.actions}>
           <TextLink label="That's right" onPress={right} disabled={act.isPending} isNew={isNew} accessibilityLabel={`${named} is right`} />
-          {first ? <TextLink label={mine} onPress={() => myWords(first)} disabled={act.isPending} isNew={isNew} accessibilityLabel={`${mine} for ${named}`} /> : null}
-          {notes.length > 1 ? <TextLink label="Take apart" onPress={apart} disabled={act.isPending} isNew={isNew} accessibilityLabel={`Take ${named} apart`} /> : null}
+          {its ? <TextLink label={mine} onPress={() => myWords(its)} disabled={act.isPending} isNew={isNew} accessibilityLabel={`${mine} for ${named}`} /> : null}
+          {joined > 1 ? <TextLink label="Take apart" onPress={apart} disabled={act.isPending} isNew={isNew} accessibilityLabel={`Take ${named} apart`} /> : null}
         </View>
       ) : plain && !isComing ? (
         <View style={styles.actions}>

@@ -1,10 +1,11 @@
 import { asWritten, parseEntryDate } from "@forget-me-not/schema";
 import { and, asc, eq, inArray, ne, notExists, or, type SQL, sql, type SQLWrapper } from "drizzle-orm";
+import { freshId } from "./assist/match.ts";
 import { madeFor } from "./assist/wishDrafts.ts";
 import { takeBackOfNotes } from "./birthdays.ts";
 import type { DbOrTx } from "./db/client.ts";
 import { notesOnLists } from "./items.ts";
-import { asked, entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
+import { asked, entries, entryEvents, entryLinks, entryPhotos, entrySources, inTelling, listItems, lists, media, notes, taggings, taggingValues } from "./db/schema.ts";
 import { asWords, putShown } from "./shown.ts";
 import { tagTarget } from "./things.ts";
 
@@ -57,6 +58,18 @@ const inYours = ({ given }: NoteRow, words: string) => (given && asWords(given) 
 const lockNote = async (tx: DbOrTx, ownerId: string, noteId: string): Promise<NoteRow | undefined> =>
   (await tx.select().from(notes).where(and(eq(notes.id, noteId), eq(notes.ownerId, ownerId))).for("update"))[0];
 
+/** Whether what an entry says is kept by this note: the one behind it, or the one that it came of before you changed it. */
+export const isKeeperOf = ({ given, clientId }: Pick<NoteRow, "given" | "clientId">, entryId: string): boolean => given !== null && (given.entry ?? clientId) === entryId;
+
+/**
+ * Whether what an entry says is kept by another of its notes than this one. You
+ * wrote more in it since, so it is no longer only what this note says, and
+ * whatever becomes of this note leaves it alone (`given.of`).
+ */
+export const isKeptByAnother = (entryId: SQLWrapper, noteId: SQLWrapper) => sql<boolean>`exists (
+  select 1 from entry_sources as of_it join notes as keeper on keeper.id = of_it.note_id
+  where of_it.entry_id = ${entryId} and coalesce(keeper.given ->> 'entry', keeper.client_id::text) = ${entryId}::text and keeper.given -> 'of' ? ${noteId}::text)`;
+
 export interface PlacedEntry {
   id: string;
   title: string | null;
@@ -64,25 +77,29 @@ export interface PlacedEntry {
   untouched: boolean;
   /** The assistant wrote it, whatever happened to it since. */
   byAssistant: boolean;
-  /** All the notes it was built from. */
+  /** The notes it was built from, but for those whose words you wrote more to since. */
   noteIds: string[];
+  /** Another note of it keeps what it says (`isKeptByAnother`), so to this one it is yours. */
+  isKept: boolean;
 }
 
 /** The entries a note is in, in the order they are told in it. */
 export async function entriesOfNote(tx: DbOrTx, noteId: string): Promise<PlacedEntry[]> {
+  const isKept = isKeptByAnother(entries.id, entrySources.noteId);
   return tx
     .select({
       id: entries.id,
       title: entries.title,
       body: entries.body,
-      untouched: isUntouched,
-      byAssistant: sql<boolean>`${entries.clioAt} is not null`,
-      noteIds: sql<string[]>`array(select its.note_id::text from entry_sources as its where its.entry_id = ${entries.id} and its.note_id is not null)`,
+      untouched: sql<boolean>`(${isUntouched} and not ${isKept})`,
+      byAssistant: sql<boolean>`(${entries.clioAt} is not null and not ${isKept})`,
+      noteIds: sql<string[]>`array(select its.note_id::text from entry_sources as its where its.entry_id = ${entries.id} and its.note_id is not null and not ${isKeptByAnother(entries.id, sql`its.note_id`)})`,
+      isKept,
     })
     .from(entrySources)
     .innerJoin(entries, eq(entries.id, entrySources.entryId))
     .where(eq(entrySources.noteId, noteId))
-    .orderBy(asc(entries.createdAt), asc(entries.sourceId), asc(entries.id))
+    .orderBy(asc(entries.createdAt), ...inTelling, asc(entries.id))
     .for("update", { of: entries });
 }
 
@@ -147,11 +164,24 @@ async function idOf(tx: DbOrTx, { given, clientId }: NoteRow): Promise<{ id?: st
   return isTaken ? {} : { id };
 }
 
-/** An entry that this note was taken out of may still go by its name. From now on only `entryId` may. */
+/**
+ * What more entries of a note may go by, the first ones first: an id that is the
+ * same each time the note is read, and a name. An entry that has one of those is
+ * left alone. It may be yours by now, or have other notes in it, also when this
+ * one was taken out of it.
+ */
+export async function freeParts(tx: DbOrTx, ownerId: string, noteId: string): Promise<{ id: string; sourceId: string }[]> {
+  const all = [...Array(200).keys()].map((at) => ({ id: freshId(noteId, `entry|${at + 1}`), sourceId: partOf(noteId, at) }));
+  const isNamed = and(eq(entries.source, "note"), inArray(entries.sourceId, all.map(({ sourceId }) => sourceId)));
+  const taken = await tx.select({ id: entries.id, source: entries.source, sourceId: entries.sourceId }).from(entries).where(and(eq(entries.ownerId, ownerId), or(inArray(entries.id, all.map(({ id }) => id)), isNamed)));
+  return all.filter((one) => !taken.some(({ id, source, sourceId }) => id === one.id || (source === "note" && sourceId === one.sourceId)));
+}
+
+/** An entry that this note was taken out of may still go by its name. From now on only `entryId` may. That is nothing you did to it. */
 export async function freeName(tx: DbOrTx, ownerId: string, noteId: string, entryId?: string): Promise<void> {
   await tx
     .update(entries)
-    .set({ source: "manual", sourceId: null })
+    .set({ source: "manual", sourceId: null, updatedAt: sql`${entries.updatedAt}` })
     .where(and(eq(entries.ownerId, ownerId), eq(entries.source, "note"), or(eq(entries.sourceId, noteId), sql`${entries.sourceId} like ${`${noteId}:%`}`), entryId ? ne(entries.id, entryId) : undefined));
 }
 
@@ -166,7 +196,10 @@ export async function placeNote(tx: DbOrTx, ownerId: string, noteId: string, rea
     .values({ ...(await idOf(tx, note)), ownerId, ...when, ...inYours(note, await wordsOfNote(tx, note)), source: "note", sourceId: note.id, clioAt: sql`now()` })
     .returning({ id: entries.id });
   if (!entry) throw new Error("a note could not be made an entry");
-  await tx.insert(entrySources).values({ entryId: entry.id, noteId: note.id });
+  // It came of those as well, and what they say is in it. They stand for nothing by themselves then.
+  const of = note.given?.of ?? [];
+  const others = of.length === 0 ? [] : await tx.update(notes).set({ status: "used" }).where(and(eq(notes.ownerId, ownerId), inArray(notes.id, of))).returning({ id: notes.id });
+  await tx.insert(entrySources).values([note.id, ...others.map(({ id }) => id)].map((id) => ({ entryId: entry.id, noteId: id })));
   await putYours(tx, ownerId, note, entry.id);
   // The one that you changed goes by another id when there is one of that by now.
   const given = note.given?.entry ? { given: { ...note.given, entry: entry.id } } : {};
@@ -188,15 +221,15 @@ export const UNREAD = { readState: "waiting", readVersion: 0, readAttempts: 0, r
 /** Whether an entry came in from elsewhere, like a book from Goodreads. It says so for good, also once you wrote more in it. By its `source`. */
 export const cameIn = (source: SQLWrapper) => sql<boolean>`(${source} not in ('manual', 'note', 'session'))`;
 
-/** An entry is the assistant's to fill in with this note, for as long as nobody changes it. */
+/** An entry is the assistant's to fill in with this note, for as long as nobody changes it. The name it has by one of its notes stays, since those of one note stand in that order. */
 export async function handOver(tx: DbOrTx, ownerId: string, entryId: string, noteId: string): Promise<void> {
   await freeName(tx, ownerId, noteId, entryId);
-  const from = cameIn(entries.source);
+  const isNamed = sql`(${cameIn(entries.source)} or (${entries.source} = 'note' and ${entries.sourceId} is not null))`;
   await tx
     .update(entries)
     .set({
-      source: sql`case when ${from} then ${entries.source} else 'note' end`,
-      sourceId: sql`case when ${from} then ${entries.sourceId} else ${noteId} end`,
+      source: sql`case when ${isNamed} then ${entries.source} else 'note' end`,
+      sourceId: sql`case when ${isNamed} then ${entries.sourceId} else ${noteId} end`,
       clioAt: sql`now()`,
       updatedAt: sql`now()`,
     })
@@ -228,7 +261,7 @@ export async function wordsChanged(tx: DbOrTx, ownerId: string, noteId: string):
     return;
   }
   if (its.some((entry) => !entry.untouched)) {
-    if (others.length === 0 && !first.body && first.title?.trim() !== words) await tx.update(entries).set({ body: words || null }).where(eq(entries.id, first.id));
+    if (others.length === 0 && !first.isKept && !first.body && first.title?.trim() !== words) await tx.update(entries).set({ body: words || null }).where(eq(entries.id, first.id));
     return;
   }
   await takeBackOfNotes(tx, [note.id]);
@@ -309,7 +342,8 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
  * them is kept. With `alone` they stay apart from then on. Otherwise the next
  * night may make one of them again, and until then the note that the others
  * were added to keeps the entry: a tick on a list or a page to share goes by
- * its id. False when there is no such entry, or when it is yours by now.
+ * its id. False when there is no such entry, or when it is yours by now. What
+ * you wrote more in is kept as one, and so are its notes.
  */
 export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { alone }: { alone: boolean }): Promise<boolean> {
   const sources = await tx
@@ -317,7 +351,7 @@ export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { 
     .from(entrySources)
     .innerJoin(entries, eq(entries.id, entrySources.entryId))
     .innerJoin(notes, eq(notes.id, entrySources.noteId))
-    .where(and(eq(entrySources.entryId, entryId), eq(entries.ownerId, ownerId)));
+    .where(and(eq(entrySources.entryId, entryId), eq(entries.ownerId, ownerId), sql`not ${isKeptByAnother(entrySources.entryId, entrySources.noteId)}`));
   if (sources.length < 2) return false;
   // The notes first, like everything else that changes their entries.
   const its = await tx.select().from(notes).where(inArray(notes.id, sources.map(({ id }) => id))).orderBy(asc(notes.id)).for("update");
@@ -353,13 +387,12 @@ export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { 
     } else {
       // Another part of it is yours, or in yet another entry. This part gets its own words back, and is not read again.
       const words = await wordsOfNote(tx, note);
-      const taken = await tx.select({ sourceId: entries.sourceId }).from(entries).where(and(eq(entries.ownerId, ownerId), eq(entries.source, "note")));
-      const free = [...Array(100).keys()].map((at) => partOf(note.id, at)).find((sourceId) => !taken.some((other) => other.sourceId === sourceId));
+      const [free] = await freeParts(tx, ownerId, note.id);
       const own = said.filter((piece) => words.includes(piece)).join("\n\n");
       if (own) {
         const [entry] = await tx
           .insert(entries)
-          .values({ ownerId, day: note.day, datePrecision: "day", ...inOwnWords(own), source: "note", sourceId: free ?? null, clioAt: sql`now()` })
+          .values({ ownerId, day: note.day, datePrecision: "day", ...inOwnWords(own), source: "note", sourceId: free?.sourceId ?? null, clioAt: sql`now()` })
           .returning({ id: entries.id });
         if (!entry) continue;
         await tx.insert(entrySources).values({ entryId: entry.id, noteId: note.id });
@@ -377,10 +410,11 @@ export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { 
 export async function dismissNote(tx: DbOrTx, ownerId: string, noteId: string): Promise<void> {
   const ids = (await entriesOfNote(tx, noteId)).filter((entry) => entry.untouched && entry.noteIds.length === 1).map(({ id }) => id);
   const before = await thingsIn(tx, ids);
+  const others = ids.length === 0 ? [] : await tx.select({ id: entrySources.noteId }).from(entrySources).where(and(inArray(entrySources.entryId, ids), ne(entrySources.noteId, noteId)));
   await dropEntries(tx, ids);
   // That something was on a list already is no reason to keep it.
   await tx.delete(asked).where(and(eq(asked.noteId, noteId), sql`${asked.about} ? 'there'`));
-  await settleNotes(tx, ownerId, [noteId], "dismiss");
+  await settleNotes(tx, ownerId, [noteId, ...others.flatMap(({ id }) => id ?? [])], "dismiss");
   await dropUnused(tx, ownerId, before);
 }
 

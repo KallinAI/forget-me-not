@@ -394,6 +394,50 @@ describe("photos of a day", () => {
   });
 });
 
+describe("an entry you wrote more in", () => {
+  const HERE = { lat: JOES[0], lng: JOES[1], accuracyM: 10 };
+  const addTo = async (entry: EntryDTO, more: string) => {
+    await send("PUT", `/api/entries/${entry.id}`, asSaved(entry, { body: `${entry.body ?? ""}${more}`.trim() }));
+    await ctx.settled();
+  };
+
+  it("is where each of its notes was written", async () => {
+    const DINNER = ["with Dana Whitfield photos in_person", "at Joe's Diner photos"];
+    const cases: [date: string, there: string, after: string, added: string, its: string[]][] = [
+      ["2026-03-09", "What a place", "Twice the custard", "\n\nNo room for cheese.", DINNER],
+      ["2026-01-11", "Pancakes on my own", "Twice the custard", "\n\nNo room for cheese.", []],
+      // What was by yourself was the custard, also with more said about it.
+      ["2026-01-13", "What a place", "Custard on my own", " and no cheese", DINNER],
+    ];
+    for (const [date, there, after, added, its] of cases) {
+      taken(date, "19:20", JOES, DANA);
+      await say(date, "19:30", there, {}, { location: HERE });
+      await say(date, "21:40", after);
+      lined.together.set(after, there);
+      expect(await goOver(ctx.db, assistant, ownerId, date)).toMatchObject({ joined: 1 });
+      await addTo(await only(date), added);
+      await look(date);
+      expect([date, said(await only(date))]).toEqual([date, its]);
+    }
+  });
+
+  it("goes on being looked at when you want just your words for the rest of its note", async () => {
+    const date = "2026-01-12";
+    taken(date, "09:10", JOES, DANA);
+    const words = "Pancakes at Joe's. Rowed with Grandma afterwards.";
+    lined.notes.set(words, [form("Pancakes", { place: at("Joe's") }), form("Rowing", { people: ["Grandma"], how: "in_person" })]);
+    lined.notes.set("Pancakes at Joe's", [form("Pancakes", { place: at("Joe's"), drank: plain("cider") })]);
+    const note = await write(date, words, { capturedAt: clock(date, "20:00") });
+    const [pancakes, rowing] = await entriesOn(date);
+    if (!pancakes || !rowing) throw new Error("There are no two entries");
+    await addTo(pancakes, "And cider");
+    await send("POST", `/api/notes/${note.id}/own-words`);
+    await look(date);
+    const its = (await entriesOn(date)).find(({ id }) => id === pancakes.id);
+    expect(said(its)).toEqual(["with Dana Whitfield photos in_person", "at Joe's Diner", "drank Cider"]);
+  });
+});
+
 describe("photos that may be of an entry", () => {
   /** Lunch, with a photo of that time at a place that is not where it says it was. */
   async function maybe(date: string, ...who: { id: string; name: string }[]) {
@@ -1086,8 +1130,9 @@ describe("a photo on a note", () => {
     await say(date, "21:40", "So much cream");
     const [mine, cream] = await entriesOn(date);
     if (!mine || !cream) throw new Error("There are no two entries");
-    // Made of two notes by you, so there is no telling whose words are whose.
-    await send("PUT", `/api/entries/${mine.id}`, asSaved(mine, { title: "Pie, at last", noteIds: [...asSaved(mine).noteIds ?? [], ...asSaved(cream).noteIds ?? []] }));
+    // Made of two notes by you, and there is nothing new in it to read.
+    await send("PUT", `/api/entries/${mine.id}`, asSaved(mine, { title: "So much cream", body: "That pie", noteIds: [...asSaved(mine).noteIds ?? [], ...asSaved(cream).noteIds ?? []] }));
+    await ctx.settled();
     await say(date, "19:40", "Dinner was great");
     expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
     expect((await entriesOn(date)).map(({ links }) => links)).toEqual([[], []]);
@@ -1108,6 +1153,30 @@ describe("a photo on a note", () => {
     await ctx.settled();
     expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
     expect(said(await only(date))).toEqual(["at Joe's Diner photos"]);
+  });
+
+  it("says who was there and where on an entry of several notes as well, once you wrote more in it", async () => {
+    const date = "2026-03-22";
+    const its = ownOne(date, "19:20", JOES, DANA);
+    await sayWith(date, "21:30", "That pudding", [its]);
+    await say(date, "21:40", "Twice the custard");
+    lined.together.set("Twice the custard", "That pudding");
+    expect(await goOver(ctx.db, assistant, ownerId, date)).toMatchObject({ joined: 1 });
+    const joined = await only(date);
+    await send("PUT", `/api/entries/${joined.id}`, asSaved(joined, { body: `${joined.body}\n\nNo room for cheese.` }));
+    await ctx.settled();
+    expect(await look(date)).toMatchObject({ changed: 1 });
+    const filled = await only(date);
+    expect(filled.filledIn).toBe(true);
+    expect(filled.sources.notes).toMatchObject([{ byHand: true }, { text: "That pudding" }, { text: "Twice the custard" }]);
+    expect(filled.body).toMatch(/No room for cheese\.$/);
+    expect(said(filled)).toEqual(["with Dana Whitfield photos in_person", "at Joe's Diner photos"]);
+    // The photo is still on its note, and there once.
+    expect(filesOf(filled)).toEqual([clock(date, "19:20")]);
+    expect(photosOf(filled)).toEqual([]);
+    const saved = await changedAt(filled.id);
+    expect(await look(date)).toEqual({ changed: 0, asked: 0, isAway: false });
+    expect(await changedAt(filled.id)).toBe(saved);
   });
 
   it("leaves what it said when it is gone from Immich, or that does not answer", async () => {

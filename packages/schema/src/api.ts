@@ -44,8 +44,12 @@ export interface EntryDTO {
   tags: string[];
   /** What it says for the details of its tags: that a gift is for Mom. By tag, in the order of the details. */
   tagValues: TagValueDTO[];
-  /** The quick notes, files, Immich photos and calendar events this entry was built from. */
-  sources: { notes: NoteDTO[]; media: MediaDTO[]; photos: PhotoRef[]; events: EventRef[] };
+  /**
+   * The quick notes, files, Immich photos and calendar events this entry was
+   * built from. The note that is only behind it comes first. With `joined` it was
+   * put together from so many notes, and can be taken apart again.
+   */
+  sources: { notes: NoteDTO[]; media: MediaDTO[]; photos: PhotoRef[]; events: EventRef[]; joined?: number };
 }
 
 export interface MeDTO {

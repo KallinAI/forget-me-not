@@ -108,6 +108,9 @@ async function putThere(tx: DbOrTx, note: NoteRow, its: readonly PlacedEntry[], 
   await answerFromDay(tx, ownerId, note.day);
 }
 
+/** The entries of a note that are gone over with it. One whose words another note keeps comes with that. */
+const itsOwn = async (db: DbOrTx, noteId: string) => (await entriesOfNote(db, noteId)).filter(({ isKept }) => !isKept);
+
 /** The same entries, saying the same. */
 const isSame = (some: readonly PlacedEntry[], others: readonly PlacedEntry[]) => JSON.stringify(some) === JSON.stringify(others);
 
@@ -129,7 +132,7 @@ export async function nameNext(db: Db, assistant: Assistant): Promise<"nothing" 
     return now !== undefined && typedIn(now) === typedIn(note);
   });
   try {
-    const [words, before] = [await wordsOfNote(db, note), await entriesOfNote(db, id)];
+    const [words, before] = [await wordsOfNote(db, note), await itsOwn(db, id)];
     const linked = await peopleOn(db, id);
     const parts = before.map((entry) => ({
       words: wordsIn(entry, words),
@@ -141,7 +144,7 @@ export async function nameNext(db: Db, assistant: Assistant): Promise<"nothing" 
     await db.transaction(async (tx) => {
       const [now] = await tx.select().from(notes).where(its).for("update");
       // Something about it changed meanwhile, so it is looked at once more.
-      if (!now || (await wordsOfNote(tx, now)) !== words || !isSame(await entriesOfNote(tx, id), before)) return;
+      if (!now || (await wordsOfNote(tx, now)) !== words || !isSame(await itsOwn(tx, id), before)) return;
       await putThere(tx, now, before, words, parts);
       await finish(tx);
     });

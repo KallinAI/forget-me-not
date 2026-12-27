@@ -9,6 +9,7 @@ import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, whyNot } 
 import { isOver, whichFit } from "./assist/tagging.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryLinks, tagLooks, tags, things } from "./db/schema.ts";
+import { isKeptByAnother } from "./placing.ts";
 import { isOneOf, newestFirst, valuesOf } from "./queries.ts";
 import { isOffered, isSettled, listTags, saveValues, startLook, tagEntries } from "./tags.ts";
 import { SaveProblem } from "./things.ts";
@@ -83,7 +84,7 @@ interface Told {
 export async function toldIn(db: DbOrTx, ownerId: string, ids: readonly string[]): Promise<Map<string, Told>> {
   if (ids.length === 0) return new Map();
   const rows = await db
-    .select({ id: entries.id, title: entries.title, body: entries.body, day: entries.day, isNote: sql<boolean>`exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = entries.id and n.given is null)` })
+    .select({ id: entries.id, title: entries.title, body: entries.body, day: entries.day, isNote: sql<boolean>`exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = entries.id and n.given is null and not ${isKeptByAnother(sql`s.entry_id`, sql`s.note_id`)})` })
     .from(entries)
     .where(and(eq(entries.ownerId, ownerId), isOneOf(entries.id, ids)));
   const links = await db

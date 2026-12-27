@@ -1,8 +1,8 @@
 import { type AnswerDTO, bySet, type EntryDTO, valueText } from "@forget-me-not/schema";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client.ts";
 import { entries, entrySources, media, notes, tags } from "../db/schema.ts";
-import { wordsChanged } from "../placing.ts";
+import { isKeptByAnother, wordsChanged } from "../placing.ts";
 import { asWords } from "../shown.ts";
 import { norm } from "./match.ts";
 
@@ -159,6 +159,10 @@ export function heldAgainst(entries: readonly Pick<EntryDTO, "links" | "tags" | 
  * nobody but them puts on anything. Only for a copy of a log that is thrown away.
  */
 export async function asJustWritten(tx: DbOrTx, ownerId: string, ids: readonly string[]): Promise<void> {
+  // One that you wrote more in goes on by itself, and the notes it came of are entries of their own again.
+  const parted = await tx.delete(entrySources).where(and(inArray(entrySources.noteId, [...ids]), isKeptByAnother(entrySources.entryId, entrySources.noteId))).returning({ id: entrySources.noteId });
+  const left = parted.flatMap(({ id }) => id ?? []);
+  if (left.length > 0) await tx.update(notes).set({ status: "inbox" }).where(and(inArray(notes.id, left), notExists(tx.select({ id: entrySources.id }).from(entrySources).where(eq(entrySources.noteId, notes.id)))));
   const made = tx.select({ id: entrySources.entryId }).from(entrySources).where(inArray(entrySources.noteId, [...ids]));
   await tx.update(entries).set({ clioAt: sql`now()`, updatedAt: sql`now()` }).where(inArray(entries.id, made));
   const its = await tx.select().from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.id, [...ids])));

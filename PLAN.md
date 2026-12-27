@@ -706,7 +706,7 @@ Words you add to an entry that came of a note are read too, built 2026-12-26 as 
 - A guess stays a guess, and is still asked about, until you say something about it.
 - Deleted and put back, the entry is the way you had left it.
 - What you had added to entries before is read once, when the server starts with this version.
-- An entry made of several notes, and one of several that came of the same note, stay yours and are not read, since there is no telling whose words are whose.
+- An entry made of several notes, and one of several that came of the same note, stayed unread at first, since there is no telling whose words are whose. Since 2026-12-27 they are read too. What you add stays with that entry. Its notes go on saying what they said, and nothing else that came of them changes. One that was put together does not come apart any more once you wrote in it, but each of its notes can still be taken out.
 
 The owner's own entries as test cases, asked for 2026-12-24 and built 2026-12-26. Until then everything was tried on notes that somebody had made up, and those came out right while the first real ones did not. What was settled while building it:
 

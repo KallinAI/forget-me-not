@@ -1,9 +1,9 @@
 import { type DetailKind, formatEntryDate, type TagDetailDTO, type TagDTO, type tagMany, type TagManyDTO, tagName, type TagPageDTO, type tagSave, type tagValueSave } from "@forget-me-not/schema";
-import { and, eq, inArray, isNotNull, ne, notInArray, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray, type SQL, sql, type SQLWrapper } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entrySources, lists, notes, photoGroups, shares, tagDetails, taggings, taggingValues, tagLooks, tags, things } from "./db/schema.ts";
-import { dropUnused, isUntouched, thingsIn } from "./placing.ts";
+import { dropUnused, isKeptByAnother, isUntouched, thingsIn } from "./placing.ts";
 import { isOneOf, newestFirst, thingHits, valuesOf, withSays } from "./queries.ts";
 import { KIND_WORDS, makeTags, type NamedThing, SaveProblem } from "./things.ts";
 
@@ -191,7 +191,10 @@ export const deleteTag = (db: Db, ownerId: string, name: string): Promise<boolea
  */
 export const tagEntries = (db: DbOrTx, ownerId: string, called: string, { entries: ids, on }: z.output<typeof tagMany>, { isTrip = false, asBefore = false } = {}): Promise<TagManyDTO | null> =>
   db.transaction(async (tx) => {
-    const notesOf = (entryIds: readonly string[]) => tx.select({ id: entrySources.noteId }).from(entrySources).where(and(isOneOf(entrySources.entryId, entryIds), isNotNull(entrySources.noteId)));
+    // Where another note keeps what an entry says, that one alone remembers its tags.
+    const remembers = (its: { entryId: SQLWrapper; noteId: SQLWrapper }) => sql`${its.noteId} is not null and not ${isKeptByAnother(its.entryId, its.noteId)}`;
+    const ofIts = { entryId: sql`its.entry_id`, noteId: sql`its.note_id` };
+    const notesOf = (entryIds: readonly string[]) => tx.select({ id: entrySources.noteId }).from(entrySources).where(and(isOneOf(entrySources.entryId, entryIds), remembers(entrySources)));
     // The notes first, like everything else that changes their entries.
     await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.ownerId, ownerId), inArray(notes.id, notesOf(ids)))).orderBy(notes.id).for("update");
     const found = await tx.select({ id: entries.id }).from(entries).where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), isOneOf(entries.id, ids))).orderBy(entries.id).for("update");
@@ -235,10 +238,10 @@ export const tagEntries = (db: DbOrTx, ownerId: string, called: string, { entrie
     const remembered = await tx
       .update(notes)
       .set({ tagsOn: sql`array_append(${without(sql`${notes.tagsOn}`, tag.name)}, ${tag.name})`, tagsOff: without(sql`${notes.tagsOff}`, tag.name), updatedAt: sql`${notes.updatedAt}` })
-      .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, notesOf(changed)), sql`not exists (select 1 from ${entrySources} as its where its.note_id = ${notes.id} and ${hasNone})`))
+      .where(and(eq(notes.ownerId, ownerId), inArray(notes.id, notesOf(changed)), sql`not exists (select 1 from ${entrySources} as its where its.note_id = ${notes.id} and ${remembers(ofIts)} and ${hasNone})`))
       .returning({ id: notes.id });
     const ofThese = sql`its.note_id = any(${sql.param(remembered.map(({ id }) => id))}::uuid[])`;
-    await changes(changed, sql`not exists (select 1 from ${entrySources} as its where its.entry_id = ${entries.id} and its.note_id is not null and not ${ofThese})`);
+    await changes(changed, sql`not exists (select 1 from ${entrySources} as its where its.entry_id = ${entries.id} and ${remembers(ofIts)} and not ${ofThese})`);
     return { name: tag.name, changed };
   });
 

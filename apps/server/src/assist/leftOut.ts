@@ -62,7 +62,8 @@ async function openAgain(tx: DbOrTx, ownerId: string, { id, noteId, entryId, abo
     await addThings(tx, ownerId, [{ id: guess, kind: "person", name: link.name, data: link.data, allowSameName: true }], "note");
   }
   for (const entry of await entriesOfNote(tx, noteId)) {
-    if (entry.id !== entryId && !isNamedIn([entry.title, entry.body].join("\n"), link.name)) continue;
+    // One whose words another note keeps comes with the answer about that.
+    if (entry.isKept || (entry.id !== entryId && !isNamedIn([entry.title, entry.body].join("\n"), link.name))) continue;
     await changeEntry(tx, ownerId, entry.id, (save) => put(save, { role: link.role, thingId: guess, detail: link.detail }));
     await tieWords(tx, entry.id, link, guess);
   }

@@ -33,6 +33,16 @@ export function lookAgainIn(notes: readonly NoteDTO[], assistant: boolean): numb
 
 export const notesOf = (entries: readonly EntryDTO[] | undefined): NoteDTO[] => (entries ?? []).flatMap((entry) => entry.sources.notes);
 
+/** The note that keeps what you made of an entry since you wrote or changed it, if there is one. */
+export const keeperOf = (notes: readonly NoteDTO[]): NoteDTO | undefined => notes.find(({ byHand, changedTo }) => byHand || changedTo !== undefined);
+
+/**
+ * The note that began an entry, whose time is that of the entry. Once you wrote
+ * more in it, it has a note of its own before that one, with the same time. One
+ * that you wrote by hand began with none, also when notes became part of it.
+ */
+export const begunBy = (notes: readonly NoteDTO[]): NoteDTO | undefined => notes.find(({ byHand, capturedAt }) => !byHand && capturedAt === notes[0]?.capturedAt);
+
 /**
  * Follows an entry until it was read, on a page that does not look again by
  * itself, and then has the page show what that added. Gives its notes the way

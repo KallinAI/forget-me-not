@@ -62,12 +62,14 @@ async function inPlaceOf(tx: DbOrTx, ownerId: string, question: AskedRow, guess:
   const { noteId } = question;
   // A birthday it gave them was not theirs either. Whose it is, is looked at anew once this is answered.
   await takeBackOfNotes(tx, [noteId]);
-  for (const { id } of await entriesOfNote(tx, noteId)) {
+  for (const { id, isKept, noteIds } of await entriesOfNote(tx, noteId)) {
+    // Another note keeps what that one says, and has the same to ask.
+    if (isKept) continue;
     await changeEntry(tx, ownerId, id, (save, { sources, tagValues }) => {
       const isIn = save.links.some(({ thingId }) => thingId === guess.id);
       if (!isIn && !tagValues.some(({ thing }) => thing?.id === guess.id)) return false;
       // Another note of the same entry says their whole name, so they stay for that one.
-      const others = sources.notes.filter((note) => note.id !== noteId).map(({ text, changedTo, media }) => [text, changedTo, ...media.map(({ transcript }) => transcript)].filter(Boolean).join("\n"));
+      const others = sources.notes.filter((note) => note.id !== noteId && noteIds.includes(note.id)).map(({ text, changedTo, media }) => [text, changedTo, ...media.map(({ transcript }) => transcript)].filter(Boolean).join("\n"));
       const stays = words(guess.name).length > 1 && others.some((text) => isNamedIn(text, guess.name));
       if (to?.fresh) save.newThings.push(to.fresh);
       save.links = once(save.links.flatMap((link) => (link.thingId !== guess.id ? [link] : [...(stays ? [link] : []), ...(to ? [{ ...link, thingId: to.id }] : [])])));

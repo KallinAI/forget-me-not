@@ -51,7 +51,7 @@ export function EntryCard({
   const theme = useTheme();
   const styles = makeStyles(theme);
   const media = [...entry.sources.notes.flatMap((note) => note.media), ...entry.sources.media];
-  const joined = entry.sources.notes.length;
+  const { joined = 1 } = entry.sources;
   const called = `Edit ${entry.title ?? shortly(inALine(entry))}`;
   const edit = onEdit ? (
     <TextLink label="Edit" onPress={onEdit} accessibilityLabel={called} />

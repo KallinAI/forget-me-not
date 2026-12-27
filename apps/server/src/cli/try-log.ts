@@ -10,7 +10,7 @@ import { asJustWritten, heldAgainst, linesOf, type RightLog, type RightSearch, s
 import { daysToGoOver, goOver } from "../assist/night.ts";
 import { type Assistant, createAssistant } from "../assist/provider.ts";
 import { createDb, runMigrations } from "../db/client.ts";
-import { entries, entrySources, notes } from "../db/schema.ts";
+import { entries, entrySources, inTelling, notes } from "../db/schema.ts";
 import { loadEnv, loadModelSettings } from "../env.ts";
 import { hydrateEntries } from "../queries.ts";
 import { searchLog } from "../search.ts";
@@ -115,7 +115,7 @@ for (let run = 1; run <= Number(values.times); run += 1) {
     const asks: string[] = [];
     const assistant = remembering(model, run, (line) => asks.push(line));
     const entriesOf = async (noteId: string) => {
-      const rows = await db.select({ row: entries }).from(entries).innerJoin(entrySources, eq(entrySources.entryId, entries.id)).where(eq(entrySources.noteId, noteId)).orderBy(asc(entries.createdAt), asc(entries.sourceId));
+      const rows = await db.select({ row: entries }).from(entries).innerJoin(entrySources, eq(entrySources.entryId, entries.id)).where(eq(entrySources.noteId, noteId)).orderBy(asc(entries.createdAt), ...inTelling);
       return hydrateEntries(db, ownerId, rows.map(({ row }) => row));
     };
     for (const { id, text } of values["as-is"] ? [] : its) {

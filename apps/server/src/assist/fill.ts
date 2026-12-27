@@ -5,7 +5,7 @@ import { asked, type AskedAbout, entries, entryLinks, entrySources, notes } from
 import { saveEntry } from "../entries.ts";
 import { faultOf, kindOf } from "../faults.ts";
 import { lookNext } from "../older.ts";
-import { cameIn, dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, READ_FOR_GOOD, takeApart, thingsIn, typedIn, wordsOfNote } from "../placing.ts";
+import { cameIn, dropEntries, dropUnused, entriesOfNote, freeParts, namedInAnswers, READ_FOR_GOOD, takeApart, thingsIn, typedIn, wordsOfNote } from "../placing.ts";
 import { isBehind, isTakenOff, shownIn } from "../shown.ts";
 import { SaveProblem, townIds } from "../things.ts";
 import { dishesTo, type Save } from "./change.ts";
@@ -180,8 +180,11 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   const kept: string[] = [];
   const saves: Save[] = [];
   const found: BuiltLink[] = [];
+  const more = shown || parts.length <= its.length ? [] : await freeParts(tx, ownerId, noteId);
   for (const [at, part] of parts.entries()) {
-    const entryId = its[shown ? 0 : at]?.id ?? freshId(noteId, `entry|${at + 1}`);
+    const place: { id: string; sourceId?: string } | undefined = its[shown ? 0 : at] ?? more[at - its.length];
+    if (!place) throw new Error("a note came to more entries than one can");
+    const { id: entryId, sourceId } = place;
     const entry: CheckedEntry = { title: part.title ?? "", body: part.body, tags: [], notes: [], photos: [], links: part.links.map(asChecked) };
     const links = buildLinks(noteId, entry, mine, decided);
     const placeId = placeIn(links)?.link.thing.id ?? null;
@@ -201,7 +204,7 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
       found.push(...built);
       continue;
     }
-    await saveEntry(tx, ownerId, entryId, save, { sourceId: partOf(noteId, at), keep });
+    await saveEntry(tx, ownerId, entryId, save, { ...(sourceId ? { sourceId } : {}), keep });
     kept.push(entryId);
     // Whoever comes up in it is the first guess at who "we" are.
     const comesUp = built.flatMap(({ link }) => (link.role === "mentioned" ? (mine.find(({ id, kind, isPublic }) => id === link.thing.id && kind === "person" && !isPublic) ?? []) : []));
@@ -213,7 +216,8 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   }
   const [first, ...others] = saves;
   if (shown && first && entry) {
-    const all = asOne([first, ...others], words);
+    const cameOf = await tx.select({ id: entrySources.noteId }).from(entrySources).where(eq(entrySources.entryId, entry.id));
+    const all = { ...asOne([first, ...others], words), noteIds: cameOf.flatMap(({ id }) => id ?? []) };
     if (byHand) {
       const meant = inPlaceOf(slips, onIt, known, found, isRight);
       const isGuess = (id: string) => doubts.some(({ about }) => about.guess === id);
@@ -230,12 +234,12 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
       doubts.push(...still.filter(({ about }) => !isRead(about)).map(({ kind, entryId, text, choices, about }) => ({ kind, entryId, text, choices, about })));
       const guessed = onIt.filter(({ thingId }) => still.some(({ about }) => about.guess === thingId) && !yours.some((link) => link.thingId === thingId));
       const save = withGiven(all, [...yours, ...guessed], { ...byHand, values }, { title: entry.title, links: onIt });
-      await saveEntry(tx, ownerId, entry.id, save, { sourceId: partOf(noteId, 0), keep, severalPlaces: true });
+      await saveEntry(tx, ownerId, entry.id, save, { keep, severalPlaces: true });
       // You said where it was, and your words what you had there.
       const towns = await townIds(tx, ownerId);
       const [place, another] = save.links.filter(({ role, thingId }) => role === "at" && !towns.has(thingId));
       if (place && !another) await dishesTo(tx, ownerId, entry.id, place.thingId);
-    } else await saveEntry(tx, ownerId, entry.id, withShown(all, shown), { sourceId: partOf(noteId, 0), keep });
+    } else await saveEntry(tx, ownerId, entry.id, withShown(all, shown), { keep });
     kept.push(entry.id);
   }
   await dropEntries(tx, its.map(({ id }) => id).filter((id) => !kept.includes(id)));

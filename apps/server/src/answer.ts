@@ -11,7 +11,7 @@ import type { Assistant } from "./assist/provider.ts";
 import { A_WEEK, type Asked, type NamedInLog, readQuestion, within } from "./assist/question.ts";
 import { alsoCalled } from "./connect/towns.ts";
 import type { Db } from "./db/client.ts";
-import { entries, entryLinks, entrySources, notes, things } from "./db/schema.ts";
+import { entries, entryLinks, entrySources, inTelling, notes, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
 import { howManyDays, hydrateEntries, isOneOf, newestFirst, thingHits } from "./queries.ts";
 import { entriesSaying, entriesTagged, lookFor, wasOn } from "./search.ts";
@@ -316,7 +316,7 @@ export async function answerReading(db: Db, ownerId: string, reading: Asked, log
   const question: InLog = { ...reading, ...(startOf ? { want: "first" as const, progress: null } : {}), ...onLists };
   const earliest = question.want === "first";
   // Without a date it is neither the first nor the last time, so that goes to the end either way.
-  const order = earliest ? [sql`${entries.day} asc nulls last`, ...newestFirst.slice(1, 3), asc(entries.createdAt), asc(entries.id)] : newestFirst;
+  const order = earliest ? [sql`${entries.day} asc nulls last`, ...newestFirst.slice(1, 3), asc(entries.createdAt), ...inTelling, asc(entries.id)] : newestFirst;
 
   let asked: InLog = question;
   let ids: string[] = [];

@@ -28,10 +28,11 @@ import {
 import { and, asc, count, countDistinct, desc, eq, exists, gte, inArray, isNotNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Db, DbOrTx } from "./db/client.ts";
-import { entries, entryEvents, entryLinks, entryPhotos, entrySources, listItems, lists, media, notes, photoGroups, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
+import { entries, entryEvents, entryLinks, entryPhotos, entrySources, latestTold, listItems, lists, media, notes, photoGroups, tagDetails, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { notesOnLists } from "./items.ts";
 import { catalogOf } from "./lookup/works.ts";
 import { mediaForNotes, toMediaDTO, toNoteDTO } from "./notes.ts";
+import { isKeeperOf } from "./placing.ts";
 import { isNoStar } from "./things.ts";
 
 /** Every query here is scoped to one owner. Nothing reads across accounts. */
@@ -101,6 +102,8 @@ export const newestFirst = [
   sql`case ${entries.datePrecision} when 'day' then 0 when 'month' then 1 else 2 end`,
   sql`case when ${entries.day} is null then lower(${entries.title}) end`,
   desc(entries.createdAt),
+  // Those of one note were made together.
+  ...latestTold,
   desc(entries.id),
 ];
 
@@ -342,7 +345,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
   const groupRows = noteIds.length > 0 && photoRows.length > 0 ? await db.select({ noteId: photoGroups.noteId, shown: photoGroups.shown }).from(photoGroups).where(and(eq(photoGroups.ownerId, ownerId), inArray(photoGroups.noteId, noteIds))) : [];
   const shownWith = new Map(groupRows.map(({ noteId, shown }) => [noteId, shown]));
   // And all that you put on an entry you wrote by hand.
-  const behind = new Map(noteRows.map(({ id, tagsOn, given }) => [id, { tagsOn, given }]));
+  const behind = new Map(noteRows.map((note) => [note.id, note]));
   /** Whether anything in it is the assistant's. In your own words alone nothing is: a short note is its title, a long one its text, and its tags have a #. */
   const isFilledIn = ({ id, clioAt, title, body }: EntryRow): boolean => {
     if (clioAt === null) return false;
@@ -365,6 +368,18 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     );
   };
 
+  /** The notes of an entry in the order they were written, after the one that is only there for it. It was put together from those whose words no other one keeps. */
+  const notesOf = (entryId: string): Pick<EntryDTO["sources"], "notes" | "joined"> => {
+    const its = inOrder(sourceNotes.get(entryId) ?? [], noteOrder);
+    const keeper = its.map((id) => behind.get(id)).find((note) => note && isKeeperOf(note, entryId));
+    const isBehindIt = (id: string) => id === keeper?.id && !keeper.given?.entry;
+    const joined = its.filter((id) => !keeper?.given?.of?.includes(id)).length;
+    return {
+      notes: [...its.filter(isBehindIt), ...its.filter((id) => !isBehindIt(id))].flatMap((id) => notesById.get(id) ?? []),
+      ...(joined > 1 ? { joined } : {}),
+    };
+  };
+
   return rows.map((r) => ({
     id: r.id,
     date: formatEntryDate(r.day, r.datePrecision),
@@ -377,9 +392,7 @@ export async function hydrateEntries(db: DbOrTx, ownerId: string, rows: EntryRow
     tags: tagsByEntry.get(r.id) ?? [],
     tagValues: valuesByEntry.get(r.id) ?? [],
     sources: {
-      notes: inOrder(sourceNotes.get(r.id) ?? [], noteOrder)
-        .map((id) => notesById.get(id))
-        .filter((note) => note !== undefined),
+      ...notesOf(r.id),
       media: inOrder(sourceMedia.get(r.id) ?? [], mediaOrder)
         .map((id) => mediaById.get(id))
         .filter((file) => file !== undefined),

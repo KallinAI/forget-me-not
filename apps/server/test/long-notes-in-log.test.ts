@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
+import type { LogDTO } from "@forget-me-not/schema";
 import { eq, inArray, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { READING_VERSION, readBetter } from "../src/assist/fill.ts";
 import { AssistantProblem } from "../src/assist/provider.ts";
 import { media, notes } from "../src/db/schema.ts";
-import { answer, at, ctx, day, form, labels, lined, plain, said, send, valueOf, work, write } from "./note-bench.ts";
+import { answer, at, ctx, day, form, get, labels, lined, plain, said, send, valueOf, work, write } from "./note-bench.ts";
 
 /** What becomes of a long note on the way into the log. */
 
@@ -134,6 +135,16 @@ describe("two things that a long note tells of in one sentence", () => {
     expect((await day(yesterday)).entries).toHaveLength(3);
     expect(await readBetter(ctx.db)).toBe(0);
   });
+});
+
+it("a note that tells of more than ten things is told in its order, and the last of them is the newest", async () => {
+  const things = ["Oiled the lock", "Skates sharpened", "Teapot glued", "Tarp folded", "Compost turned", "Drum tuned", "Shelf sanded", "Oar varnished", "Scarf mended", "Kite patched", "Beehive opened"];
+  const text = `${things.join(". ")}.`;
+  lined.notes.set(text, things.map((thing) => form(thing)));
+  await write("2026-02-16", text);
+  expect((await day("2026-02-16")).entries.map(({ title }) => title)).toEqual(things);
+  const { entries } = await get<LogDTO>("/api/log?from=2026-02-16&to=2026-02-16");
+  expect(entries.map(({ title }) => title)).toEqual(things.toReversed());
 });
 
 it("notes from before are read again, however they came in", async () => {

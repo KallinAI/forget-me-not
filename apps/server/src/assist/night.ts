@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Connect } from "../connect/connections.ts";
 import { distance, SAME_SPOT_M } from "../connect/stops.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { asked, days, entries, notes } from "../db/schema.ts";
+import { asked, days, entries, inTelling, notes } from "../db/schema.ts";
 import { isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { isOfNoDay } from "../shown.ts";
@@ -66,7 +66,7 @@ async function entriesOfDay(db: DbOrTx, ownerId: string, day: string): Promise<D
     .select({ row: entries, untouched: isUntouched })
     .from(entries)
     .where(and(eq(entries.ownerId, ownerId), eq(entries.day, day), eq(entries.datePrecision, "day"), eq(entries.status, "confirmed"), sql`exists (select 1 from entry_sources as s where s.entry_id = ${entries.id} and s.note_id is not null)`))
-    .orderBy(sql`(select min(n.captured_at) from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id})`, asc(entries.createdAt), asc(entries.sourceId), asc(entries.id));
+    .orderBy(sql`(select min(n.captured_at) from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = ${entries.id})`, asc(entries.createdAt), ...inTelling, asc(entries.id));
   const its = await hydrateEntries(db, ownerId, rows.map(({ row }) => row));
   const noteIds = its.flatMap(({ sources }) => sources.notes.map(({ id }) => id));
   const towns = await townIds(db, ownerId);

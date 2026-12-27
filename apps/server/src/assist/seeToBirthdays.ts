@@ -71,6 +71,8 @@ export async function seeToBirthdays(tx: DbOrTx, note: NoteRow, words: string, d
   const pages = await tx.select({ id: things.id, has: sql<string | null>`${things.data} ->> 'birthday'` }).from(things).where(and(eq(things.ownerId, ownerId), eq(things.kind, "person")));
   const has = (id: string) => pages.find((page) => page.id === id)?.has ?? null;
 
+  // Its words may be those of other notes, which had their say before you wrote more.
+  const isFromHere = (id: string) => id === noteId || given?.of?.includes(id) === true;
   const doubts: Omit<Doubt, "entryId">[] = [];
   for (const { who, born, maybe, turning } of said) {
     if (who.type === "known") {
@@ -79,7 +81,7 @@ export async function seeToBirthdays(tx: DbOrTx, note: NoteRow, words: string, d
       if (!born) {
         if (!its && !before.some(({ about: { birthday } }) => birthday?.ask === "when" && birthday.personId === id)) doubts.push(askWhen(who.thing, maybe, turning, day));
       } else if (its && !says(its, born) && !isMore(its, born)) doubts.push(askDiffers(who.thing, its, born));
-      else if (!says(its, born) && !before.some(({ noteId: from, about: { birthday } }) => from === noteId && birthday?.personId === id && birthday.born === born)) {
+      else if (!says(its, born) && !before.some(({ noteId: from, about: { birthday } }) => isFromHere(from) && birthday?.personId === id && birthday.born === born)) {
         // What you took off again stays off.
         const put = await putBirthday(tx, ownerId, id, born);
         const about: AskedBirthday = { ask: null, personId: id, name, born, turning: null, ...(put ? { put } : {}) };

@@ -9,9 +9,9 @@ import { type OnNote, onNotes } from "../connect/onNotes.ts";
 import { peopleIn, placesAt } from "../connect/photos.ts";
 import { distance, groupStops, mostCommon, type Point, SAME_SPOT_M, type Stop } from "../connect/stops.ts";
 import type { Db, DbOrTx } from "../db/client.ts";
-import { asked, type AskedAbout, days, entries, entryEvents, entryPhotos, notes, photoGroups, things } from "../db/schema.ts";
+import { asked, type AskedAbout, days, entries, entryEvents, entryPhotos, entrySources, inTelling, notes, photoGroups, things } from "../db/schema.ts";
 import { photosTakenOff } from "../photosOff.ts";
-import { isUntouched } from "../placing.ts";
+import { isKeptByAnother, isUntouched } from "../placing.ts";
 import { hydrateEntries } from "../queries.ts";
 import { homesOf, learnWhere } from "../spots.ts";
 import { isNoStar, type NamedThing, sameNameThings } from "../things.ts";
@@ -225,6 +225,8 @@ interface DayEntry {
   byAssistant: boolean;
   /** The assistant may change it. Of all others it is only good to know what they are about. */
   isOpen: boolean;
+  /** Its notes, but for those that another one stands for. What was asked because of them is about it. */
+  noteIds: string[];
 }
 
 /** The entries of a day. What was written after midnight, before you went to bed, stands under the next day and is of this one. */
@@ -234,32 +236,42 @@ async function entriesOf(tx: DbOrTx, ownerId: string, day: string): Promise<DayE
     .select({ row: entries, untouched: isUntouched })
     .from(entries)
     .where(and(eq(entries.ownerId, ownerId), inArray(entries.day, [day, next]), eq(entries.datePrecision, "day"), eq(entries.status, "confirmed")))
-    .orderBy(asc(entries.day), asc(entries.createdAt), asc(entries.sourceId), asc(entries.id));
+    .orderBy(asc(entries.day), asc(entries.createdAt), ...inTelling, asc(entries.id));
   const all = await hydrateEntries(tx, ownerId, rows.map(({ row }) => row));
   const its = all.filter(({ date, sources }) => {
     const hours = sources.notes.map((note) => hoursInto(date, clockAt(note)));
     const isOfTheNight = hours.length > 0 && hours.every(isAtNight);
     return isOfTheNight === (date === next);
   });
-  const noteIds = its.flatMap(({ sources }) => sources.notes.map(({ id }) => id));
+  const ids = its.map(({ id }) => id);
   // "Just my words", one that is still to be read, and one about old photos or with photos that you picked, which say all there is to say about it.
-  const isLeft = or(inArray(notes.readState, ["off", "waiting"]), sql`exists (select 1 from ${photoGroups} where ${photoGroups.noteId} = ${notes.id})`, sql`${notes.given} -> 'picked' = 'true'::jsonb`);
-  const left = noteIds.length === 0 ? [] : await tx.select({ id: notes.id }).from(notes).where(and(inArray(notes.id, noteIds), isLeft));
+  const isLeft = sql<boolean>`(${or(inArray(notes.readState, ["off", "waiting"]), sql`exists (select 1 from ${photoGroups} where ${photoGroups.noteId} = ${notes.id})`, sql`${notes.given} -> 'picked' is not distinct from 'true'::jsonb`)})`;
+  const tied =
+    ids.length === 0
+      ? []
+      : await tx
+          .select({ entryId: entrySources.entryId, noteId: notes.id, isLeft })
+          .from(entrySources)
+          .innerJoin(notes, eq(notes.id, entrySources.noteId))
+          .where(and(inArray(entrySources.entryId, ids), sql`not ${isKeptByAnother(entrySources.entryId, entrySources.noteId)}`));
   return its.map((entry) => {
     const its = rows.find(({ row }) => row.id === entry.id);
-    const { notes: behind } = entry.sources;
-    return { entry, byAssistant: its?.row.clioAt !== null, isOpen: its?.untouched === true && behind.length > 0 && !behind.some(({ id }) => left.some((one) => one.id === id)) };
+    const behind = entry.sources.notes.flatMap(({ id }) => tied.find(({ entryId, noteId }) => entryId === entry.id && noteId === id) ?? []);
+    return { entry, byAssistant: its?.row.clioAt !== null, isOpen: its?.untouched === true && behind.length > 0 && !behind.some(({ isLeft }) => isLeft), noteIds: behind.map(({ noteId }) => noteId) };
   });
 }
 
 /** What each note of an entry says, as far as that is in the entry, with when and where it was written, and the photos on it. */
 function notesOf({ entry, byAssistant }: DayEntry, day: string, free: readonly Free[]): Told["notes"] {
   const pieces = saidIn({ entry, byAssistant }).flatMap((text) => text.split(/\n\s*\n/));
-  if (entry.sources.notes.length === 0) return [{ words: pieces.join("\n\n"), hour: null, spot: null }];
-  const written = entry.sources.notes.map(({ text, changedTo, media }) => [text, changedTo, ...media.map(({ transcript }) => transcript)].join("\n\n"));
-  // What none of them says is yours all the same.
-  const noteOf = pieces.map((piece) => Math.max(0, written.findIndex((words) => words.includes(piece))));
-  return entry.sources.notes.map((note, at) => {
+  const { notes: all } = entry.sources;
+  // One that keeps what they say has the time of the first of them, and does not know where that was.
+  const its = all.filter(({ byHand, capturedAt }) => !byHand || !all.some((other) => !other.byHand && other.capturedAt === capturedAt));
+  if (its.length === 0) return [{ words: pieces.join("\n\n"), hour: null, spot: null }];
+  const written = its.map(({ text, changedTo, media }) => [text, changedTo, ...media.map(({ transcript }) => transcript)].filter(Boolean).join("\n\n"));
+  // You may have written more beside what one of them says. What none of them says is yours all the same.
+  const noteOf = pieces.map((piece) => [written.findIndex((words) => words.includes(piece)), written.findIndex((words) => words !== "" && piece.includes(words))].find((at) => at >= 0) ?? 0);
+  return its.map((note, at) => {
     const hour = hoursInto(day, clockAt(note));
     const isThen = hour >= 0 && hour < 24 + NIGHT_ENDS;
     return {
@@ -427,11 +439,10 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
 
     const noteIds = all.flatMap(({ entry }) => entry.sources.notes.map(({ id }) => id));
     const questions = noteIds.length === 0 ? [] : await tx.select().from(asked).where(and(eq(asked.ownerId, ownerId), inArray(asked.noteId, noteIds))).orderBy(asc(asked.position), asc(asked.createdAt), asc(asked.id));
-    const askedAbout = (entry: EntryDTO, kind: Question["kind"]) =>
-      questions.filter((one) => one.kind === kind && (one.entryId === null ? entry.sources.notes.some(({ id }) => id === one.noteId) : one.entryId === entry.id));
+    const askedAbout = ({ entry, noteIds: its }: DayEntry, kind: Question["kind"]) => questions.filter((one) => one.kind === kind && (one.entryId === null ? its.includes(one.noteId) : one.entryId === entry.id));
 
     /** Whoever is on an entry only because the assistant took a name for theirs. That is nothing you said, and the photos may know better. */
-    const guessesOn = ({ sources }: EntryDTO) => questions.flatMap(({ kind, state, noteId, about: { guess, fresh } }) => (kind === "which" && state === "open" && guess && !fresh && sources.notes.some(({ id }) => id === noteId) ? [guess] : []));
+    const guessesOn = ({ noteIds: its }: DayEntry) => questions.flatMap(({ kind, state, noteId, about: { guess, fresh } }) => (kind === "which" && state === "open" && guess && !fresh && its.includes(noteId) ? [guess] : []));
 
     // What other entries have is theirs, and so is a plan that you said an entry is.
     const pictured = screenshots.map(({ photo }) => photo);
@@ -470,16 +481,16 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
     const its = all.filter(({ entry, isOpen }) => isOpen || entry.title !== null || entry.body !== null);
     const found = whatElse(
       its.map((one): Told => {
-        const aboutPhotos = askedAbout(one.entry, "photos");
-        const notPlanned = askedAbout(one.entry, "event").filter(isNo).map(({ about }) => about.event?.id);
+        const aboutPhotos = askedAbout(one, "photos");
+        const notPlanned = askedAbout(one, "event").filter(isNo).map(({ about }) => about.event?.id);
         return {
           notes: notesOf(one, day, free),
           // Whoever only comes up in it was not there, and says nothing about its photos.
-          links: linksOf(one.entry).filter(({ role, thing }) => role !== "mentioned" && !(role === "with" && guessesOn(one.entry).includes(thing.id))).map(({ role, detail, thing }) => {
+          links: linksOf(one.entry).filter(({ role, thing }) => role !== "mentioned" && !(role === "with" && guessesOn(one).includes(thing.id))).map(({ role, detail, thing }) => {
             const data = log.get(thing.id)?.data ?? {};
             return { role, id: thing.id, name: thing.name, medium: detail.medium, isTown: data.category === "city", spot: spotOf(data) };
           }),
-          open: askedAbout(one.entry, "which").flatMap(({ state, choices, about: { link, wish, item, guess, fresh } }): Told["open"] => {
+          open: askedAbout(one, "which").flatMap(({ state, choices, about: { link, wish, item, guess, fresh } }): Told["open"] => {
             if (state !== "open" || !link || wish || item || fresh || (guess && link.role !== "with") || (link.kind !== "person" && link.kind !== "place")) return [];
             return [{ key: link.name, kind: link.kind, could: choices.map(({ value }) => value).filter((value) => value !== "new" && value !== LEFT_OUT), medium: link.detail.medium ?? "unknown" }];
           }),
@@ -495,7 +506,7 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
 
     const onScreen = whichShots(
       its.map((one, at) => {
-        const aboutPhotos = askedAbout(one.entry, "photos");
+        const aboutPhotos = askedAbout(one, "photos");
         const namesOf = ({ thing }: EntryLinkDTO) => [thing.name, ...(log.get(thing.id)?.aliases ?? [])];
         const has = new Set(one.entry.sources.photos.map(({ id }) => id));
         return {
@@ -522,32 +533,32 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
     const went: LookedAround = { changed: 0, asked: 0, isAway };
     const isRecent = day > addDays(now.toISOString().slice(0, 10), -RECENT_DAYS);
     /** The open questions about an entry's photos and plans, but none about what cannot be looked at just now: they stay as they are. */
-    const openAbout = (entry: EntryDTO) => [...askedAbout(entry, "photos"), ...askedAbout(entry, "event")].filter(({ state, kind }) => state === "open" && (kind === "event" ? events : photos) !== null);
+    const openAbout = (one: DayEntry) => [...askedAbout(one, "photos"), ...askedAbout(one, "event")].filter(({ state, kind }) => state === "open" && (kind === "event" ? events : photos) !== null);
     /** What to ask, once everything is where it belongs. */
     const toAsk: (() => ToAsk)[] = [];
-    for (const [at, { entry, isOpen }] of its.entries()) {
-      const [note] = entry.sources.notes;
+    for (const [at, one] of its.entries()) {
+      const { entry, isOpen, noteIds: [noteId] } = one;
       const got = found[at];
-      if (!isOpen && note) {
+      if (!isOpen && noteId) {
         // What you gave to an entry yourself is not to be asked about any more.
         const isSettled = ({ about }: Question) => about.photos !== undefined && about.photos.length > 0 && about.photos.every(({ id }) => taken.has(id));
-        const its = openAbout(entry).filter(isSettled);
-        if (its.length > 0) toAsk.push(() => ({ noteId: note.id, doubt: null, open: its }));
+        const its = openAbout(one).filter(isSettled);
+        if (its.length > 0) toAsk.push(() => ({ noteId, doubt: null, open: its }));
       }
-      if (!isOpen || !note || !got) continue;
+      if (!isOpen || !noteId || !got) continue;
       // You were asked who it was with, and there was nobody to name.
-      const isAlone = askedAbout(entry, "who").some(({ state, answer }) => state === "answered" && saidNobody(answer));
-      const wanted = (links: readonly FoundLink[]) => asLinks(links.filter(({ role }) => role === "at" || !isAlone), note.id, log);
+      const isAlone = askedAbout(one, "who").some(({ state, answer }) => state === "answered" && saidNobody(answer));
+      const wanted = (links: readonly FoundLink[]) => asLinks(links.filter(({ role }) => role === "at" || !isAlone), noteId, log);
       const photosIn = (which: readonly number[]) => which.flatMap((moment) => free[moment]?.photos ?? []);
 
       for (const { key, id } of got.named) {
-        const question = askedAbout(entry, "which").find(({ state, about }) => state === "open" && about.link?.name === key);
+        const question = askedAbout(one, "which").find(({ state, about }) => state === "open" && about.link?.name === key);
         if (question) await settleByDay(tx, ownerId, question, id);
       }
 
       const { links, newThings } = wanted(got.links);
       const gone = goneFrom(entry);
-      const kept = askedAbout(entry, "event").filter(isYes).flatMap(({ about }) => about.event ?? []);
+      const kept = askedAbout(one, "event").filter(isYes).flatMap(({ about }) => about.event ?? []);
       let isNew = got.named.length > 0;
       await changeEntry(tx, ownerId, entry.id, (save, asIs) => {
         const own = linksOf(asIs).map(({ role, detail, thing }) => ({ role, detail, thingId: thing.id }));
@@ -582,9 +593,9 @@ async function lookAt(db: Db, connect: Connect, ownerId: string, day: string, no
         const aboutScreen = maybe.length > 0 ? askScreenshots(entry.id, maybe.map(refOf), spanOf(maybe, day)) : null;
         // One at a time. The other comes up when this one is answered.
         const doubt = isRecent ? ((got.ask && doubtOf(entry.id, got.ask, wanted(got.ask.links), moments, photosIn, planned)) ?? aboutScreen) : null;
-        return { noteId: note.id, doubt, open: openAbout(entry) };
+        return { noteId, doubt, open: openAbout(one) };
       });
-      if (!isAlone) went.asked += await askWhoTheyAre(tx, ownerId, note.id, entry.id, got.faces, faces, photosIn(got.moments));
+      if (!isAlone) went.asked += await askWhoTheyAre(tx, ownerId, noteId, entry.id, got.faces, faces, photosIn(got.moments));
     }
     const asks = toAsk.map((ask) => ask());
     const others = questions.filter((one) => one.state === "open" && (one.kind === "photos" || one.kind === "event") && !asks.some(({ open }) => open.includes(one)));

@@ -296,6 +296,13 @@ export const entries = pgTable(
   ],
 );
 
+/** Which of the entries of a note comes later goes by the names they got there (`partOf` in placing.ts). The shorter one is the earlier, or the tenth would come before the second. */
+const byName = [sql`length(${entries.sourceId})`, sql`${entries.sourceId}`];
+/** Entries that were made in one go, in the order their notes tell them. */
+export const inTelling = [sql`split_part(${entries.sourceId}, ':', 1)`, ...byName];
+/** The same, with what a note tells last as the newest. */
+export const latestTold = byName.map((name) => sql`${name} desc nulls last`);
+
 export const entryLinks = pgTable(
   "entry_links",
   {
@@ -857,6 +864,12 @@ export interface GivenByHand {
    * missing of the rest, you may have taken off.
    */
   seen?: string;
+  /**
+   * The entry's other notes, by their ids. It came of several, or something else
+   * came of its note, too, and you wrote more in it since. What it says is kept
+   * here from then on, so whatever becomes of those notes leaves it alone.
+   */
+  of?: string[];
 }
 
 /**

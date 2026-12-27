@@ -226,7 +226,7 @@ say("it is there with the words you added", await has("Mirela sends her love."))
 await page.getByRole("button", { name: /^Put back: Dinner with Priya/ }).click();
 say("and comes back as you left it", (await seen("ate Short rib")) && (await has("#food")) && !(await has("with Priya · in person")));
 
-// ---- Deleting one that is not all of one note ---------------------------------------------------
+// ---- Deleting one that you wrote about your notes -----------------------------------------------
 const long = "2026-12-13";
 const noted = async (time, text) => (await note(long, time, text)).json.note.id;
 const made = (title, ...noteIds) => api("PUT", `/api/entries/${crypto.randomUUID()}`, { date: long, title, body: null, newThings: [], links: [], tags: [], noteIds, mediaIds: [] });
@@ -246,9 +246,9 @@ const asksOf = async (title, picture) => {
   return says;
 };
 const oneOfTwo = await asksOf("Swept the stairs", "15-one-of-two");
-say(`deleting one of two that came of a note promises nothing that is not so (${oneOfTwo})`, oneOfTwo.includes("This one cannot be put back by itself") && !oneOfTwo.includes("bottom of its day"));
+say(`one of two about the same note says that the other stays, and that it can be put back (${oneOfTwo})`, oneOfTwo.includes("What else came of the same note stays. You can put it back at the bottom of its day."));
 const ofTwo = await asksOf("Soup and the green scarf", "15-of-two-notes");
-say(`one that is made of two notes says that they come back as you wrote them (${ofTwo})`, ofTwo.includes("You can put its 2 notes back at the bottom of the day, the way you wrote them."));
+say(`one about two notes comes back as one (${ofTwo})`, ofTwo.includes("Delete this entry? You can put it back at the bottom of its day."));
 
 // ---- Going to another day ----------------------------------------------------------------
 await page.goto(`${base}/day/2026-12-18`, { waitUntil: "networkidle" });

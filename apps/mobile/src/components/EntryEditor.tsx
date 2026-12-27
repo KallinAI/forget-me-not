@@ -41,6 +41,7 @@ import {
   typedWhen,
   workWord,
 } from "@/lib/format";
+import { begunBy, keeperOf } from "@/lib/reading";
 import { refreshLog } from "@/lib/refresh";
 import { typedTags } from "@/lib/tags";
 import { asHeading, space, type Theme, useTheme } from "@/lib/theme";
@@ -426,8 +427,8 @@ export function EntryEditor(props: {
 
   // The words of an entry you wrote by hand are the ones in the boxes below.
   const notes = draft.notes.filter(({ byHand }) => !byHand);
-  // An entry that is one of your notes is nothing without it. Out of it, there would be two of the same.
-  const canTakeOut = !draft.existing || draft.notes.length > 1;
+  // An entry that is one of your notes is nothing without it, also when you wrote more in it. Out of it, there would be two of the same.
+  const canTakeOut = !draft.existing || notes.length > 1 || !begunBy(draft.notes);
   const place = draft.links.find((link) => link.role === "at")?.thing ?? null;
   const pending = [...draft.links.map((link) => link.thing), ...draft.values.flatMap(({ thing }) => thing ?? [])];
   const problem = missing ?? (sameName.length > 0 ? null : (save.error?.message ?? remove.error?.message ?? null));
@@ -564,7 +565,7 @@ export function EntryEditor(props: {
         // It has more lines than the buttons it comes in place of, which may stand at the end of the screen.
         // The key makes it a new part of the page: a browser tells no other that it has its place.
         <View key="delete" ref={question} style={styles.question} onLayout={() => question.current && props.onGrow?.(question.current, "nearby")}>
-          <Text style={styles.questionText}>Delete this entry? {whatStays(draft, notes)}</Text>
+          <Text style={styles.questionText}>Delete this entry? {whatStays(draft)}</Text>
           <View style={styles.actions}>
             <TextLink label="Yes, delete it" danger onPress={() => remove.mutate()} disabled={busy} />
             <WayOut label="Keep it" onPress={() => setAsking(null)} disabled={busy} />
@@ -583,16 +584,25 @@ export function EntryEditor(props: {
   );
 }
 
-/** What becomes of an entry that is deleted. What comes back is what the notes behind it say, and those of several notes say nothing of what you changed. */
-function whatStays({ notes: behind, when }: Draft, notes: NoteDTO[]): string {
-  const [note, another] = notes;
+/** What becomes of an entry that is deleted. What comes back is the entry, when one of its notes keeps what you made of it, or else what its notes say, which is nothing of what you changed. */
+function whatStays({ notes, when }: Draft): string {
+  const keeper = keeperOf(notes);
+  // One that something else came of is not deleted with it.
+  const gone = notes.filter(({ otherEntries }) => !otherEntries);
+  const others = gone.length < notes.length ? "What else came of the same note stays. " : "";
   // Those are not among the deleted ones at the bottom: what they did to a list is shown there, with the way back.
-  const onLists = notes.some((one) => one.onLists) ? "What it did on your lists stays. " : "";
-  if (note && another) return `${onLists}You can put its ${notes.length} notes back ${onLists ? "on its day" : "at the bottom of the day"}, the way you wrote them. People and places you added yourself stay.`;
-  if (note?.otherEntries) return "What else came of the same note stays. This one cannot be put back by itself, only with “Just my words” on one of the others.";
-  if (behind.length === 0 || (!note && !isDay(readWhen(when) ?? ""))) return "People and places stay.";
-  if (onLists) return `${onLists}“Just my words” next to that, on its day, brings this back. People and places you added yourself stay.`;
-  return `You can put ${note && note.changedTo === undefined ? "your note" : "it"} back at the bottom of its day. People and places you added yourself stay.`;
+  const onLists = gone.some((note) => note.onLists) ? "What it did on your lists stays. " : "";
+  const [first, another] = gone;
+  const back = keeper ?? first;
+  if (notes.length === 0 || (keeper?.byHand && notes.length === 1 && !isDay(readWhen(when) ?? ""))) return "People and places stay.";
+  if (!back) return `${others}This one cannot be put back by itself, only with “Just my words” on one of the others.`;
+  const way =
+    !keeper && another
+      ? `You can put its ${gone.length} notes back ${onLists ? "on its day" : "at the bottom of the day"}, the way you wrote them.`
+      : back.onLists
+        ? "“Just my words” next to that, on its day, brings this back."
+        : `You can put ${keeper ? "it" : "your note"} back at the bottom of its day.`;
+  return `${others}${onLists}${way} People and places you added yourself stay.`;
 }
 
 function describeFiles(note: NoteDTO): string {
