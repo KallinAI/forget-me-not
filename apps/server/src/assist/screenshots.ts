@@ -54,7 +54,7 @@ export interface OfIt {
 
 /** From here on it is taken for granted, and from here on it is worth a question, close to when it was written and at any time that day. */
 const [SURE, WORTH_ASKING, WORTH_ASKING_LATER] = [2.5, 1.5, 2];
-/** The same when all they have in common is words, or when it is a page you looked up after you had written. */
+/** The same for a page, when all they have in common is words or you looked it up after you had written. In a chat, words are seldom the same by accident. */
 const SURE_BY_WORDS = 3;
 /** Around when a note is written there are screenshots for it: so many hours before, and so many after. */
 const [BEFORE, AFTER] = [2, 1];
@@ -130,6 +130,11 @@ const EVERYDAY = listOf(`
   fridge freezer oven stove pan pot sink score goal cancel
 `);
 
+const [UP_TO_19, TENS] = ["zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" "), "twenty thirty forty fifty sixty seventy eighty ninety".split(" ")];
+const IN_WORDS = new RegExp(`\\b(?:(${TENS.join("|")})(?:[ -](${UP_TO_19.slice(1, 10).join("|")}))?|(${UP_TO_19.slice(2).join("|")}))\\b`, "gi");
+/** "Twenty six jars" and "26 jars" are as many. "One" is most often nobody in particular. */
+const inDigits = (text: string) => text.replace(IN_WORDS, (_, tens?: string, ones?: string, all?: string) => String(all ? UP_TO_19.indexOf(all.toLowerCase()) : (TENS.indexOf((tens ?? "").toLowerCase()) + 2) * 10 + Math.max(0, UP_TO_19.indexOf((ones ?? "").toLowerCase()))));
+
 const isRead = ({ lines }: Shot) => lines?.some((line) => /\p{L}{2}/u.test(line)) === true;
 /** A sum or the number of a house may well be the same one. A year or a round number is everywhere, and half past eight is every day. */
 const isTellingNumber = (word: string) => /^\d{3,}$/.test(word) && !/^(?:19|20)\d\d$|00$/.test(word);
@@ -151,8 +156,8 @@ function subjectsOf(text: string): Subjects {
   return { telling: new Set(its.filter((word) => !EVERYDAY.has(word))), everyday: new Set([...all].filter((word) => EVERYDAY.has(word))) };
 }
 
-/** A chat, all the chats there are, something to read, what somebody put up for everyone, or any other page. */
-type Sort = "chat" | "chats" | "reading" | "post" | "page";
+/** A chat, many things at once, a code to log in, something to read, the news, what somebody put up for everyone, or any other page. */
+type Sort = "chat" | "many" | "code" | "reading" | "news" | "post" | "page";
 
 /** The months by their number, the way they stand on tickets and between old messages here and elsewhere. */
 const MONTHS = [
@@ -172,7 +177,7 @@ const SAYS_TODAY = /\b(?:tonight|today|this (?:morning|afternoon|evening)|hoje|h
 /** It is about another day, and says so: another film at the same cinema next week, messages from years ago. An article only says when it was printed. */
 function isOfAnotherDay(text: string, day: string | null, sort: Sort): boolean {
   const days = daysIn(text);
-  if (days.length === 0 || sort === "reading" || SAYS_TODAY.test(text)) return false;
+  if (days.length === 0 || sort === "reading" || sort === "news" || SAYS_TODAY.test(text)) return false;
   const [, month, date] = (day ?? "").split("-").map(Number);
   return !days.includes(`${month}-${date}`);
 }
@@ -184,63 +189,109 @@ interface Page {
   isOfAnotherDay: boolean;
   /** It says that it is for that very day. */
   isToday: boolean;
+  /** Another one comes up in it: "bring it thurs". */
+  speaksOfAnother: boolean;
+  isShop: boolean;
   /** Whom a chat is with, or what a page is called. */
   top: readonly string[];
+  /** Somebody wrote it to you: a mail, or a chat that only the hours in it give away. Then the first line may be whoever that is. */
+  isWritten: boolean;
   /** The rest, without the phone's own line at the very top. */
   lines: readonly string[];
   text: string;
+  /** The words of what a chat is called, by themselves: "Chef Marisol", "Regatta 2027". */
+  title: ReadonlySet<string>;
   /** Its words in a row, and all of them, to see at once that one is not in it. */
   row: readonly string[];
   all: ReadonlySet<string>;
   subjects: Subjects;
   /** What it says in its first lines is what it is about. */
   head: ReadonlySet<string>;
+  numbers: Numbers;
 }
 
 const CHAT_APP = /^(?:messages?|messaging|messenger|whatsapp|signal|telegram|discord|slack|viber|line|wechat|kakaotalk|teams|google chat|threema)\b/i;
 const IN_A_CHAT =
-  /^(?:i?message|rcs(?: message)?|(?:text|chat|sms|signal|enter|type a|write a|send a?) ?message.*|message (?:[.…]{1,3}|[#@\p{L}][^ ]*)|message[.…]{1,3}|aa|delivered|read(?: (?:yesterday|today|\d).*)?|online|active (?:now|\d.*ago)|last seen\b.*|typing.*|mensagem|mensaje|nachricht|messaggio|en línea|en ligne|visto por último.*|últ\. vez.*|zuletzt online.*|vu à .*|digitando.*|escribiendo.*)$/iu;
+  /^(?:i?message|rcs(?: message)?|send (?:a )?chat|(?:text|chat|sms|signal|enter|type a|write a|send a?) ?message.*|message (?:[.…]{1,3}|[#@\p{L}][^ ]*)|message[.…]{1,3}|aa|delivered|read(?: (?:yesterday|today|\d).*)?|online|active (?:now|\d.*ago)|last seen\b.*|typing.*|mensagem|mensaje|nachricht|messaggio|en línea|en ligne|visto por último.*|últ\. vez.*|zuletzt online.*|vu à .*|digitando.*|escribiendo.*|add (?:to )?contacts?|not in your contacts|report (?:junk|spam)|block)$/iu;
+/** Below whoever a mail is from. */
+const TO_ME = /^(?:to me|para mim|para mí|an mich|à moi|a me)\b/i;
+/** When a message was sent, by itself on a line. */
+const SENT_THEN = /^(?:(?:today|hoje|hoy|heute|read|delivered)(?: at)?,? )?\d{1,2}[:.]\d\d(?:\s?[ap]\.?m\.?)?(?:\s*(?:√|✓|v{1,2}|w\/|\/\/)+)?$/i;
+/** When somebody was there last stands below their name, whatever day the messages are of. */
+const LAST_SEEN = /^(?:last seen|visto por último|últ\. vez|zuletzt online|vu à|online\b)/i;
 const ALL_CHATS = /^(?:(?:google )?messages|chats|all chats|conversations|direct messages|whatsapp)$/i;
-const TO_READ = /\b\d{1,3} min(?:ute)?s? read\b|\b(?:continue|keep) reading\b|^read more$|\bcomments are closed\b|\bfree articles?\b|^reviewed by\b|^by \p{Lu}[\p{L}.'’-]+(?: \p{Lu}[\p{L}.'’-]+)+$/iu;
-const FOR_EVERYONE = /\b\d[\d.,]*\s?[KM]?\+? (?:views?|likes?|shares|followers|subscribers|comments|reposts|upvotes)\b|\bliked by\b|\bshared [\d.,]+[KM]? times\b|\bsubscribe\b|^\d[\d.,]*[KM]$/i;
+const TO_READ = /\b\d{1,3} min(?:ute)?s? read\b|\b(?:continue|keep) reading\b|^read more$|\bcomments are closed\b|\bfree articles?\b|^back to top$|^(?:table of contents|on this page|in this article)$|^medically reviewed\b|^was this (?:page|article|answer) helpful\b|^related (?:articles|stories|posts)$|^from wikipedia\b|^reviewed by\b|^by \p{Lu}[\p{L}.'’-]+(?: \p{Lu}[\p{L}.'’-]+)+$/iu;
+/** What newspapers and stations are called, and what they write above and below what they bring. */
+const NEWS = /^(?:The )?(?:[\p{Lu}&][\p{L}.&'’-]* ){0,3}(?:News|Sports|Echo|Herald|Gazette|Tribune|Chronicle|Observer|Examiner|Advertiser|Courier|Telegraph|Dispatch|Times|Journal|Guardian)(?: \p{Lu}[\p{L}]*){0,2}$|^News \d+\b/u;
+const PRINTED = /^(?:posted|published|updated) (?:(?:on )?\p{L}+ \d|\d+ ?(?:m|min|h|hrs?|hours?|d|days?)\b|yesterday\b|today\b)|^(?:news|recall|advertisement|subscribers? only|breaking(?: news)?|live updates)$/iu;
+/** Where something is to be had. */
+const SHOP = /^(?:add to (?:cart|basket|bag|trolley|wish ?list)|buy (?:it )?(?:now|again)|(?:your |my )?orders?|track (?:package|parcel|order)|frequently bought together|proceed to checkout|in den warenkorb|adicionar ao carrinho|añadir al carrito)$/i;
+/** "8,114 likes" by itself on a line, and "3.4K". But "2m" is two minutes ago, and "i have 3 comments" is what somebody says. */
+const FOR_EVERYONE = /(?:^[^\p{L}]*\d[\d.,]*|\b\d[\d.,]*\s?[KMk]|\b\d{1,3}(?:[.,]\d{3})+|\b\d{3,})\+? (?:[Vv]iews?|[Ll]ikes?|[Ss]hares|[Ff]ollowers|[Ss]ubscribers|[Cc]omments|[Rr]eposts|[Uu]pvotes)\b(?!\s\p{Ll})|\b[Ll]iked by\b|\b[Ss]hared [\d.,]+[KM]? times\b|\b[Ss](?:ubscribe|UBSCRIBE)\b|^\d[\d.,]*[KMk]$/u;
 
-/** The phone's own line at the very top: the time, the signal, the battery, and how many messages are new. */
-const isOfThePhone = (line: string) => !/\p{L}{3}|^\p{Lu}\p{Ll}$|^FT$/u.test(line.replace(/\b(?:LTE|VoLTE|VoWiFi|Wi-?Fi|UWB?|[ap]\.?m\.?)\b/gi, ""));
+/** Somebody the phone has no name for. */
+const PHONE_NUMBER = /^\+?\(?\d(?:[\s().-]?\d){8,}$/;
+/** The phone's own line at the very top: the time, some have the date too, the signal, the battery, and how many messages are new. */
+function isOfThePhone(line: string): boolean {
+  const isWithDate = /^\d{1,2}[:.]\d\d\b/.test(line);
+  const bare = isWithDate ? [WEEKDAY, ...DATES].reduce((rest, form) => rest.replace(form, ""), line) : line;
+  return !PHONE_NUMBER.test(line.trim()) && !/\p{L}{3}|^\p{Lu}\p{Ll}$|^FT$/u.test(bare.replace(/\b(?:LTE|VoLTE|VoWiFi|Wi-?Fi|UWB?|[ap]\.?m\.?)\b/gi, ""));
+}
 /** Several people: "Dana, Theo". And several that can be nothing but the members of a chat: "Dana, Theo, You", "Dana, Theo +3". */
 const SEVERAL = /\p{L},\s*(?:\p{L}|\+\s?\d)|\+\s?\d+$/u;
 const MEMBERS = /^\p{Lu}[^,]*(?:, ?\p{Lu}[^,]*)*(?:, ?(?:You|Me)|,? ?\+ ?\d+)$/u;
+/** Below the title may stand who is in it, or already what somebody wrote: "Good, thanks". */
+const A_MEMBER = /^(?:\p{Lu}[\p{L}.'’-]*(?: \p{Lu}[\p{L}.'’-]*){0,2}(?: ?\+ ?\d+)?|you|me|você|tú|du|\+ ?\d+|\d+ \p{Ll}+)$/u;
+const areMembers = (line: string) => SEVERAL.test(line) && line.split(",").every((one) => A_MEMBER.test(one.trim()));
+
+/** "Your code is 448210." It is of no use to anybody ten minutes later. */
+const A_CODE = /\b(?:code|passcode|password|otp|pin)\b\D{0,30}\b\d{4,8}\b|\b\d{4,8}\b\D{0,20}\b(?:code|passcode|otp|pin)\b/i;
+const isCodeToLogIn = (text: string) => A_CODE.test(text) && /\b(?:expires?|valid for|verification|verify|one[- ]time|never (?:call|share|ask)|do not share|don['’]?t share|log ?in|sign ?in)\b/i.test(text);
 
 function pageOf(shot: Shot, day: string | null): Page | null {
   if (!shot.lines || !isRead(shot)) return null;
   const from = Math.max(0, shot.lines.findIndex((line) => !isOfThePhone(line)));
   const all = shot.lines.slice(from).map((line) => line.trim());
   // "8:30" is what somebody means who writes "asleep by 830".
-  const row = words(all.join("\n").replace(/\b(\d{1,2})[:.](\d\d)\b/g, "$1$2"));
+  const row = words(inDigits(all.join("\n").replace(/\b(\d{1,2})[:.](\d\d)\b/g, "$1$2")));
   const isAny = (what: RegExp) => all.some((line) => what.test(line));
   const isOfSeveral = (what: RegExp) => all.slice(0, 2).some((line) => what.test(line));
-  const isChat = CHAT_APP.test(shot.app ?? "") || isAny(IN_A_CHAT) || isOfSeveral(MEMBERS);
-  const sort: Sort = ALL_CHATS.test(all[0] ?? "") ? "chats" : isAny(FOR_EVERYONE) ? "post" : isAny(TO_READ) ? "reading" : isChat ? "chat" : row.length > LONG ? "reading" : "page";
-  const isGroup = sort === "chat" && isOfSeveral(SEVERAL);
-  const top = all.slice(0, isGroup ? 2 : 1);
+  const mail = all.findIndex((line) => TO_ME.test(line));
+  const isChat = CHAT_APP.test(shot.app ?? "") || isAny(IN_A_CHAT) || isOfSeveral(MEMBERS) || PHONE_NUMBER.test(all[0] ?? "");
+  // On a locked phone the date comes first, and then whatever came in.
+  const isMany = ALL_CHATS.test(all[0] ?? "") || [WEEKDAY, ...DATES].reduce((rest, form) => rest.replace(form, ""), `${all[0]} `).trim() === "";
+  const sort: Sort = isCodeToLogIn(all.join(" ")) ? "code" : isMany ? "many" : isAny(FOR_EVERYONE) ? "post" : isOfSeveral(NEWS) || isAny(PRINTED) ? "news" : isAny(TO_READ) ? "reading" : isChat ? "chat" : row.length > LONG ? "reading" : "page";
+  const isGroup = sort === "chat" && (SEVERAL.test(all[0] ?? "") || areMembers(all[1] ?? ""));
+  const top = [...all.slice(0, isGroup ? 2 : 1), ...all.slice(Math.max(0, mail - 1), Math.max(0, mail))];
   const text = all.join("\n");
   // Words that were read in two parts, "Do ncaster", are looked for as one, too.
   const parts = all.flatMap((line) => words(line).map((word, at, its) => word + (its[at + 1] ?? "")));
-  // Whom it is with is no subject. "Chef Marisela" is called that in every line.
+  // Whom it is with is no subject. "Chef Marisol" is called that in every line.
   const names = new Set(sort === "chat" ? words(top.join("\n")) : []);
   const said = row.filter((word) => !names.has(word)).join(" ");
-  const isAnother = isOfAnotherDay(text, day, sort);
+  // "Orla B 12 Sept" is what somebody is saved under. Below that, it says when they wrote.
+  const below = sort === "chat" ? all.slice(1).filter((line) => !LAST_SEEN.test(line)) : all;
+  const isAnother = isOfAnotherDay(below.join("\n"), day, sort);
+  const isToday = SAYS_TODAY.test(below.join("\n")) || (daysIn(below.join("\n")).length > 0 && !isAnother);
+  // "Today 12:33 PM" is when it was sent, and not what it is about.
+  const written = below.filter((line) => !SENT_THEN.test(line)).join("\n");
   return {
     sort,
     isGroup,
-    isOfAnotherDay: isAnother,
-    isToday: SAYS_TODAY.test(text) || (daysIn(text).length > 0 && !isAnother),
+    isWritten: mail > 0 || all.slice(1).some((line) => SENT_THEN.test(line)),
+    isOfAnotherDay: isAnother || (sort === "page" && !isToday && isAny(TOMORROW)),
+    isToday,
+    speaksOfAnother: !SAYS_TODAY.test(written) && speaksOfAnother(written, day),
+    isShop: isAny(SHOP),
     top,
-    lines: all.slice(top.length),
+    lines: all.slice(isGroup ? 2 : 1),
     text,
     row,
     all: new Set([...row, ...parts].flatMap((word) => [word, alike(word)])),
+    title: subjectsOf(sort === "chat" ? top.join("\n") : "").telling,
     subjects: subjectsOf(said),
     head: subjectsOf(all.slice(0, 3).join("\n")).telling,
+    numbers: numbersIn(text),
   };
 }
 
@@ -256,13 +307,18 @@ const plain = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/
 const NO_WORD = "[^\\p{L}\\p{N}]+";
 const letters = (text: string) => alike(words(text).join(""));
 
+/** What stands behind a name where a page is about that very thing: "Station Eleven Wiki", "The Violet Hour Menu". */
+const ABOUT_IT = /^ (?:Wiki(?:pedia)?|Reviews?|Recap|Trailer|Cast|Guide|Walkthrough|Lyrics|Soundtrack|Explained|Seasons?|Episodes?|Chapters?|Tickets?|Menu|Hours|Directions|Reservations?|Bookings?|Map|Photos)\b/;
 /** "Corn Hall Events" and "Old Dairy Natural Yogurt" are called something else than the hall and the dairy. */
 function isPartOfAnother({ 0: name, index, input }: RegExpExecArray): boolean {
   const [before = "", after = ""] = [input.slice(0, index).split("\n").at(-1), input.slice(index + name.length).split("\n")[0]];
   // In capitals throughout, there is no telling.
   if (name === name.toUpperCase()) return false;
-  return /(?<!\b(?:The|At|In|To|From|By|Near))(?<=\b\p{Lu}[\p{L}'’-]*) $/u.test(before) || /^ (?:& |and )?\p{Lu}\p{L}/u.test(after);
+  return /(?<!\b(?:The|At|In|To|From|By|Near))(?<=\b\p{Lu}[\p{L}'’-]*) $/u.test(before) || (/^ (?:& |and )?\p{Lu}\p{L}/u.test(after) && !ABOUT_IT.test(after));
 }
+
+/** That something was read or seen, and not lived. */
+const SPEAKS_OF_READING = /\b(?:read|reading|article|news|headlines?|post(?:ed)?|recipes?|videos?|memes?|tweets?|reels?|tik ?toks?|podcasts?)\b/i;
 
 /** What it takes for a recipe to be the one of that evening: it was made, and not ordered. */
 const WAS_MADE = /\b(?:made|make|making|cook(?:ed|ing|s)?|bak(?:ed|ing|es?)|roast(?:ed|ing)|recipe|from scratch|home ?made)\b/i;
@@ -307,32 +363,73 @@ interface Said {
   subjects: Subjects;
   /** Everybody on it, with what the note calls them: "bash" for Bashir. */
   people: readonly (readonly string[])[];
+  /** The same where something is theirs and nobody writes the apostrophe: "lorcans van". */
+  owners: readonly (readonly string[])[];
   /** Who and where count by themselves, and not once more as words. */
   names: ReadonlySet<string>;
-  sums: ReadonlySet<number>;
+  numbers: Numbers;
 }
 
 function saidIn({ notes, people, things }: Told): Said {
   const text = notes.map(({ words: said }) => said).join("\n");
-  const row = words(text);
+  const row = words(inDigits(text));
   const isShortFor = (word: string, [first = ""]: readonly string[]) => word !== first && ((word.length >= 3 && first.startsWith(word)) || isShortName(word, first));
   const called = people.map((names) => [...new Set([...names.flatMap(calledBy), ...row.filter((word) => names.some((name) => isShortFor(word, words(name))))])]);
-  return { text, row, subjects: subjectsOf(text), people: called, names: new Set([...called.flat(), ...things.flatMap(({ names }) => names)].flatMap(words).map(stem)), sums: sumsIn(text) };
+  const owners = called.map((names) => names.filter((name) => name.length > 3 && !/\s/.test(name) && !isAlsoAWord(name)).map((name) => `${name}s`));
+  return { text, row, subjects: subjectsOf(text), people: called, owners, names: new Set([...called.flat(), ...things.flatMap(({ names }) => names)].flatMap(words).map(stem)), numbers: numbersIn(text) };
 }
 
 const SUM = /[$£€]\s?(\d[\d,]*(?:\.\d\d)?)|(\d[\d,]*(?:\.\d\d)?)\s?(?:[$£€]|(?:dollars?|bucks|quid|pounds?|euros?|usd|gbp|eur)\b)/gi;
 /** What something cost, without the cents. Small ones are the price of anything. */
 const sumsIn = (text: string) => new Set([...text.matchAll(SUM)].map(([, one, other]) => Math.floor(Number((one ?? other ?? "").replaceAll(",", "")))).filter((sum) => sum >= 20));
 
+/** "Rated 4.7 by 210 cooks", "4.7 (210)" */
+const IN_PARTS = /(?<![\d:.,/\p{L}-]|\brated )(\d{1,4})[.,](\d{1,2})(?![\d:%°]|[.,]\d|\s?(?:\(|★|\/\s?(?:5|10)\b|(?:out of|stars?)\b))(?=(\s?(?:km|mi|miles?|kg|kilos?|lbs?|pounds?|m|s|secs?|seconds|in|inch(?:es)?|cm|mm|l|liters?|litres?)\b)?)/giu;
+/** The numbers with something behind the point: "8.4", "38.91". Half past eight is none, however it is written. */
+const partsIn = (text: string) => [...text.matchAll(IN_PARTS)].filter(([, whole = "", part = "", unit]) => unit !== undefined || part.length === 1 || Number(whole) > 24 || Number(part) > 59).map(([, whole = "", part = ""]) => `${whole}.${part}`);
+/** "38.9" is what somebody says of 38.91. */
+const isSameNumber = (one: string, other: string) => {
+  const [short, long] = one.length <= other.length ? [one, other] : [other, one];
+  return long.startsWith(short) || Number(long).toFixed(short.length - short.indexOf(".") - 1) === short;
+};
+/** Numbers of three digits and more, as they stand there. Round ones are everywhere. */
+const barelyIn = (text: string) => new Set([...text.matchAll(/(?<![\d:.,/#-])\d{3,6}(?!\d|[:/%]|[.,](?!00?\b)\d)/g)].map(([number]) => number).filter(isTellingNumber).map(Number));
+
+/** What is counted, measured and paid for in a text. */
+interface Numbers {
+  sums: ReadonlySet<number>;
+  bare: ReadonlySet<number>;
+  parts: readonly string[];
+}
+const numbersIn = (text: string): Numbers => ({ sums: sumsIn(text), bare: barelyIn(text), parts: partsIn(text) });
+/** What it cost, also where only one of them says in what money, or a number to the tenth that is in both. */
+function isSameCount(one: Numbers, other: Numbers): boolean {
+  const isPaid = [...one.sums].some((sum) => other.sums.has(sum) || other.bare.has(sum)) || [...other.sums].some((sum) => one.bare.has(sum));
+  return isPaid || one.parts.some((part) => other.parts.some((its) => isSameNumber(part, its)));
+}
+
 const WEEKDAY = /\b(?:mon|tue|tues|wed|wednes|thu|thurs|fri|sat|satur|sun)(?:day)?\b,?/gi;
 /** Another day than the one it was taken on. */
 const ANOTHER_DAY = /\b(?:tomorrow|tmrw|tmr|yesterday|amanhã|mañana|morgen|demain|domani|next (?:week|month|year|time)|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b/iu;
+const TOMORROW = /^(?:tomorrow|amanhã|mañana|morgen|demain|domani)(?:$|,| at\b)/i;
+/** The same in a chat, where people write short: "bring it thurs pls". A month other than that one, too: "80 of us, in June". */
+const SPEAKS_OF_ANOTHER = /\b(?:(?:[Tt]ue|[Tt]ues|[Tt]hu|[Tt]hurs?|[Ff]ri|Mon|Wed|Sat|Sun)\b(?!\w)|[Ll]ast (?:week|month|year)|[Nn]ext (?:one|weekend))/;
+const IN_A_MONTH = new RegExp(`\\b(?:in|for|until|till|by|early|late|next|last) (?:${MONTH})\\b`, "giu");
+function speaksOfAnother(text: string, day: string | null): boolean {
+  const month = Number((day ?? "").split("-")[1]);
+  return ANOTHER_DAY.test(text) || SPEAKS_OF_ANOTHER.test(text) || [...text.matchAll(IN_A_MONTH)].some(({ groups = {} }) => MONTHS.findIndex((_, at) => groups[`m${at + 1}`]) + 1 !== month);
+}
 /** When something was sent, by itself on a line or at the end of one. */
 const SENT_AT = /(?:^|(?<!\b(?:at|by|for|from|til|till|until|around|about|@))\s)(?:(?:today|read|delivered|last seen today)(?: at)? )?\d{1,2}[:.]\d\d(?:\s?[ap]\.?m\.?)?(?:\s*(?:w\/|v{1,2}|[^\p{L}\d?]+))*$/iu;
 const A_TIME = /(?<![\d$£€.,:])(\d{1,2})(?:[:.](\d\d))?(?:\s?([ap])\.?m\b\.?|\s?(h)\b)?(?![\d%]|[.:,]\d)/gi;
 /** "630?", "1230 at yours", "so 715". */
 const IN_ONE = /(?<![\d$£€.,:#])(1[0-2]|[1-9])([0-5]\d)(?=\s?\?|\s(?:at|tonight|today|then|sharp|works)\b)|(?<=\b(?:at|by|for|from|til|till|until|around|about|so|say) )(1[0-2]|[1-9])([0-5]\d)\b(?!\s?(?:[$£€%]|dollars|bucks|people|plates|miles?|km|ft|lbs?))/gi;
 const BEFORE_A_TIME = /(?:\b(?:at|by|for|from|til|till|until|around|about|before|after)|@)\s*$/i;
+/** "It was 17?" and "for 15 minutes" say how many there are. */
+const COUNTED = /\b(?:was|were|got|had|paid|only|like)\s*$/i;
+const HOW_MANY = /^\s?(?:min(?:ute)?s?|hours?|hrs?|days?|nights?|weeks?|months?|years?|yrs?|people|persons?|ppl|guests?|adults?|kids|of (?:us|them)|tickets?|seats?|x|percent|dollars?|bucks|quid|euros?|pounds?)\b/i;
+/** "8 at the pier?", "ok 8 works": at the beginning of a line, with what goes on like that. */
+const [BEGINS, GOES_ON] = [/^\W*(?:(?:ok|okay|yes|yep|yeah|so|say|then|sure|maybe|perfect|great)\b\W*)*$/i, /^ (?:at (?!home\b|once\b|a time\b|most\b|least\b|night\b)|outside\b|sharp\b|tonight\b|today\b|then\b|works\b|is (?:good|fine|perfect|ok|better|great)\b)/i];
 
 /** The times of that day that some words name, in hours. "8?" may be in the morning and in the evening. */
 function timesIn(line: string): number[] {
@@ -342,7 +439,7 @@ function timesIn(line: string): number[] {
     const [all, hours, minutes, half, isHour] = found;
     const [hour, past] = [Number(hours), Number(minutes ?? 0) / 60];
     const [before, after] = [said.slice(0, found.index), said.slice(found.index + all.length)];
-    if (hour > 24 || past >= 1 || !(minutes || half || isHour || BEFORE_A_TIME.test(before) || /^\s*\?/.test(after))) return [];
+    if (hour > 24 || past >= 1 || (!half && (COUNTED.test(before) || HOW_MANY.test(after))) || !(minutes || half || isHour || BEFORE_A_TIME.test(before) || /^\s*\?/.test(after) || (BEGINS.test(before) && GOES_ON.test(after)))) return [];
     if (half) return [(hour % 12) + (half.toLowerCase() === "p" ? 12 : 0) + past];
     return hour > 12 || hour === 0 ? [hour + past] : [hour + past, hour + 12 + past];
   });
@@ -353,14 +450,44 @@ const untilOf = ({ notes }: Told) => Math.max(...notes.map(({ hour }) => hour ??
 const isBetween = (hour: number, { hour: from }: Shot, told: Told) => hour >= from + 0.1 && hour <= untilOf(told) + 0.25;
 
 const THAT_DAY = /\btonight\b|\bstill on\b|\b(?:later|today|now)\s?\?|\b(?:on my way|omw|coming over|come over|be there|almost there|i[’']?m (?:here|outside)|running late|see (?:you|u|ya) (?:there|soon|in)|save me (?:a|the)|\d+ min(?:s|utes)?(?: late| away)?!)/i;
-/** Whether they agree on something for that day: "8?", "still ok for 7.30?", "u free tonight?" */
-const isAgreed = ({ lines }: Page, shot: Shot, told: Told) =>
-  untilOf(told) >= shot.hour && lines.map((line) => line.replace(SENT_AT, "")).some((line) => (!ANOTHER_DAY.test(line) && THAT_DAY.test(line)) || timesIn(line).some((hour) => isBetween(hour, shot, told)));
+/** "Home by 8" is for whoever waits there, and no plan with anybody. */
+const COMES_HOME = /\b(?:home|back|done|finished|asleep|in bed|awake) (?:by|at|around|about|before|til|till|until)\b/i;
+/** That they will see each other is how many a chat ends, whatever it is about. */
+const GOODBYE = /^\W*(?:[\p{L}'’]+\W+){0,3}(?:see|c) (?:you|u|ya) (?:tonight|later|soon)\W*$/iu;
+/** How much they agree on something for that day: "8?", "still ok for 7.30?", "u free tonight?" */
+function agreedIn({ lines }: Page, shot: Shot, told: Told): number {
+  if (untilOf(told) < shot.hour) return 0;
+  const agreed = lines.map((line) => line.replace(SENT_AT, "")).filter((line) => !COMES_HOME.test(line) && ((!ANOTHER_DAY.test(line) && THAT_DAY.test(line)) || timesIn(line).some((hour) => isBetween(hour, shot, told))));
+  return agreed.some((line) => !GOODBYE.test(line)) ? 1 : agreed.length > 0 ? 0.5 : 0;
+}
+
+/** What people write when they have just been together: "thanks for this morning", "did you make it home ok?" */
+const JUST_MET =
+  /\b(?:thanks?|thank (?:you|u)|thx|ty|tysm) (?:(?:so|very) much |again |guys )*for (?:this (?:morning|afternoon|evening)|today|tonight|breakfast|brunch|lunch|dinner|coffee|having (?:me|us)|coming|the (?:ride|lift|company|walk|visit))\b|\b(?:get|got|make|made) (?:it )?(?:back )?home (?:ok(?:ay)?|safe(?:ly)?|alright|all right|yet|in one piece)\b|\b(?:good|great|lovely|nice|fun) (?:to see|seeing|to meet|meeting|hanging out with|catching up with) (?:you|u|ya)\b/i;
+/** What somebody left behind. It may have been there for weeks. */
+const LEFT_BEHIND = /\b(?:you|u) (?:forgot|left) (?:your|ur)\b/i;
+/** That you talked on the phone, in a note and in the chat with them. */
+const TALKED = /\b(?:call(?:ed|s)?|rang|rung|phoned|on the phone|facetim(?:e|ed|ing)|skyped?)\b/i;
+const A_CALL = /^(?:(?:missed|incoming|outgoing|declined|cancell?ed) )?(?:(?:voice|video|audio|phone|facetime|whatsapp|group) )*(?:call\b(?! (?:me|you|him|her|them|it|the|a|your|my)\b)|chamada\b|llamada\b|anruf\b|appel\b|chiamata\b|sprachanruf\b|videoanruf\b)/i;
+const isThatCall = ({ lines }: Page, { text: said }: Said) => TALKED.test(said) && lines.some((line) => A_CALL.test(line));
+const metIn = ({ lines }: Page, shot: Shot, told: Told) =>
+  lines.some((line) => JUST_MET.test(line)) ? 1 : lines.some((line) => LEFT_BEHIND.test(line)) ? (isAround(told, shot, CLOSE, CLOSE) ? 1 : 0.5) : 0;
 
 const BOOKED = /\b(?:tickets?|reservation|reserved?|reserva|booking|booked|party of|seats?|admit|boarding|gate|check-?in|confirmed|invited|rsvp|doors|showtime|appointment)\b/i;
 /** A ticket or a table for a time between when it was taken and when it was told. */
 const isBooked = ({ sort, text, top, lines, isToday }: Page, shot: Shot, told: Told) =>
   sort === "page" && BOOKED.test(text) && isToday && [...top, ...lines].some((line) => timesIn(line.replace(WEEKDAY, "")).some((hour) => isBetween(hour, shot, told)));
+
+/** The same for a time after it was told. Then it is about what came next. */
+const isForLater = ({ sort, text, top, lines, isToday }: Page, told: Told) => {
+  const times = [...top, ...lines].flatMap((line) => timesIn(line.replace(WEEKDAY, "")));
+  return sort === "page" && BOOKED.test(text) && isToday && times.length > 0 && times.every((hour) => hour > untilOf(told) + 0.25);
+};
+
+/** That you bought something, or it came. */
+const BOUGHT = /\b(?:bought|buy(?:ing)?|order(?:ed|ing)?|purchased?|deliver(?:y|ed)|package|parcel|arrived|shop(?:ped|ping)?|gifts?|presents?|return(?:ed|ing)?|new|got (?:a|an|some|the|my|us|him|her|them|myself))\b/i;
+/** Something is to be had there, and the note says nothing of buying anything. */
+const isToBuy = ({ text }: Said, { isShop }: Page) => isShop && !BOUGHT.test(text);
 
 const WORKOUT = /\b(?:pace|elev(?:ation)?\.? gain|avg\.? (?:hr|heart rate|pace|speed)|moving time|relative effort|cadence|splits)\b|\/(?:km|mi)\b/i;
 /** What people call it, and what the page of it says. */
@@ -371,8 +498,17 @@ const SPORTS: readonly [RegExp, RegExp][] = [
   [/\b(?:hik(?:e|ed|ing)|trail|summit)\b/i, /\bhike\b/i],
   [/\b(?:walk(?:ed|ing)?|stroll(?:ed)?)\b/i, /\bwalk\b/i],
 ];
-/** The run you wrote about, as your watch has it. */
-const isThatWorkout = ({ text }: Page, { text: said }: Said) => WORKOUT.test(text) && SPORTS.some(([told, its]) => told.test(said) && its.test(text));
+const HOW_FAR = /(?<![\d:.,])(\d{1,3}(?:[.,]\d{1,2})?)\s?(k(?:m|ilomet(?:er|re)s?)?|mi(?:les?)?)\b/gi;
+const HOW_FAST = /(?<![\d:])\d{1,2}:[0-5]\d(?![\d:])/g;
+/** The run you wrote about, as your watch has it: by what it was, or how far or how fast. */
+function isThatWorkout({ text }: Page, { text: said }: Said): boolean {
+  if (!WORKOUT.test(text)) return false;
+  if (SPORTS.some(([told]) => told.test(said))) return SPORTS.some(([told, its]) => told.test(said) && its.test(text));
+  const farIn = (one: string) => [...one.matchAll(HOW_FAR)].map(([, far = "", unit = ""]) => ({ far: Number(far.replace(",", ".")), unit: unit[0]?.toLowerCase() }));
+  const isAsFar = farIn(said).some(({ far, unit }) => farIn(text).some((its) => its.unit === unit && (Math.floor(its.far) === far || Math.round(its.far) === far || Math.abs(its.far - far) < 0.1)));
+  const [mine, its] = [said, text].map((one) => new Set(one.match(HOW_FAST) ?? []));
+  return isAsFar || [...(mine ?? [])].some((fast) => its?.has(fast));
+}
 
 const OVER = /^(?:final(?: score)?|ft|full[ -]time|f\/\w+|final\/\w+)$/im;
 /** "Won 4-2", and the page has the four and the two next to the teams. */
@@ -388,7 +524,7 @@ function samePhrase({ row: mine }: Said, { row: its, sort }: Page): number {
   const runs = new Set(its.map((_, at) => its.slice(at, at + 3).join(" ")));
   const shared = mine.map((_, at) => mine.slice(at, at + 3)).filter((run) => run.length === 3 && runs.has(run.join(" ")) && run.filter((word) => !isEmpty(word)).length > 1);
   if (shared.some((run) => run.some((word) => isTelling(word) && !SAYS_NOTHING.has(stem(word))))) return 1.5;
-  return shared.length > 0 && sort !== "reading" ? 1 : 0;
+  return shared.length > 0 && sort !== "reading" && sort !== "news" ? 1 : 0;
 }
 
 interface Common {
@@ -397,22 +533,26 @@ interface Common {
   about: number;
   /** It is with somebody on the entry, and nobody else. */
   isWith: boolean;
-  /** The very place, dish or title is what the page is about. */
+  /** The very place, dish or title is what the page is about. A town is in the news for other things than you. */
   isOnThing: boolean;
+  isOnMore: boolean;
+  /** There is nothing but the place, in a chat with somebody who was not there. */
+  isPlaceOnly: boolean;
   /** Something was to be between when it was taken and when it was told. */
   isPlanned: boolean;
   /** There is nothing but words that are in both. */
   isWords: boolean;
 }
 
-const NOTHING: Common = { who: 0, about: 0, isWith: false, isOnThing: false, isPlanned: false, isWords: true };
+const NOTHING: Common = { who: 0, about: 0, isWith: false, isOnThing: false, isOnMore: false, isPlaceOnly: false, isPlanned: false, isWords: true };
 
 /** What an entry and a screenshot have in common. */
 function inCommon(told: Told, said: Said, page: Page, shot: Shot): Common {
-  const { sort, isGroup, top, lines, subjects: its, head } = page;
-  const isTop = (names: readonly string[]) => top.some((line) => namedIn(line, names).length > 0 && (sort === "chat" || isGroup || names.some((name) => letters(name) === letters(line))));
+  const { sort, isGroup, isWritten, top, lines, subjects: its, head } = page;
+  // On another page it takes more than that somebody's name is in the first line: "Dana's Diner".
+  const isTop = (names: readonly string[]) => top.some((line) => namedIn(line, names).length > 0 && (sort === "chat" || (isWritten && words(line).length <= 4) || names.some((name) => letters(name) === letters(line))));
   const inTop = said.people.filter(isTop).length;
-  const inText = said.people.filter((names) => !isTop(names) && isNamed(names, lines)).length;
+  const inText = said.people.filter((names, at) => !isTop(names) && (isNamed(names, lines) || lines.some((line) => namedIn(line, said.owners[at] ?? []).length > 0))).length;
   const isWith = inTop > 0 && !isGroup;
   const who = isWith ? 1.5 : Math.min(1.5, inTop + inText === 0 ? 0 : 0.75 + 0.25 * (inTop + inText));
 
@@ -420,26 +560,36 @@ function inCommon(told: Told, said: Said, page: Page, shot: Shot): Common {
   // Where a chat is about work, everybody in it is from there.
   const inChatTop = sort === "chat" ? told.things.filter(({ names }) => names.some((name) => top.some((line) => holdsAll(new Set(words(line)), words(name))))).length : 0;
   const isShared = (word: string) => !said.names.has(word);
-  const telling = [...said.subjects.telling].filter((word) => isShared(word) && (its.telling.has(word) || (word.length >= 6 && page.all.has(word)))).reduce((sum, word) => sum + (/\d/.test(word) && !isLikeATime(word) ? 2 : head.has(word) && sort !== "chat" ? 1.5 : 1), 0);
+  // Whom it is with is no subject. But a chat may be called after what it is about, or somebody saved as the bride on Saturday.
+  const isNobodyOnIt = sort === "chat" && inTop === 0;
+  const telling = [...said.subjects.telling].filter((word) => isShared(word) && !said.numbers.sums.has(Number(word)) && (its.telling.has(word) || (isNobodyOnIt && page.title.has(word)) || (word.length >= 6 && page.all.has(word)))).reduce((sum, word) => sum + (/\d/.test(word) && !isLikeATime(word) ? 2 : head.has(word) && sort !== "chat" ? 1.5 : 1), 0);
   const everyday = [...said.subjects.everyday].filter((word) => isShared(word) && its.everyday.has(word)).length;
-  // "Fire drill", "heat flow".
+  // "Fire drill", "sweet peas", "four teeth". In a shop, that is only what something is called.
+  const isOffered = isToBuy(said, page);
+  const phrase = isOffered ? 0 : samePhrase(said, page);
   const pairs = new Set(page.row.map((word, at) => `${stem(word)} ${stem(page.row[at + 1] ?? "")}`));
-  const pair = said.row.some((word, at) => {
-    const both = [stem(word), stem(said.row[at + 1] ?? "")];
-    return both.every((one) => (said.subjects.telling.has(one) || said.subjects.everyday.has(one)) && isShared(one)) && both.some((one) => said.subjects.telling.has(one)) && pairs.has(both.join(" "));
+  const pair = !isOffered && said.row.some((word, at) => {
+    const both = [word, said.row[at + 1] ?? ""];
+    return both.every((one) => /^\d/.test(one) || (one.length >= 3 && !SMALL.has(one) && isShared(stem(one)))) && both.some((one) => !/^\d/.test(one) && said.subjects.telling.has(stem(one))) && pairs.has(both.map(stem).join(" "));
   });
-  const sum = [...sumsIn(page.text)].some((one) => said.sums.has(one)) ? SURE : 0;
-  const isPlanned = (sort === "chat" || isWith) && who > 0 ? isAgreed(page, shot, told) : isBooked(page, shot, told);
-  const plan = isPlanned ? (who > 0 && sort === "chat" || isWith ? 1 : 1.5) : 0;
+  // "26??", and you filled twenty six jars. On a page there are numbers everywhere.
+  const many = sort === "chat" && said.row.some((word) => /^[1-9][1-9]$/.test(word) && page.row.includes(word)) ? 1 : 0;
+  const sum = isSameCount(said.numbers, page.numbers) ? SURE : 0;
+  const plan = (sort === "chat" || isWith) && who > 0 ? Math.max(agreedIn(page, shot, told), isWith ? metIn(page, shot, told) : 0, isWith && isThatCall(page, said) ? 1 : 0) : isBooked(page, shot, told) ? 1.5 : 0;
   const named = things.reduce((all, one) => all + one, 0) - 2 * inChatTop;
-  const same = Math.max(sum, samePhrase(said, page), isThatWorkout(page, said) || isThatScore(page, said) ? SURE : 0);
-  const about = Math.max(0, named) + telling + (pair ? 1 : 0) + same + plan;
+  const same = Math.max(sum, phrase, isThatWorkout(page, said) || isThatScore(page, said) ? SURE : 0);
+  const about = Math.max(0, named) + telling + (pair ? 1 : 0) + many + same + plan;
+  const first = { ...page, top, lines: lines.slice(0, 3), text: [...top, ...lines.slice(0, 3)].join("\n") };
+  const isAlone = (name: string) => subjectsOf(name).telling.size > 0 && [...first.top, ...first.lines].some((line) => letters(line) === letters(name));
+  const isOn = ({ names, sort: its }: Told["things"][number]) => names.some((name) => (words(name).length > 1 ? isCalled(name, its, first, said.text) >= SURE : its !== "dish" && isAlone(name)));
   return {
     who: who + (inChatTop > 0 ? 1 : 0),
     about: about + (who > 0 || about > 0 ? Math.min(1, everyday / 2) : 0),
     isWith,
-    isOnThing: told.things.some(({ names, sort }) => namesThing({ names: names.filter((name) => words(name).length > 1), sort }, { ...page, top, lines: lines.slice(0, 3), text: [...top, ...lines.slice(0, 3)].join("\n") }, said.text) >= SURE),
-    isPlanned,
+    isOnThing: told.things.some((thing) => (sort !== "news" || thing.sort !== "dish") && isOn(thing)),
+    isOnMore: told.things.some((thing) => thing.sort !== "town" && isOn(thing)),
+    isPlaceOnly: sort === "chat" && who === 0 && named > 0 && named === about && !told.things.some(({ names }) => names.some((name) => letters(top.join(" ")).includes(letters(name)))) && told.things.every((thing, at) => thing.sort === "place" || thing.sort === "town" || things[at] === 0),
+    isPlanned: plan > 0,
     isWords: who === 0 && named < 1.75 && same === 0 && plan === 0,
   };
 }
@@ -464,17 +614,26 @@ const NOT_AT_ALL: Judged = { ...NOTHING, much: 0, isThen: false, isSure: false, 
 
 /** What becomes of what they have in common, by what sort of page it is and when it was taken. */
 function judge(told: Told, said: Said, shot: Shot, page: Page): Judged {
+  if (page.sort === "code") return NOT_AT_ALL;
   const common = inCommon(told, said, page, shot);
-  const { who, about, isWith, isOnThing, isPlanned, isWords } = common;
+  const { who, about, isWith, isOnThing, isOnMore, isPlaceOnly, isPlanned, isWords } = common;
   const close = isAround(told, shot, CLOSE, CLOSE) ? 0.5 : 0;
-  const much = who + about + close - (page.isOfAnotherDay ? 1.5 : 0);
+  // "Can I have Friday off?" from somebody you saw today, and nothing else that it has in common with that.
+  const isElsewhen = page.speaksOfAnother && ((isWith && about < 1) || isPlaceOnly);
+  const much = who + about + close - (page.isOfAnotherDay || isElsewhen || (isWords && isToBuy(said, page)) ? 1.5 : 0) - (isForLater(page, told) ? 2 : 0);
   const isThen = isAround(told, shot, BEFORE, AFTER) || isPlanned;
   // What is there for everyone to read has a word or two in common with anything. It has to be about that very thing.
-  const isForEveryone = page.sort === "reading" || page.sort === "post";
+  const isForEveryone = page.sort === "reading" || page.sort === "news" || page.sort === "post";
+  const isAsked = !isForEveryone || isOnThing || who > 0 || SPEAKS_OF_READING.test(said.text);
   // What you looked up after you had written is mostly about what comes next: the same cinema, another film.
   const isLater = page.sort !== "chat" && !isWith && shot.hour > untilOf(told) + RIGHT_BEFORE;
-  const isSure = about >= 1 && much - (isLater ? close : 0) >= (isWords || isLater ? SURE_BY_WORDS : SURE) && !page.isOfAnotherDay && page.sort !== "chats" && page.sort !== "post" && (page.sort !== "reading" || isOnThing);
-  return { ...common, much, isThen, isSure, isWorthAsking: isSure || (isThen && much >= WORTH_ASKING) || (much >= WORTH_ASKING_LATER && (!isForEveryone || isOnThing)) };
+  const isWordsOnPage = isWords && page.sort !== "chat";
+  // How to make what you had is no part of it, when somebody else had made it.
+  const isHowTo = page.sort !== "chat" && RECIPE.test(page.text) && (isLater || (told.things.some(({ sort }) => sort === "place") && !WAS_MADE.test(said.text)));
+  const isNever = page.isOfAnotherDay || isPlaceOnly || isHowTo || isToBuy(said, page) || page.sort === "many" || page.sort === "post" || page.sort === "news" || (page.sort === "reading" && !isOnMore);
+  const isSure = !isNever && about >= 1 && much - (isLater ? close : 0) >= (isWordsOnPage || isLater ? SURE_BY_WORDS : SURE);
+  const isWorthAsking = isSure || (isAsked && isThen && much >= WORTH_ASKING) || (much >= (isWordsOnPage ? SURE : WORTH_ASKING_LATER) && (!isForEveryone || isOnThing));
+  return { ...common, much, isThen, isSure, isWorthAsking };
 }
 
 /** For each entry the screenshots that belong to it, and those to ask about, on a day like "2026-12-21". One that you gave to an entry stays there, and none is on two. */
@@ -529,6 +688,8 @@ export function whichShots(told: readonly Told[], shots: readonly Shot[], day: s
     isMore = false;
     for (const [at, shot] of shots.entries()) {
       if (of.has(at)) continue;
+      // It says itself that it is of another day.
+      if (pages[at]?.isOfAnotherDay) continue;
       const beside = [...of].find(([other, entry]) => shots[other] && isBeside(shots[other], shot) && (of1(entry, at).isWith || of1(entry, at).about >= 0.5));
       if (!beside) continue;
       of.set(at, beside[1]);

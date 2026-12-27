@@ -53,6 +53,13 @@ describe("a screenshot goes on an entry", () => {
     expect(whichShots([bakery], [shot("08:50", "Bistrova", "Open · Closes 3 PM", "Almond croissant $5")])).toEqual([goesOn(0)]);
   });
 
+  it("when the page is about that place or title, and called after it", () => {
+    const wiki = told("22:30", "Two hours of Station Eleven, and Ivo behind a cushion for both.", { who: ["Ivo"], work: "Station Eleven" });
+    for (const line of ["Station Eleven Wiki", "Station Eleven Episode Guide"]) expect(whichShots([wiki], [shot("19:10", line, "Contents")]), line).toEqual([goesOn(0)]);
+    const drinks = told("23:30", "One round at the Violet Hour, then the last ferry.", { place: "The Violet Hour" });
+    expect(whichShots([drinks], [shot("18:10", "The Violet Hour Menu", "Gin, lime, honey 17")])).toEqual([goesOn(0)]);
+  });
+
   it("when you agreed on something with somebody, and then told of them", () => {
     const puzzle = told("22:40", "Noor came over and we finished the puzzle at last.", { who: ["Noor Aziz"] });
     expect(whichShots([puzzle], [shot("15:10", "3:10", "Noor", "still ok for 7?", "yes, bring snacks", "Message")])).toEqual([goesOn(0)]);
@@ -61,7 +68,7 @@ describe("a screenshot goes on an entry", () => {
     expect(whichShots([puzzle], [shot("15:10", "Noor", "Can you do Sunday at 7?")])).toEqual([NOTHING]);
     expect(whichShots([told("17:00", "Noor came over.", { who: ["Noor"] })], [shot("11:10", "Noor", "dinner is at 19:30", "ok")])).toEqual([NOTHING]);
     // However it is written.
-    for (const line of ["730?", "at 730 then", "7.30 at yours", "omw!!", "almost there, 5 min"]) expect(whichShots([puzzle], [shot("18:50", "Noor", line)]), line).toEqual([goesOn(0)]);
+    for (const line of ["730?", "at 730 then", "7.30 at yours", "8 at mine then", "ok 8 works", "omw!!", "almost there, 5 min"]) expect(whichShots([puzzle], [shot("18:50", "Noor", line)]), line).toEqual([goesOn(0)]);
     // When a message was sent is no time they agreed on.
     expect(whichShots([puzzle], [shot("12:05", "Noor", "Did you see my scarf", "Today 9:41 PM", "no?? 21:42 //")])).toEqual([NOTHING]);
   });
@@ -90,6 +97,9 @@ describe("a screenshot goes on an entry", () => {
     expect(whichShots([run], [shot("10:02", ...watch)])).toEqual([goesOn(0)]);
     // Something else that day is not what it is of.
     expect(whichShots([told("10:15", "Swam forty lengths, the last ten nearly killed me")], [shot("08:02", ...watch)])).toEqual([NOTHING]);
+    // By how far it was, or how fast, where nothing says what it was.
+    const loop = told("10:15", "10 with Thea along the canal, 5:41 on average, and nobody died.", { who: ["Thea"] });
+    expect(whichShots([loop], [shot("10:02", ...watch)])).toEqual([goesOn(0)]);
     const match = told("18:30", "We won 4-2 and the whole street was singing.");
     expect(whichShots([match], [shot("17:02", "5:02", "FT", "Rovers", "4", "Athletic", "2", "Line-ups")])).toEqual([goesOn(0)]);
     expect(whichShots([match], [shot("17:02", "5:02", "FT", "Rovers", "3", "Athletic", "1", "Line-ups")])).toEqual([NOTHING]);
@@ -110,10 +120,102 @@ describe("a screenshot goes on an entry", () => {
     expect(whichShots([paint], [of("Chrome", "09:00", ...lines)])).toEqual([isAsked(0)]);
   });
 
+  it("when somebody writes to you, and the first thing they write has a comma in it", () => {
+    // Those are no two people: "Good, thanks".
+    const plums = told("17:10", "Took half of the plums down to Orla. She turned every one of them over.", { who: ["Orla Brandt"] });
+    expect(whichShots([plums], [shot("18:05", "Orla Brandt", "Good plums, a bit hard. Thursday you come, we make jam", "I'll be there!!", "Text message")])).toEqual([goesOn(0)]);
+    const hull = told("17:10", "Ravi and Lena scraped the whole hull while I made tea.", { who: ["Ravi", "Lena"] });
+    expect(whichShots([hull], [shot("09:05", "Boat people", "Ravi, Lena, You", "who has a scraper", "Lena", "me. two")])[0]?.its).toEqual([]);
+  });
+
+  it("when the number has no name, and they say who they are", () => {
+    const crate = told("17:45", "Left the crate with Barnaby next door, who has a goose.", { who: ["Barnaby"] });
+    expect(whichShots([crate], [shot("17:58", "5:58", "+44 7700 900742", "Hello, it's Barnaby. They have come for the crate", "Thank you so much!", "Add to contacts", "Block")])).toEqual([goesOn(0)]);
+  });
+
+  it("when a date is only what somebody is saved under, or in the phone's own line", () => {
+    const kayak = told("14:30", "Orla takes the kayak after all, and she pays in plums.", { who: ["Orla Brandt"] });
+    expect(whichShots([kayak], [shot("14:05", "Orla B 12 Sept", "Is the kayak still yours??", "It is!", "Message")], "2026-12-21")).toEqual([goesOn(0)]);
+    // Here it says when they wrote.
+    expect(whichShots([kayak], [shot("14:05", "Orla B", "12 Sept", "Is the kayak still yours??", "It is!", "Message")], "2026-12-21")[0]?.its).toEqual([]);
+    const pier = told("17:20", "Chowder at the Pier House with Ivo.", { who: ["Ivo"], place: "The Pier House" });
+    expect(whichShots([pier], [shot("10:31", "10:31 am Mon 21 Dec", "Pier House: your table", "Sunday 10 January, 12.30pm", "Table for 9")], "2026-12-21")).toEqual([NOTHING]);
+    expect(whichShots([pier], [shot("10:31", "10:31 am Mon 21 Dec", "Pier House: your table", "Monday 21 December, 12.30pm", "Table for 2")], "2026-12-21")).toEqual([goesOn(0)]);
+  });
+
+  it("when both have the same number, however it is written", () => {
+    const melon = told("15:45", "Our melon went on the scale at last. 8.4 kilos!");
+    for (const line of ["8.4!!", "the display says 8.37 kg", "8.40 kg"]) expect(whichShots([melon], [shot("16:02", "Greta", line, "that's a toddler", "Delivered")]), line).toEqual([goesOn(0)]);
+    expect(whichShots([melon], [shot("16:02", "Greta", "8.5!!", "that's a toddler", "Delivered")])).toEqual([NOTHING]);
+    // To the hundredth, and with a name beside it.
+    const race = told("12:30", "Nell did her fifty in 38.9 today!", { who: ["Nell Brandt"] });
+    expect(whichShots([race], [shot("10:51", "Winter Games", "Heat 3 of 5", "1 Holm, Elin 37.40", "2 Brandt, Nell 38.91", "Official")])).toEqual([goesOn(0)]);
+    // How many stars something has is no such number, and neither is when it was.
+    const loop = told("15:45", "4.7 miles before anybody was up.");
+    expect(whichShots([loop], [shot("15:50", "Corner Bakery", "4.7 (1,204)", "Open until 4.30")])).toEqual([NOTHING]);
+    // A sum with its currency in one, and without it in the other.
+    const mast = told("17:05", "The yard says it is the mast step. 410 bucks.");
+    for (const line of ["parts and an afternoon, comes to 410 all in", "410,00", "$410"]) expect(whichShots([mast], [shot("16:51", "Boat Yard", line, "Text message")]), line).toEqual([goesOn(0)]);
+    expect(whichShots([mast], [shot("16:51", "Boat Yard", "see you at 4:10", "Text message")])).toEqual([NOTHING]);
+  });
+
+  it("when one of them writes a number in words", () => {
+    const jars = told("21:30", "Twenty six jars of plum jam, and one that never closed.");
+    expect(whichShots([jars], [shot("20:55", "Klara", "26 jars?!", "send help", "Delivered")])).toEqual([goesOn(0)]);
+    // By itself it is worth a question.
+    expect(whichShots([jars], [shot("20:55", "Klara", "26??", "send help", "Delivered")])).toEqual([isAsked(0)]);
+    const goat = told("18:15", "The goat is nine years old and has four teeth, and we love him.");
+    expect(whichShots([goat], [shot("17:30", "Hilltop Goats", "Senior male, 9 years", "4 teeth and no enemies")])).toEqual([goesOn(0)]);
+  });
+
+  it("when you had just been together", () => {
+    const skates = told("11:50", "Skating with Thea, both of us on our backs by the end.", { who: ["Thea"] });
+    for (const line of ["thanks for this morning!!", "did you make it home ok?", "so good to see you"]) expect(whichShots([skates], [shot("13:20", "Thea", line, "Delivered")]), line).toEqual([goesOn(0)]);
+    // An umbrella may have been there for weeks. Right after, it has not.
+    const umbrella = ["Thea", "You forgot your umbrella", "Delivered"];
+    expect(whichShots([skates], [shot("12:20", ...umbrella)])).toEqual([goesOn(0)]);
+    expect(whichShots([skates], [shot("17:20", ...umbrella)])).toEqual([isAsked(0)]);
+  });
+
+  it("when somebody is named in it without an apostrophe", () => {
+    const rowers = told("19:10", "Rowing got called off at the second bridge. Lorcans van is a swamp.", { who: ["Lorcan Moll"] });
+    expect(whichShots([rowers], [shot("18:40", "Canal Rowers", "everybody out NOW", "who has Ivo", "hes in lorcans van", "Message")])).toEqual([goesOn(0)]);
+  });
+
+  it("when it is a chat with a few words that are only in there and in the note", () => {
+    const ferry = told("18:50", "The ferry turned around halfway. A buoy had come loose, and nobody would say whose.");
+    expect(whichShots([ferry], [shot("18:20", "Renske", "are you on that ferry??", "yes. there is a loose buoy", "of course there is", "Message")])).toEqual([goesOn(0)]);
+    // Whatever app it is in, however long ago they wrote, and whatever they talk about.
+    for (const more of [["Send a chat"], ["RCS message"], ["2m", "Signal message"], ["Active 12m ago", "Aa"], ["i have 3 comments on your song btw", "Message..."]]) {
+      expect(whichShots([ferry], [shot("18:20", "Renske", "hey", "hey", "are you on that ferry??", "yes. there is a loose buoy", ...more)]), more.join()).toEqual([goesOn(0)]);
+    }
+    // A page has more of them by accident.
+    expect(whichShots([ferry], [shot("18:20", "Harbor Shop", "Open until 6", "Wool, green or grey", "Postcards of the ferry", "Buoy, orange, 40 cm")])).toEqual([isAsked(0)]);
+  });
+
+  it("when it is the call it tells of", () => {
+    const chat = shot("13:32", "Nadine", "Missed voice call 12:24 PM", "Voice call 61 min 12:29 PM", "This is the one I mean", "Message");
+    expect(whichShots([told("13:25", "Nadine rang, an hour of it, mostly tomatoes.", { who: ["Nadine"] })], [chat])).toEqual([goesOn(0)]);
+    expect(whichShots([told("13:25", "Nadine left her keys here again.", { who: ["Nadine"] })], [chat])).toEqual([isAsked(0)]);
+  });
+
+  it("when it is a mail from somebody on it", () => {
+    const visit = told("15:20", "Mirela and her dad came to look at the boat. He knocked on everything.", { who: ["Mirela"] });
+    const mail = ["The boat", "Inbox", "Mirela Sands", "to me", "Hello,", "looking forward to this afternoon!", "My dad is coming too, we'll be with you for 2.", "Reply", "Forward"];
+    expect(whichShots([visit], [shot("13:06", ...mail)])).toEqual([goesOn(0)]);
+  });
+
+  it("when nothing says that it is a chat but whose name is on it, and when something was sent", () => {
+    const canal = told("19:20", "Rowing with Lorcan. He fell in the canal and took a bow.", { who: ["Lorcan Moll"] });
+    expect(whichShots([canal], [shot("20:02", "8:02", "Big Lorcan M", "we never speak of the canal", "i have already told everyone", "7:59 PM")])).toEqual([goesOn(0)]);
+  });
+
   it("with the others of the same chat", () => {
     const move = told("21:00", "Theo found an apartment, two rooms and a balcony, he moves on the first.", { who: ["Theo"] });
     const chat = [shot("20:01", "Theo", "I got the apartment!!!", "With the balcony?"), shot("20:01", "Theo", "haha yes"), shot("20:03", "Theo", "ok talk later")];
     expect(whichShots([move], [...chat, shot("09:00", "Theo", "ok")])).toEqual([goesOn(0, 1, 2)]);
+    // What says that it is of another day is not.
+    expect(whichShots([move], [...chat, shot("20:04", "Theo", "9 January", "This one has no balcony")], "2026-12-21")).toEqual([{ its: [0, 1, 2], ask: [3] }]);
   });
 
   it("that it has most in common with, of several on a day", () => {
@@ -163,7 +265,9 @@ describe("a screenshot is asked about", () => {
 
   it("when somebody else put it up for everyone, even about the very same thing", () => {
     const pears = told("20:10", "My pickled pears are going on the menu!", { dish: "pickled pears" });
-    expect(whichShots([pears], [shot("09:20", "ferment.friends", "Pickled pears, 3 ways", "8,114 likes")])).toEqual([isAsked(0)]);
+    for (const line of ["8,114 likes", "ferment.friends · 45K views · 2 years ago", "Liked by greta and 211 others", "3.4k"]) expect(whichShots([pears], [shot("09:20", "ferment.friends", "Pickled pears, 3 ways", line)]), line).toEqual([isAsked(0)]);
+    // How many looked at yours is no such thing.
+    for (const line of ["2 views on that one, both mine", "all that vinegar for 4 likes"]) expect(whichShots([pears], [shot("09:20", "Nadine", "Pickled pears, 3 ways?", line, "Message")]), line).toEqual([goesOn(0)]);
   });
 
   it("when only words say so, and not many", () => {
@@ -173,9 +277,44 @@ describe("a screenshot is asked about", () => {
     expect(whichShots([parcel], [shot("14:10", "Your parcel is here", "Three weeks", "Out of customs")])).toEqual([goesOn(0)]);
   });
 
+  it("when somebody else asks about the same place", () => {
+    const dance = told("23:40", "Danced at the Old Dairy until my shoes gave up", { place: "The Old Dairy" });
+    expect(whichShots([dance], [shot("18:22", "Renske", "is the old dairy any good for a big party??", "sticky floors", "Message")])).toEqual([isAsked(0)]);
+    // It is you who asks there, afterwards.
+    expect(whichShots([dance], [shot("23:58", "theolddairy", "Active now", "hello! is there a green scarf on the coat rack", "Message")])).toEqual([goesOn(0)]);
+    // For another time that is no question.
+    expect(whichShots([dance], [shot("18:22", "Renske", "is the old dairy any good for a big party??", "80 of us, in June", "Message")], "2026-12-21")).toEqual([NOTHING]);
+  });
+
+  it("when the chat is called after what it is about", () => {
+    const kiln = told("21:10", "Kiln night. Every glaze ran, and three mugs of mine are now one.");
+    expect(whichShots([kiln], [shot("23:55", "Kiln people", "Bettina", "whose glaze was that", "nobody say a word", "Message")])).toEqual([isAsked(0)]);
+    // Called after somebody on the entry, it is only from them.
+    const helped = told("21:10", "Kiln night with Bettina. Every glaze ran.", { who: ["Bettina"] });
+    expect(whichShots([helped], [shot("14:55", "Bettina Kiln", "can you call me about the rent", "Message")])).toEqual([NOTHING]);
+  });
+
+  it("when all it says of that evening is that you will see each other", () => {
+    const quiz = told("23:10", "Quiz with Nell, and we were last by one point.", { who: ["Nell Brandt"] });
+    for (const line of ["see you tonight!", "ok cool, see u tonight"]) expect(whichShots([quiz], [shot("12:40", "Nell Brandt", "did the landlord write back", "not yet", line, "Message")]), line).toEqual([isAsked(0)]);
+    expect(whichShots([quiz], [shot("12:40", "Nell Brandt", "did the landlord write back", "not yet", "still on for tonight?", "Message")])).toEqual([goesOn(0)]);
+  });
+
+  it("when two words in a row are in both, though each of them says little", () => {
+    const garlic = told("16:30", "Harold left a whole crate of wild garlic on the step.", { who: ["Harold"] });
+    expect(whichShots([garlic], [shot("19:12", "Rosa", "is that wild garlic in the hall", "it is everywhere", "Message")])).toEqual([isAsked(0)]);
+  });
+
   it("when it was looked up after it was written", () => {
     const ribs = told("22:40", "Short ribs at the Copper Spoon, first night out since August", { place: "The Copper Spoon", dish: "short ribs" });
-    expect(whichShots([ribs], [shot("23:42", "Red Wine Braised Short Ribs", "Serves 4", "3 lb bone-in short ribs")])).toEqual([isAsked(0)]);
+    const recipe = shot("23:42", "Red Wine Braised Short Ribs", "Serves 4", "3 lb bone-in short ribs");
+    expect(whichShots([ribs], [recipe])).toEqual([isAsked(0)]);
+    // Written about on the day after, there is no telling. But nobody cooked.
+    const later = { place: "The Copper Spoon", dish: "short ribs" };
+    expect(whichShots([told(null, "Last night: short ribs at the Copper Spoon", later)], [recipe])).toEqual([isAsked(0)]);
+    expect(whichShots([told(null, "Last night I made short ribs", { dish: "short ribs" })], [shot("16:42", ...(recipe.lines ?? []))])).toEqual([goesOn(0)]);
+    const class1 = told("16:10", "Dumpling class at the pier. Eighteen folds each, and mine opened in the pot.", { dish: "dumplings" });
+    expect(whichShots([class1], [shot("18:10", "Pleated dumplings", "Serves 4", "Eighteen folds", "Keep the pot at a simmer", "Dumplings that opened are for the cook")])).toEqual([isAsked(0)]);
   });
 
   it("when it is nearly that dish", () => {
@@ -249,7 +388,7 @@ describe("a screenshot is left alone", () => {
   it("when it says that it is about another day", () => {
     const film = told("23:05", "The Glass Harbor at the Lantern with Wen. Cried at the end.", { who: ["Wen Tsai"], place: "Lantern Cinema" });
     const page = (when: string) => [shot("20:03", "Lantern Cinema", "Moth Season", when, "Book now")];
-    expect(whichShots([film], page("Saturday 9 January 21:15"), "2026-12-21")).toEqual([NOTHING]);
+    for (const when of ["Saturday 9 January 21:15", "Tomorrow, 21:15"]) expect(whichShots([film], page(when), "2026-12-21"), when).toEqual([NOTHING]);
     // That very day, and tonight.
     for (const when of ["Mon 21 Dec, 21:15", "December 21st", "Tonight 21:15"]) expect(whichShots([film], page(when), "2026-12-21"), when).toEqual([goesOn(0)]);
     // Messages from years ago, with a friend you met that evening. Here only you can say.
@@ -266,6 +405,12 @@ describe("a screenshot is left alone", () => {
     expect(whichShots([dance], [shot("12:26", "The Old Dairy", "Doors 8 PM")])).toEqual([goesOn(0)]);
   });
 
+  it("when it is from somebody you saw, and about another day", () => {
+    const shed = told("17:20", "Ivo and I got the last of the varnish on.", { who: ["Ivo"] });
+    for (const line of ["bring the ladder back thurs pls", "can you do friday instead", "free next weekend?"]) expect(whichShots([shed], [shot("16:50", "Ivo", "Today 4:48 PM", line, "Delivered")]), line).toEqual([NOTHING]);
+    expect(whichShots([shed], [shot("16:50", "Ivo", "Today 4:48 PM", "bring the ladder back pls", "Delivered")])).toEqual([isAsked(0)]);
+  });
+
   it("when a time is all they have in common", () => {
     const early = told("22:40", "Both kids asleep by 830, which is witchcraft.");
     expect(whichShots([early], [shot("09:30", "HANLEY'S HARDWARE", "Autumn savings", "Open until 8:30")])).toEqual([NOTHING]);
@@ -273,8 +418,50 @@ describe("a screenshot is left alone", () => {
 
   it("when it is all chats at once, or a code to log in", () => {
     const party = told("23:50", "Ravi's party, Lena sang.", { who: ["Ravi", "Lena"] });
-    expect(whichShots([party], [shot("18:55", "Chats", "Search", "Ravi", "see you at 9", "Lena", "Photo", "Mum", "ok")])).toEqual([NOTHING]);
-    expect(whichShots([told("22:00", "Slept until noon.")], [shot("08:05", "Your code is 448210", "It expires in 10 minutes")])).toEqual([NOTHING]);
+    const chats = ["Chats", "Search", "Ravi", "see you at 6:30", "Lena", "Photo", "Mum", "ok", "Message"];
+    expect(whichShots([party], [shot("18:05", ...chats)])).toEqual([NOTHING]);
+    // Right then it is worth a question, and no more.
+    expect(whichShots([told("19:00", "Ravi's party has begun without me, says Lena.", { who: ["Ravi", "Lena"] })], [shot("18:05", ...chats)])).toEqual([isAsked(0)]);
+    for (const note of ["Slept until noon.", "One code tonight, and everybody made it."]) expect(whichShots([told("08:40", note)], [shot("08:05", "Your Harbor code is 448210", "It expires in 10 minutes")]), note).toEqual([NOTHING]);
+  });
+
+  it("when it is only when somebody comes home", () => {
+    const awake = told("23:55", "Cannot sleep. Ivo is snoring like a ferry.", { who: ["Ivo"] });
+    expect(whichShots([awake], [shot("18:31", "Ivo", "Home by 8. Is there bread", "half a loaf", "Message")])).toEqual([NOTHING]);
+    // Or how many there were.
+    for (const line of ["they sent 12 and it was 19?", "the yard wants 20 for 15 minutes"]) expect(whichShots([awake], [shot("13:31", "Ivo", line, "no idea", "Message")]), line).toEqual([NOTHING]);
+  });
+
+  it("when it is something to buy that has a few words of it", () => {
+    const bell = told("16:30", "Found the brass bell of the old boat in a jar of nails.");
+    const order = ["Your Orders", "Arriving tomorrow by 10pm", "Bicycle bell, brass look, 6 cm", "$14.99", "Track package", "Buy it again"];
+    expect(whichShots([bell], [shot("19:40", ...order)])).toEqual([NOTHING]);
+    // Unless that is what you told of, or it is the very thing.
+    expect(whichShots([told("16:30", "Ordered a brass bell. We are those people now.")], [shot("16:20", ...order)])).toEqual([goesOn(0)]);
+    expect(whichShots([told("16:30", "Found the little brass bell of the old boat in a jar of nails.")], [shot("19:40", "Your Orders", "Little brass bell, 6 cm", "$14.99", "Buy it again")])).toEqual([NOTHING]);
+    const book = told("23:10", "Station Eleven for the club, and Bettina had not opened it.", { who: ["Bettina"], work: "Station Eleven" });
+    for (const at of ["19:20", "22:20", "23:20"]) expect(whichShots([book], [shot(at, "Station Eleven", "Paperback", "$9.99", "Add to cart")]), at).toEqual([isAsked(0)]);
+  });
+
+  it("when it is in the news", () => {
+    const relay = told("16:05", "We came third in the relay! Sand in my teeth, ribbon on the fridge.");
+    expect(whichShots([relay], [shot("16:30", "Coast Sports", "Relay team takes third", "A hair ahead of the ribbon", "Posted 3h ago")])[0]?.its).toEqual([]);
+    // A town is in the news for other things than you.
+    const cone = told("15:10", "Santa Fe with Mia. She wanted a cone and then she did not.", { who: ["Mia"], town: "Santa Fe" });
+    expect(whichShots([cone], [shot("14:31", "Mountain Herald", "Walkers warned near Santa Fe", "A stretch of the path is closed after rocks came down")])).toEqual([isAsked(0)]);
+    // So is a dish.
+    const cake = told("18:10", "Plum cake for the fair, and it sank.", { dish: "plum cake" });
+    expect(whichShots([cake], [shot("18:30", "Harbor Herald", "Plum cake named best in the county", "Posted 2h ago")])).toEqual([NOTHING]);
+    // And what is in there by accident is no question at all.
+    const plates = told("18:10", "A hundred plates at the fish fry, and I smell like all of them.");
+    expect(whichShots([plates], [shot("18:20", "Harbor Herald", "Fish plates recalled in 14 states", "Fry pans are safe", "2 hours ago")])).toEqual([NOTHING]);
+  });
+
+  it("when it is a table for later than what was told", () => {
+    const day = [told("17:30", "A cider at the Pier House, wind like a slap, gulls on every post.", { place: "The Pier House" }), told("21:30", "Went back for the squid, and this time we sat inside.")];
+    const table = (when: string) => [shot("17:36", "Reservation confirmed", "Pier House", when, "2 guests", "We hold your table for 15 minutes")];
+    expect(whichShots(day, table("Today at 7:30 PM"))).toEqual([NOTHING, isAsked(0)]);
+    expect(whichShots(day, table("Today at 5 PM"))).toEqual([goesOn(0), NOTHING]);
   });
 
   it("when an article has words of the note in it by accident", () => {
@@ -282,6 +469,19 @@ describe("a screenshot is left alone", () => {
     const column = shot("11:35", "The Sunday Column", "Whose fault is it?", "By Odile Marchand", "6 min read", "Under stress one of them folds.", "One man snapped his pencil.");
     expect(whichShots([exam], [column])[0]?.its).toEqual([]);
     expect(whichShots([told("21:00", "Geology exam DONE. Stress, folds, and one fault I made up. My pencil snapped.")], [column])).toEqual([NOTHING]);
+  });
+
+  it("when a page from hours before has two words of it", () => {
+    const goat = told("20:30", "The goat ate the ribbon off my coat and looked proud of it.");
+    expect(whichShots([goat], [shot("10:15", "Harbor Shop", "Open until 6", "Cards and string", "Satin ribbon, 3 m", "Goat milk soap")])).toEqual([NOTHING]);
+    // In a chat, that is worth a question.
+    expect(whichShots([goat], [shot("10:15", "Renske", "whose goat is that", "and who gave it a ribbon", "Message")])).toEqual([isAsked(0)]);
+  });
+
+  it("when it is a page about such things for everybody", () => {
+    const ankle = told("17:10", "The splint stays until June. Second grade, she said, and no kayak.");
+    const page = ["Ankle injuries", "First grade: a brace", "Second grade: a splint", "No kayak and no skates", "Ask somebody who knows"];
+    expect(whichShots([ankle], [shot("09:30", ...page, "Back to top")])).toEqual([NOTHING]);
   });
 
   it("when a long page happens to share a few words with a long note", () => {

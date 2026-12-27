@@ -336,7 +336,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | Made-up set | `model:try` | Right | With `--unseen` |
 |---|---|---|---|
 | Days told in one go | | 140 of 141 facts | |
-| Parts of old notes | `--notes` | 144 of 150 | 68 of 70 |
+| Parts of old notes | `--notes` | 145 of 150 | 68 of 70 |
 | Short notes, who was there | `--who` | 72 of 80 | |
 | Everybody a note names | `--named` | 45 of 47 | 28 of 54, with 147 of 156 people found |
 | Whole notes of a day | `--long` | 15 of 16 | 13 of 14 |
@@ -371,7 +371,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 - A nickname that is not short for the name, or one the app has never heard of, is somebody new until you say who that is.
 - A present for "her" or from "them" stays without a name.
 - What a note says about a list it was put on earlier: "got the milk" ticks nothing off.
-- Screenshots. On 40 made-up days that nobody had looked at, 20 of the 62 that belong to an entry got there by themselves and 18 after a question. Of the 27 that were put on an entry, 6 did not belong there. The rules cannot tell that "shes dead" is about the coffee machine at work. One with no text in it, like a picture somebody sent you, is only asked about when it was taken right before you wrote.
+- Screenshots. On 40 made-up days that nobody had looked at, 29 of the 79 that belong to an entry got there by themselves and 19 after a question. Of the 32 that were put on an entry, one had nothing to do with it. The rules cannot tell that "shes dead" is about the coffee machine at work. One with no text in it, like a picture somebody sent you, is only asked about when it was taken right before you wrote.
 
 **Never tried for real**
 
