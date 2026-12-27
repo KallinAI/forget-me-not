@@ -236,6 +236,8 @@ const list: Handler = async (tx, ownerId, question, answer) => {
 };
 
 const same: Handler = async (tx, ownerId, question, answer) => {
+  // Before they are one: then there is nothing left to ask, and what is still open about it goes.
+  await markAnswered(tx, question.id);
   const earlier = question.about.same?.entryId;
   if (answer === "yes" && earlier && question.entryId) await joinEntries(tx, ownerId, [earlier, question.entryId]);
   return { made: [] };

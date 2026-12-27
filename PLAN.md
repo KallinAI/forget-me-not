@@ -722,7 +722,7 @@ The run each night, built 2026-12-22:
 - A photo without words goes to what was written at that spot within two hours, or within half an hour when there is no location.
 - "Which Sam?" is answered by the rest of the day when only one of them is in it. That holds for that day, and does not count as an answer of yours for any other.
 - The questions of a day that is not over stand on that day only. The page with all questions, the start page and the evening reminder have those of days that are over.
-- When the reading gets better, notes of the last two weeks are read again by themselves, as long as nobody has changed what came of them.
+- When the reading gets better, notes of the last two weeks are read again by themselves, as long as nobody has changed what came of them. Those that were put together are read one by one for that, and put together again the next night, unless you said yourself that they are one thing.
 
 How well it joins, on made-up days with the right answers written down before any model saw them:
 

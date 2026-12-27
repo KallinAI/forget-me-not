@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { ListDTO, ListPageDTO, QuestionQueueDTO, ThingDTO } from "@forget-me-not/schema";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { READING_VERSION, readBetter } from "../src/assist/fill.ts";
 import { daysToGoOver, goOver } from "../src/assist/night.ts";
 import { AssistantProblem } from "../src/assist/provider.ts";
 import { TRIAL_TOGETHER, UNSEEN_TOGETHER } from "../src/assist/togetherTrial.ts";
-import { entries, notes } from "../src/db/schema.ts";
-import { answer, asks, assistant, at, ctx, day, form, get, holdModel, known, labels, lined, names, other, ownerId, plain, read, said, send, sureOf, valueOf, work, write } from "./note-bench.ts";
+import { entries, entryLinks, notes, things } from "../src/db/schema.ts";
+import { answer, asks, assistant, at, ctx, day, form, get, heard, holdModel, known, labels, lined, names, other, ownerId, plain, read, said, send, sureOf, valueOf, work, write } from "./note-bench.ts";
 
 /** Once a day is over, the assistant goes over it as a whole: what is about one thing becomes one entry, and the day settles who was meant. */
 
@@ -417,7 +417,7 @@ describe("a day", () => {
 });
 
 describe("a better reading", () => {
-  const recent = () => new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+  const recent = (days = 2) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   const asOld = () => ctx.db.update(notes).set({ readVersion: 1 }).where(eq(notes.readState, "done"));
   const again = async () => {
     await readBetter(ctx.db);
@@ -467,6 +467,125 @@ describe("a better reading", () => {
     await again();
     expect(await items()).toEqual([]);
     expect((await day(date)).entries.some(({ title, body }) => `${title} ${body}`.includes("Lunch with Dana"))).toBe(true);
+  });
+
+  /** Two notes about one dinner that are one entry. The older version took the heat in there for a film. */
+  async function dinnerBefore(date: string, second = [form("", { ate: plain("short rib"), works: [work("Heat", "movie")] })]) {
+    lined.notes.set("At Joe's with Dana", [form("", { people: ["Dana"], how: "in_person", place: at("Joe's") })]);
+    lined.notes.set("Short rib", second);
+    lined.together.set("Short rib", "At Joe's");
+    await write(date, "At Joe's with Dana");
+    await write(date, "Short rib is unreal. The heat came back on, too");
+    expect(await night(date)).toMatchObject({ joined: 1 });
+    lined.notes.set("Short rib", [form("", { ate: plain("short rib") })]);
+    const [joined] = (await day(date)).entries;
+    return joined;
+  }
+  /** All of that day was read by the version before. */
+  const allBefore = async (date: string) => {
+    await ctx.db.update(notes).set({ readVersion: READING_VERSION - 1, updatedAt: sql`${notes.updatedAt}` }).where(and(eq(notes.day, date), eq(notes.readVersion, READING_VERSION)));
+    read.length = 0;
+  };
+
+  it("takes notes that were put together one by one, and the next night puts them together again", async () => {
+    const date = recent(4);
+    const joined = await dinnerBefore(date);
+    expect(said(joined)).toEqual(["with Dana Whitfield in_person", "at Joe's Diner", "ate Short rib loved", "watched Heat"]);
+    // What goes by that entry finds it afterwards.
+    const [listId, itemId] = [randomUUID(), randomUUID()];
+    await send("PUT", `/api/lists/${listId}`, { name: "Places to try, tested", ticksOff: true });
+    await send("PUT", `/api/lists/${listId}/items/${itemId}`, { thingId: known["Joe's Diner"], done: { date, entryId: joined?.id } });
+    await allBefore(date);
+    await again();
+    expect(read).toHaveLength(2);
+    expect((await day(date)).entries.map(said)).toEqual([["with Dana Whitfield in_person", "at Joe's Diner"], ["ate Short rib loved"]]);
+    expect(await due()).toContain(date);
+    expect(await night(date)).toMatchObject({ joined: 1 });
+    const [entry, another] = (await day(date)).entries;
+    expect(another).toBeUndefined();
+    expect(entry).toMatchObject({ id: joined?.id, title: joined?.title, body: joined?.body });
+    expect(said(entry)).toEqual(["with Dana Whitfield in_person", "at Joe's Diner", "ate Short rib loved"]);
+    expect(await names()).not.toContain("Heat");
+    expect((await get<ListPageDTO>(`/api/lists/${listId}`)).items).toMatchObject([{ id: itemId, done: { date, entryId: joined?.id } }]);
+    // Once is enough.
+    read.length = 0;
+    await again();
+    expect(read).toEqual([]);
+  });
+
+  it("does not go by what the older version made of the same notes", async () => {
+    const [before, date] = [recent(9), recent(8)];
+    lined.notes.set("Finished Bel Canto", [form("", { works: [work("Bel Canto", "book", { progress: "finished" })] })]);
+    await write(before, "Finished Bel Canto");
+    lined.notes.set("Potluck with the Hollis gang", [form("", { people: ["Hollis gang"], how: "in_person" })]);
+    lined.named.set("Potluck with the Hollis gang", { people: ["Hollis gang", "Bel Canto"] });
+    await write(date, "Potluck with the Hollis gang. By now everybody has heard of Bel Canto");
+    const [entry] = (await day(date)).entries;
+    expect(said(entry)).toEqual([]);
+    // That one took all of them together for somebody, and a book as well.
+    for (const [name, role] of [["Hollis gang", "with"], ["Bel Canto", "mentioned"]] as const) {
+      const [wrong] = await ctx.db.insert(things).values({ ownerId, kind: "person", name, source: "note" }).returning({ id: things.id });
+      await ctx.db.insert(entryLinks).values({ entryId: entry?.id ?? "", thingId: wrong?.id ?? "", role, detail: role === "with" ? { medium: "in_person" } : {} });
+    }
+    expect(said((await day(date)).entries[0])).toEqual(["with Hollis gang in_person", "mentioned Bel Canto"]);
+    await allBefore(date);
+    await again();
+    expect(read).toHaveLength(1);
+    expect((await day(date)).entries.map((one) => [one.id, said(one)])).toEqual([[entry?.id, []]]);
+    expect((await get<ThingDTO[]>("/api/things?kind=person")).map(({ name }) => name).filter((name) => name === "Hollis gang" || name === "Bel Canto")).toEqual([]);
+    expect(said((await day(before)).entries[0])).toEqual(["read Bel Canto finished"]);
+  });
+
+  it("nor by a tag that it had given one of them itself", async () => {
+    const [before, date] = [recent(11), recent(10)];
+    await write(before, "Bouldering with Dana #climbing");
+    lined.tags.set("Climbed three flights", ["climbing"]);
+    await write(date, "Climbed three flights with the groceries");
+    expect((await day(date)).entries[0]?.tags).toEqual(["climbing"]);
+    const shown = () => heard.flatMap((text) => /climbing, on the note "([^"]*)"/.exec(text)?.[1] ?? []);
+    await allBefore(date);
+    heard.length = 0;
+    await again();
+    expect(read).toHaveLength(1);
+    expect(shown()).toEqual(["Bouldering with Dana #climbing"]);
+    // What you tagged yourself has its tag however often it is read, whatever the model says.
+    await allBefore(before);
+    heard.length = 0;
+    lined.tags.clear();
+    await again();
+    expect((await day(before)).entries[0]?.tags).toEqual(["climbing"]);
+  });
+
+  it("leaves them together when you had a hand in it", async () => {
+    const untouched = async (date: string) => {
+      const before = (await day(date)).entries;
+      await allBefore(date);
+      await again();
+      expect(read).toEqual([]);
+      expect((await day(date)).entries).toEqual(before);
+      return before;
+    };
+    // You said that it is right.
+    const right = await dinnerBefore(recent(5));
+    await send("POST", `/api/entries/${right?.id}/right`);
+    expect(await untouched(recent(5))).toHaveLength(1);
+
+    // You said that these are one thing.
+    const date = recent(6);
+    lined.together.set("Rain the whole", "Mended the gate");
+    await write(date, "Mended the gate");
+    await write(date, "Rain the whole time", { capturedAt: `${date}T18:30:00Z` });
+    expect(await night(date)).toMatchObject({ joined: 0, asked: 1 });
+    await answer((await day(date)).asked[0], "yes");
+    expect(await untouched(date)).toHaveLength(1);
+
+    // You deleted something else that came of one of them, and it would be back.
+    const both = [form("Short rib is unreal", { ate: plain("short rib") }), form("The heat came back on", { works: [work("Heat", "movie")] })];
+    await dinnerBefore(recent(7), both);
+    const [, film] = (await day(recent(7))).entries;
+    expect(said(film)).toEqual(["watched Heat"]);
+    await send("DELETE", `/api/entries/${film?.id}`);
+    expect(await untouched(recent(7))).toHaveLength(1);
   });
 });
 

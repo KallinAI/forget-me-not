@@ -5,7 +5,7 @@ import { asked, type AskedAbout, entryLinks, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
 import { faultOf, kindOf } from "../faults.ts";
 import { lookNext } from "../older.ts";
-import { dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, thingsIn, typedIn, wordsOfNote } from "../placing.ts";
+import { dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, READ_FOR_GOOD, takeApart, thingsIn, typedIn, wordsOfNote } from "../placing.ts";
 import { isBehind, isTakenOff, shownIn } from "../shown.ts";
 import { SaveProblem, townIds } from "../things.ts";
 import { dishesTo, type Save } from "./change.ts";
@@ -43,9 +43,7 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 13;
-/** This one only knows better what is called a favorite. The one before it was better at every sort of note. */
-const BEFORE_FAVORITES = 12;
+export const READING_VERSION = 14;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -243,26 +241,54 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
   await answerFromDay(tx, ownerId, note.day);
 }
 
+/** Whether several notes became this entry (`e`). */
+const isJoined = sql`(select count(*) from entry_sources as of_it where of_it.entry_id = e.id and of_it.note_id is not null) > 1`;
+
+/**
+ * Entries that were put together from recent notes of which an older version
+ * read one. None that you changed, or said yourself is one thing, and none with
+ * a note that something of yours came of too, or something that you deleted.
+ */
+const joinedBefore = sql`
+  select e.id, e.owner_id from entries as e
+  where e.clio_at = e.updated_at and ${isJoined}
+    and exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = e.id and n.read_version < ${READING_VERSION})
+    and not exists (
+      select 1 from entry_sources as s join notes as n on n.id = s.note_id
+      where s.entry_id = e.id and (
+        n.read_state <> 'done' or n.read_version >= ${READ_FOR_GOOD} or n.given is not null or n.day < current_date - ${READ_AGAIN_DAYS}::int
+        or exists (select 1 from asked as a where a.note_id = n.id and a.kind = 'same' and a.answer = 'yes')
+        or exists (
+          select 1 from entry_sources as another join entries as e on e.id = another.entry_id
+          where another.note_id = n.id and e.id <> s.entry_id and (e.clio_at is distinct from e.updated_at or ${isJoined})
+        )
+      )
+    )`;
+
 /**
  * Puts recent notes that an older version read back in line, once, when the
  * server starts. Says how many. A version that is better at a single thing says
  * here which notes that is about, so that the rest stay as they are. An entry
- * that you changed is left alone, also when your new words were read.
+ * that you changed is left alone, also when your new words were read. One that
+ * was put together from several notes comes apart for this, since each is read
+ * by itself, and the next night puts it together again.
  */
 export async function readBetter(db: DbOrTx): Promise<number> {
-  const again = await db.execute(sql`
-    update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
-    where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
-      and (n.given is null or ${isBehind(sql`n.given`)})
-      and exists (select 1 from entry_sources as s where s.note_id = n.id)
-      and (n.read_version < ${BEFORE_FAVORITES} or exists (
-        select 1 from (select n.text as words union all select m.transcript from media as m where m.note_id = n.id) as said where said.words ~* ${"\\mfavou?rites?\\M"}
-      ))
-      and not exists (
-        select 1 from entry_sources as s join entries as e on e.id = s.entry_id
-        where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or (select count(*) from entry_sources as o where o.entry_id = e.id and o.note_id is not null) > 1)
-      )`);
-  return again.rowCount ?? 0;
+  return db.transaction(async (tx) => {
+    const joined = await tx.execute<{ id: string; owner_id: string }>(joinedBefore);
+    let count = 0;
+    for (const { id, owner_id } of joined.rows) {
+      const its = await tx.execute(sql`select 1 from entry_sources where entry_id = ${id} and note_id is not null`);
+      if (await takeApart(tx, owner_id, id, { alone: false })) count += its.rowCount ?? 0;
+    }
+    const again = await tx.execute(sql`
+      update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
+      where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
+        and (n.given is null or ${isBehind(sql`n.given`)})
+        and exists (select 1 from entry_sources as s where s.note_id = n.id)
+        and not exists (select 1 from entry_sources as s join entries as e on e.id = s.entry_id where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or ${isJoined}))`);
+    return count + (again.rowCount ?? 0);
+  });
 }
 
 /** Whether a note (`n`) is waiting for a model. One with a recording waits for its words first, but not for ever: the phone may never send it. */

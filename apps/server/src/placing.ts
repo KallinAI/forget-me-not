@@ -1,5 +1,5 @@
 import { asWritten, parseEntryDate } from "@forget-me-not/schema";
-import { and, asc, eq, inArray, ne, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, notExists, or, type SQL, sql } from "drizzle-orm";
 import { madeFor } from "./assist/wishDrafts.ts";
 import { takeBackOfNotes } from "./birthdays.ts";
 import type { DbOrTx } from "./db/client.ts";
@@ -110,6 +110,17 @@ export async function dropEntries(tx: DbOrTx, entryIds: readonly string[]): Prom
   await tx.delete(entries).where(inArray(entries.id, [...entryIds]));
 }
 
+/** Whether the assistant made something in the log (`t`) and nothing uses it, but for the entries that `besides` finds. What you changed about it yourself is a use, too. */
+export const isUnused = (besides?: SQL) => sql`
+  t.source = 'note' and t.updated_at = t.created_at and not t.data ? 'birthday'
+  and not exists (select 1 from entry_links as l where l.thing_id = t.id ${besides ? sql`and l.entry_id not in (${besides})` : sql``})
+  and not exists (select 1 from tagging_values as v where v.thing_id = t.id ${besides ? sql`and (v.target_type <> 'entry' or v.target_id not in (${besides}))` : sql``})
+  and not exists (select 1 from list_items where thing_id = t.id or suggested_by = t.id)
+  and not exists (select 1 from things as dish where dish.place_id = t.id)
+  and not exists (select 1 from thing_ids where thing_id = t.id)
+  and not exists (select 1 from taggings where target_type = 'thing' and target_id = t.id)
+  and not exists (select 1 from notes as n where n.owner_id = t.owner_id and n.status <> 'dismissed' and position(t.id::text in (n.given - 'off')::text) > 0)`;
+
 /**
  * Takes out what the assistant made for a note and nothing uses any more, so
  * that a name it got wrong does not stay among your people. What you made or
@@ -118,19 +129,8 @@ export async function dropEntries(tx: DbOrTx, entryIds: readonly string[]): Prom
 export async function dropUnused(tx: DbOrTx, ownerId: string, thingIds: readonly string[]): Promise<void> {
   if (thingIds.length === 0) return;
   // A dish belongs to its place, so the dishes go first.
-  for (const kind of [sql`= 'dish'`, sql`<> 'dish'`]) {
-    await tx.execute(sql`
-      delete from things as t
-      where t.owner_id = ${ownerId} and t.id = any(${sql.param([...thingIds])}::uuid[]) and t.kind ${kind}
-        and t.source = 'note' and t.updated_at = t.created_at and not t.data ? 'birthday'
-        and not exists (select 1 from entry_links where thing_id = t.id)
-        and not exists (select 1 from tagging_values where thing_id = t.id)
-        and not exists (select 1 from list_items where thing_id = t.id or suggested_by = t.id)
-        and not exists (select 1 from things as dish where dish.place_id = t.id)
-        and not exists (select 1 from thing_ids where thing_id = t.id)
-        and not exists (select 1 from taggings where target_type = 'thing' and target_id = t.id)
-        and not exists (select 1 from notes as n where n.owner_id = t.owner_id and n.status <> 'dismissed' and position(t.id::text in (n.given - 'off')::text) > 0)`);
-  }
+  for (const kind of [sql`= 'dish'`, sql`<> 'dish'`])
+    await tx.execute(sql`delete from things as t where t.owner_id = ${ownerId} and t.id = any(${sql.param([...thingIds])}::uuid[]) and t.kind ${kind} and ${isUnused()}`);
 }
 
 /** What you said about a note besides its words: what its photos show, what you put on its entry by hand, and tags. It is on its entry however often that is made. */
@@ -293,8 +293,10 @@ export async function justOwnWords(tx: DbOrTx, ownerId: string, noteId: string):
 /**
  * Takes an entry that the assistant put together from several notes apart: each
  * note is an entry of its own again, and is read again. What you answered about
- * them is kept. With `alone` they stay apart from then on. False when there is
- * no such entry, or when it is yours by now.
+ * them is kept. With `alone` they stay apart from then on. Otherwise the next
+ * night may make one of them again, and until then the note that the others
+ * were added to keeps the entry: a tick on a list or a page to share goes by
+ * its id. False when there is no such entry, or when it is yours by now.
  */
 export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { alone }: { alone: boolean }): Promise<boolean> {
   const sources = await tx
@@ -317,14 +319,21 @@ export async function takeApart(tx: DbOrTx, ownerId: string, entryId: string, { 
   const answers = await tx.update(asked).set({ entryId: null }).where(and(inArray(asked.noteId, noteIds), eq(asked.entryId, entryId))).returning({ id: asked.id, made: asked.made });
   const answered = answers.map(({ id }) => id);
   const inAnswers = new Set(answers.flatMap(({ made }) => made.map(({ thingId }) => thingId)));
-  await dropEntries(tx, [entryId]);
+  const first = alone ? undefined : its.find(({ id }) => joined.row.source === "note" && joined.row.sourceId === id);
+  const keeps = first && (await entriesOfNote(tx, first.id)).length === 1 ? first : undefined;
+  if (keeps) await tx.delete(entrySources).where(and(eq(entrySources.entryId, entryId), sql`${entrySources.noteId} is distinct from ${keeps.id}`));
+  else await dropEntries(tx, [entryId]);
 
   for (const note of its) {
-    const parts = await entriesOfNote(tx, note.id);
+    const parts = (await entriesOfNote(tx, note.id)).filter(({ id }) => id !== entryId);
     if (parts.every((part) => part.untouched && part.noteIds.length === 1)) {
       before.push(...(await thingsIn(tx, parts.map(({ id }) => id))));
       await dropEntries(tx, parts.map(({ id }) => id));
-      await placeNote(tx, ownerId, note.id);
+      if (note === keeps) {
+        await reduceTo(tx, entryId, inYours(note, await wordsOfNote(tx, note)));
+        await putYours(tx, ownerId, note, entryId);
+        await tx.update(notes).set({ readState: "waiting", readAttempts: 0, readNextAt: null, readError: null }).where(eq(notes.id, note.id));
+      } else await placeNote(tx, ownerId, note.id);
       // With other parts, there is no telling which of them an answer was about.
       const [first] = parts.length === 0 ? await entriesOfNote(tx, note.id) : [];
       if (first) await tx.update(asked).set({ entryId: first.id }).where(and(inArray(asked.id, answered), eq(asked.noteId, note.id)));

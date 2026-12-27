@@ -3,6 +3,7 @@ import { and, asc, eq, isNull, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { DbOrTx } from "../db/client.ts";
 import { entries, lists, taggings, tags, things } from "../db/schema.ts";
+import { isUnused } from "../placing.ts";
 import { isOneOf } from "../queries.ts";
 import { hintOf } from "../things.ts";
 import type { FilledList } from "./filled.ts";
@@ -45,9 +46,31 @@ export async function knownThings(db: DbOrTx, ownerId: string): Promise<KnownThi
   }));
 }
 
+/**
+ * Entries that are what was made of some notes before, while all of those wait
+ * to be read again. Nobody has changed them, so what they say may be the very
+ * mistake that is to be put right. A reading that goes by it makes it again:
+ * once "the Hollis gang" is somebody in the log, no rule says otherwise.
+ */
+const toReadAgain = (ownerId: string) => sql`
+  select old.id from entries as old
+  where old.owner_id = ${ownerId} and old.clio_at = old.updated_at
+    and old.id in (select s.entry_id from entry_sources as s join notes as n on n.id = s.note_id where n.owner_id = ${ownerId} and n.read_state = 'waiting')
+    and not exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = old.id and n.read_state <> 'waiting')`;
+
+/** What is in the log because of those entries alone. Whoever you named in an answer is there because of you. */
+async function onlyInThose(db: DbOrTx, ownerId: string): Promise<Set<string>> {
+  const found = await db.execute<{ id: string }>(sql`
+    select t.id from things as t
+    where t.owner_id = ${ownerId} and t.id in (select thing_id from entry_links where entry_id in (${toReadAgain(ownerId)})) and ${isUnused(toReadAgain(ownerId))}
+      and not exists (select 1 from asked as a where a.owner_id = t.owner_id and a.state = 'answered' and position(t.id::text in a.made::text) > 0)`);
+  return new Set(found.rows.map(({ id }) => id));
+}
+
 /** The people, places and tags there are to know a name by, and the titles that are nobody's. Whoever everyone has heard of is no one of yours, so a first name is never theirs. */
 export async function namesInLog(db: DbOrTx, ownerId: string): Promise<Pick<DayMaterial, "people" | "places" | "tags"> & { titles: string[] }> {
-  const mine = await knownThings(db, ownerId);
+  const unsure = await onlyInThose(db, ownerId);
+  const mine = (await knownThings(db, ownerId)).filter(({ id }) => !unsure.has(id));
   const named = (kind: ThingKind) => mine.filter((thing) => thing.kind === kind && !thing.isPublic).map(({ name, aliases, located }) => ({ name, aliases, located }));
   // Tags of entries only. A shelf of books that was imported says nothing about a day.
   const inUse = await db
@@ -71,10 +94,12 @@ const beginningOf = (title: SQL | AnyPgColumn, body: SQL | AnyPgColumn) => sql<s
  * before what the assistant made of it. One you said the purpose of or gave
  * details to counts before anything has it. All that you said something of are
  * among them. Those of trips are only there for their details, or they would
- * crowd out the others. The ones in `asked` are there in any case.
+ * crowd out the others. The ones in `asked` are there in any case. No note is an
+ * example for a tag that only the reading before gave it.
  */
 export async function tagsInUse(db: DbOrTx, ownerId: string, asked: readonly string[] = []): Promise<OwnTag[]> {
-  const shown = (what: SQL) => sql`(array_agg(${what} order by (e.clio_at is distinct from e.updated_at) desc, e.day desc nulls last, e.id) filter (where coalesce(e.title, e.body) is not null))[1:2]`;
+  const isGiven = sql`e.id not in (${toReadAgain(ownerId)}) or exists (select 1 from entry_sources as s join notes as n on n.id = s.note_id where s.entry_id = e.id and lower(t.name) in (select lower(put) from unnest(n.tags_on) as put))`;
+  const shown = (what: SQL) => sql`(array_agg(${what} order by (e.clio_at is distinct from e.updated_at) desc, e.day desc nulls last, e.id) filter (where coalesce(e.title, e.body) is not null and (${isGiven})))[1:2]`;
   const rows = await db.execute<{ name: string; about: string | null; by_hand: boolean; before: string[] | null; before_ids: string[] | null; details: NonNullable<OwnTag["details"]> }>(sql`
     select t.name, t.about, t.by_hand, ${shown(beginningOf(sql`e.title`, sql`e.body`))} as before, ${shown(sql`e.id::text`)} as before_ids,
       coalesce((select json_agg(json_build_object('name', d.name, 'kind', d.kind) order by d.position, d.id) from tag_details as d where d.tag_id = t.id), '[]') as details
