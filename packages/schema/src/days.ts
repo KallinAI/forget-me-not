@@ -206,6 +206,8 @@ export interface ThingPageDTO {
   last: { entryId: string; date: string; precision: DatePrecision; title: string | null } | null;
   /** How many confirmed entries count the same way. */
   times: number;
+  /** On how many days that was, as in `ThingHit`. */
+  days: number;
   /** For a person who comes up in entries that say no more than that. */
   mentioned?: MentionsDTO;
   /** For a place: the dishes that belong to it, with how you found them. The last one you had comes first. */

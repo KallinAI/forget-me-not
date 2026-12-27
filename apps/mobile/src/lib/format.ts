@@ -139,6 +139,8 @@ export function readBirthday(text: string): string | null {
 /** How far off a day is: "today", "tomorrow", "in 6 days". */
 export const inDays = (away: number): string => (away === 0 ? "today" : away === 1 ? "tomorrow" : `in ${away} days`);
 
+export const startingBig = (words: string): string => `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}`;
+
 /** "1 day", "1,222 days". */
 export function plural(count: number, one: string, many: string): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
@@ -294,6 +296,21 @@ export function onceWithoutDate({ kind, medium, progress }: { kind: ThingDTO["ki
   const did = partly || (kind === "person" ? "seen in person" : kind === "place" ? "been there" : kind === "dish" ? "had it" : (medium && DONE_WITH[medium]) || "done");
   return `${did.charAt(0).toUpperCase()}${did.slice(1)}, date unknown`;
 }
+
+const TIMES: Record<ThingDTO["kind"], (count: number) => string> = {
+  person: (count) => `Seen in person ${plural(count, "time", "times")}`,
+  place: (count) => plural(count, "visit", "visits"),
+  dish: (count) => `Had ${plural(count, "time", "times")}`,
+  work: (count) => plural(count, "time", "times"),
+};
+const ON_DAYS: Record<ThingDTO["kind"], string> = { person: "Seen in person on", place: "There on", dish: "Had on", work: "On" };
+
+/**
+ * How often you did, in the words for its kind: "Seen in person 3 times". Where
+ * several entries tell of one day, the days are what counts: "There on 3 days".
+ */
+export const howOften = (kind: ThingDTO["kind"], { times, days }: { times: number; days: number }): string =>
+  days < times ? `${ON_DAYS[kind]} ${plural(days, "day", "days")}` : TIMES[kind](times);
 
 /** How often somebody only came up, like the author of a book: "Mentioned Dec 22, 2026". Null when they never did. */
 export function howMentioned(mentioned: MentionsDTO | undefined): string | null {

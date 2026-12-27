@@ -15,7 +15,7 @@ import { TextLink } from "@/components/ui";
 import { WayOut } from "@/components/WayOut";
 import { LOOKUPS, useLookupMedia, WorkLookup, workOf } from "@/components/WorkLookup";
 import { api, isGone } from "@/lib/api";
-import { formatBirthday, formatDate, howMentioned, inDays, lastTime, PLACE_WORDS, plural, WORK_MEDIUM_WORDS } from "@/lib/format";
+import { formatBirthday, formatDate, howMentioned, howOften, inDays, lastTime, PLACE_WORDS, WORK_MEDIUM_WORDS } from "@/lib/format";
 import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { type MakeRoom, useBoxInSight, useBringUp } from "@/lib/useBringUp";
@@ -23,14 +23,6 @@ import { useHasBack } from "@/lib/useHasBack";
 import { useToday } from "@/lib/useToday";
 
 const KIND_LABELS: Record<ThingKind, string> = { person: "Person", place: "Place", dish: "Dish", work: "Book, film or show" };
-
-/** How often something happened, in words that fit each kind. */
-const TIMES: Record<ThingKind, (count: number) => string> = {
-  person: (count) => `Seen in person ${plural(count, "time", "times")}`,
-  place: (count) => plural(count, "visit", "visits"),
-  dish: (count) => `Had ${plural(count, "time", "times")}`,
-  work: (count) => plural(count, "time", "times"),
-};
 
 /** So many days ahead a birthday is said to be coming. */
 const SOON = 30;
@@ -171,12 +163,12 @@ function Thing({ page, theme, ...form }: { page: ThingPageDTO; theme: Theme; onG
               <>
                 <Text style={styles.lastDate}>{formatDate(last.date)}</Text>
                 {last.title ? <Text style={styles.body}>{last.title}</Text> : null}
-                <Text style={styles.muted}>{TIMES[thing.kind](page.times)}</Text>
+                <Text style={styles.muted}>{howOften(thing.kind, page)}</Text>
               </>
             ) : page.times > 0 ? (
               <>
                 <Text style={styles.lastDate}>{formatDate(UNKNOWN_DATE)}</Text>
-                <Text style={styles.muted}>{TIMES[thing.kind](page.times)}. If you remember the year, put it in the entry below.</Text>
+                <Text style={styles.muted}>{howOften(thing.kind, page)}. If you remember the year, put it in the entry below.</Text>
               </>
             ) : (
               <Text style={styles.body}>Your log doesn't say when.</Text>

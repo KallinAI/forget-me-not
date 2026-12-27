@@ -114,6 +114,23 @@ const rows = await page.getByRole("link", { name: /^Open / }).filter({ visible: 
 say("whoever you saw comes first, and an author last", JSON.stringify(rows.filter((row) => /^(?:Alex|Mirela|Sam|Octavia) /.test(row))) === JSON.stringify(["Alex Okafor. Last seen in person Nov 7, 2025 · 2 times", "Mirela Sands. Last seen in person Nov 5, 2025", "Alex Reyes. Last seen in person Oct 20, 2025", "Sam Rivera. Nothing logged in person yet", "Octavia Butler. Mentioned Nov 3, 2025"]), JSON.stringify(rows));
 await shot("people-all");
 
+// ── Several entries of one day ─────────────────────────────────────────────
+const isolde = await met("Isolde Abbott", "2025-10-12");
+const again = (date, title) => api("PUT", `/api/entries/${crypto.randomUUID()}`, { date, title, links: [{ thingId: isolde, role: "with", detail: { medium: "in_person" } }] });
+await again("2025-10-12", "Flew kites with Isolde");
+await page.goto(`${base}/thing/${isolde}`, { waitUntil: "networkidle" });
+say("two entries of one day are one day that you saw somebody", await seen("Seen in person on 1 day", true) && await has("Lunch with Isolde Abbott", true) && await has("Flew kites with Isolde", true));
+await again("2025-10-13", "Pancakes with Isolde");
+await page.reload({ waitUntil: "networkidle" });
+say("and with another day it is two", await seen("Seen in person on 2 days", true));
+await shot("people-days");
+await page.goto(`${base}/log?kind=person`, { waitUntil: "networkidle" });
+say("in the list of people, too", await until(async () => await link("Open Isolde Abbott. Last seen in person Oct 13, 2025 · on 2 days").count() === 1));
+await page.getByRole("textbox", { name: "Search your log" }).filter({ visible: true }).last().fill("How many times did I see Isolde?");
+await page.keyboard.press("Enter");
+say("asked how often, it says on how many days", await seen("On 2 days", true) && await has("In 3 entries", true));
+await shot("people-how-often");
+
 // ── Somebody you have seen more often than a page has room for ─────────────
 // A month each, since the assistant reads what has a whole date.
 const nell = crypto.randomUUID();

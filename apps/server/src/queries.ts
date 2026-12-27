@@ -103,6 +103,9 @@ export const newestFirst = [
   desc(entries.id),
 ];
 
+/** On how many days all of it was. Several entries can tell of one day, and what has no exact date counts by itself. */
+export const howManyDays = sql<number>`count(distinct case ${entries.datePrecision} when 'day' then ${entries.day}::text else ${entries.id}::text end)::int`;
+
 /** One of these ids, sent as a single list, so that it does not matter how many there are. */
 export const isOneOf = (id: AnyPgColumn, ids: readonly string[]) => sql`${id} = any(${sql.param(ids)}::uuid[])`;
 
@@ -514,6 +517,7 @@ export async function thingHits(
     .select({
       thingId: entryLinks.thingId,
       times: sql<number>`count(distinct ${entries.id})::int`.as("times"),
+      days: howManyDays.as("days"),
       entryId: sql<string | null>`(array_agg(${entries.id} ${latest}))[1]`.as("last_entry"),
       day: sql<string | null>`(array_agg(${entries.day}::text ${latest}))[1]`.as("last_day"),
       precision: sql<EntryPrecision | null>`(array_agg(${entries.datePrecision} ${latest}))[1]`.as("last_precision"),
@@ -546,6 +550,7 @@ export async function thingHits(
       placeId: dishPlace.id,
       placeName: dishPlace.name,
       times: history.times,
+      days: history.days,
       entryId: history.entryId,
       day: history.day,
       precision: history.precision,
@@ -576,6 +581,7 @@ export async function thingHits(
     place: row.placeId && row.placeName ? { id: row.placeId, kind: "place", name: row.placeName } : null,
     last: row.entryId && row.day && row.precision ? { entryId: row.entryId, date: formatEntryDate(row.day, row.precision) } : null,
     times: row.times ?? 0,
+    days: row.days ?? 0,
     ...(row.mentioned?.times ? { mentioned: asMentions(row.mentioned) } : {}),
     reaction: row.reaction,
     progress: row.progress,
@@ -604,7 +610,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
     .where(and(counted, isNotNull(entries.day)))
     .orderBy(...newestFirst)
     .limit(1);
-  const [total] = await db.select({ times: count() }).from(entries).where(counted);
+  const [total] = await db.select({ times: count(), days: howManyDays }).from(entries).where(counted);
 
   const dishes = thing.kind === "place" ? await thingHits(db, ownerId, { where: eq(things.placeId, thingId), limit: 200 }) : [];
   const [person] = thing.kind === "person" ? await thingHits(db, ownerId, { where: eq(things.id, thingId), limit: 1 }) : [];
@@ -621,6 +627,7 @@ export async function getThingPage(db: Db, ownerId: string, thingId: string): Pr
         ? { entryId: last.id, date: formatPartialDate(last.day, last.precision), precision: last.precision, title: last.title }
         : null,
     times: total?.times ?? 0,
+    days: total?.days ?? 0,
     ...(person?.mentioned ? { mentioned: person.mentioned } : {}),
     dishes,
     entries: its.slice(0, MOST_ENTRIES),

@@ -60,7 +60,8 @@ export type InShort =
   | { type: "when"; date: string }
   /** The last or first of a kind: whoever or whatever that entry has. */
   | { type: "which"; things: ThingSummary[]; date: string }
-  | { type: "count"; count: number }
+  /** With `days` where several of the entries tell of one day: on how many days that was. */
+  | { type: "count"; count: number; days?: number }
   /** How you last found it. Null when you never said. */
   | { type: "how"; reaction: Reaction | null }
   /** What was found is the answer. */

@@ -270,6 +270,7 @@ const questions = [
   [/see grandma/i, () => ({ want: "last", did: "saw", names: [named("person", "Grandma")] })],
   [/see uncle bob/i, () => ({ want: "last", did: "saw", names: [named("person", "Uncle Bob")] })],
   [/how many times .* joe's/i, () => ({ want: "count", did: "went", names: [named("place", "Joe's")] })],
+  [/how many times .* isolde/i, () => ({ want: "count", did: "saw", names: [named("person", "Isolde")] })],
   [/eat at joe's/i, () => ({ show: "dishes", did: "ate", names: [named("place", "Joe's")] })],
   [/like the short rib/i, () => ({ want: "last", did: "ate", names: [named("dish", "short rib")] })],
   [/movies/i, () => ({ show: "works", did: "watched", workMedium: "movie" })],

@@ -11,7 +11,7 @@ import { alsoCalled } from "./connect/towns.ts";
 import type { Db } from "./db/client.ts";
 import { entries, entryLinks, entrySources, notes, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
-import { hydrateEntries, isOneOf, newestFirst, thingHits } from "./queries.ts";
+import { howManyDays, hydrateEntries, isOneOf, newestFirst, thingHits } from "./queries.ts";
 import { entriesSaying, entriesTagged, lookFor, wasOn } from "./search.ts";
 
 /**
@@ -306,8 +306,10 @@ export async function answerReading(db: Db, ownerId: string, reading: Asked, log
   const rows = await db.select().from(entries).where(isOneOf(entries.id, shown)).orderBy(...order);
   const [found, about] = await Promise.all([hydrateEntries(db, ownerId, rows), ids.length > 0 || asked.ofPerson ? thingsAsked(db, ownerId, asked, names, ids) : { hits: [], total: 0 }]);
   const [who, another] = asked.ofPerson ? about.hits : [];
+  // Two entries can tell of one evening, and then you saw them on one day and not two times.
+  const [on] = asked.want === "count" && ids.length > 1 ? await db.select({ days: howManyDays }).from(entries).where(isOneOf(entries.id, ids)) : [];
   return {
-    inShort: inShort(asked, found, ids.length, about),
+    inShort: inShort(asked, found, { total: ids.length, days: on?.days ?? ids.length }, about),
     asked: {
       want: asked.want,
       show: asked.show,
@@ -400,14 +402,14 @@ async function thingsAsked(db: Db, ownerId: string, asked: InLog, names: readonl
   return { hits: shared.flatMap(({ hits }) => hits), total: shared.reduce((sum, { total }) => sum + total, 0) };
 }
 
-function inShort(asked: Asked, found: readonly EntryDTO[], total: number, about: { hits: ThingHit[]; total: number }): InShort {
+function inShort(asked: Asked, found: readonly EntryDTO[], { total, days }: { total: number; days: number }, about: { hits: ThingHit[]; total: number }): InShort {
   if (asked.ofPerson && about.total > 0) return { type: "found" };
   const [entry] = found;
   if (!entry) return { type: "nothing" };
   // The words of a name nobody goes by can turn up in an entry about something else, so that is for you to judge.
   if (asked.unknown.length > 0) return { type: "found" };
   if (asked.how) return about.hits.length === 1 && about.hits[0] ? { type: "how", reaction: about.hits[0].reaction } : { type: "found" };
-  if (asked.want === "count") return { type: "count", count: asked.show === "entries" ? total : about.total };
+  if (asked.want === "count") return asked.show === "entries" ? { type: "count", count: total, ...(days < total ? { days } : {}) } : { type: "count", count: about.total };
   if (asked.want === "list") return { type: "found" };
   // You did it, and the log does not say when.
   if (asked.show === "entries") return entry.date === UNKNOWN_DATE ? { type: "found" } : { type: "when", date: entry.date };

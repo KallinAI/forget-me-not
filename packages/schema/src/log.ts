@@ -36,7 +36,10 @@ export interface ThingHit extends ThingSummary {
   place: ThingSummary | null;
   /** At the precision it is known. Null when there was no such time. */
   last: { entryId: string; date: string } | null;
+  /** How many entries say so. */
   times: number;
+  /** On how many days that was. Several entries of one day are one, and whatever has no exact date counts by itself. */
+  days: number;
   /** For a person who only comes up, like the author of a book. */
   mentioned?: MentionsDTO;
   /** How you last found it, when you said. */

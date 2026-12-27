@@ -1,5 +1,5 @@
 import { type AnswerDTO, type AskedReading, birthdayInWords, type Deed, type EntryDTO, type FoundOnList, type FromLists, type FromTag, nextBirthday, type PlaceData, type Progress, type Reaction, taggedLine, UNKNOWN_DATE, valueText, type WorkMedium } from "@forget-me-not/schema";
-import { dateOf, eitherOf, formatDate, formatDay, inDays, listed, NOT_ALL_OF_IT, plural } from "./format";
+import { dateOf, eitherOf, formatDate, formatDay, inDays, listed, NOT_ALL_OF_IT, plural, startingBig } from "./format";
 
 /** Putting an answer about the log into words. */
 
@@ -111,7 +111,6 @@ const isPerson = ({ things }: NameAsked) => things.length > 0 && things.every(({
 /** Whoever goes by a name in a question, or the name itself where that is nobody or too many. */
 const whoever = ({ name, things }: NameAsked) => (things.length === 0 || things.length > 3 ? `“${name}”` : eitherOf(things.map((thing) => thing.name)));
 
-const startingBig = (words: string) => `${words[0]?.toUpperCase() ?? ""}${words.slice(1)}`;
 const sentence = (words: string) => `${startingBig(words)}${/[.!?]$/.test(words) ? "" : "."}`;
 
 /** What the log knows of somebody: who that is, or when their birthday is. */
@@ -135,7 +134,8 @@ export function headline({ inShort, asked, entries, total, things, thingTotal, w
     case "which":
       return { over, answer: listed(inShort.things.map((thing) => thing.name)), under: `${inFull(inShort.date)}, ${ago(inShort.date, today)}` };
     case "count":
-      return { answer: asked.show === "entries" ? plural(inShort.count, "time", "times") : counted(inShort.count, asked) };
+      if (asked.show !== "entries") return { answer: counted(inShort.count, asked) };
+      return inShort.days ? { answer: `On ${plural(inShort.days, "day", "days")}`, under: `In ${plural(inShort.count, "entry", "entries")}` } : { answer: plural(inShort.count, "time", "times") };
     case "how":
       return { answer: inShort.reaction ? HOW[inShort.reaction] : "You didn't say how you liked it" };
     case "found": {

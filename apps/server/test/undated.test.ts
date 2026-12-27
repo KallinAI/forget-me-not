@@ -91,7 +91,7 @@ describe("an entry without a date", () => {
     const page = await get<ThingPageDTO>(`/api/things/${frankenstein}`);
     expect(page).toMatchObject({ last: null, times: 1 });
     expect(page.entries.map(({ title }) => title)).toEqual(["Read Frankenstein"]);
-    expect(await get<ThingPageDTO>(`/api/things/${dune}`)).toMatchObject({ last: { date: "2026-12-05" }, times: 2 });
+    expect(await get<ThingPageDTO>(`/api/things/${dune}`)).toMatchObject({ last: { date: "2026-12-05" }, times: 2, days: 2 });
   });
 
   it("answers whether and how many, and says nothing about when", async () => {
@@ -163,6 +163,37 @@ describe("an entry without a date", () => {
     expect((await ctx.get(`/api/entries/${undatedId}`, { cookie: theirs })).status).toBe(404);
     expect((await ctx.get(`/api/entries/${randomUUID()}`, { cookie })).status).toBe(404);
     expect((await ctx.get("/api/entries/nonsense", { cookie })).status).toBe(404);
+  });
+});
+
+describe("several entries of one day", () => {
+  it("are one day you saw somebody or were somewhere, and what has no exact date counts by itself", async () => {
+    const [nell, duluth] = [randomUUID(), randomUUID()];
+    const there = [{ thingId: nell, role: "with" as const, detail: { medium: "in_person" as const } }, { thingId: duluth, role: "at" as const }];
+    const how = async (id: string) => { const { times, days } = await get<ThingPageDTO>(`/api/things/${id}`); return [times, days]; };
+    const ofNell = (question: string, some: Partial<AskedReading> = {}) => ask(question, { want: "count", did: "saw", names: [{ name: "Nell", kind: "person" }], ...some });
+
+    await save({ date: "2024-07-05", title: "Took the ferry with Nell", newThings: [{ id: nell, kind: "person", name: "Nell Brandt" }, { id: duluth, kind: "place", name: "Duluth", data: { category: "city" } }], links: there });
+    expect(await how(nell)).toEqual([1, 1]);
+    await save({ date: "2024-07-05", title: "Fish fry with Nell", links: there });
+    expect([await how(nell), await how(duluth)]).toEqual([[2, 1], [2, 1]]);
+    expect((await ofNell("How many times did I see Nell?")).inShort).toEqual({ type: "count", count: 2, days: 1 });
+
+    await save({ date: "2024-07-06", title: "Flew kites with Nell", links: there });
+    // One is only known by its month, and one not at all. Neither says that it was on one of the other days.
+    await save({ date: "2024-07", title: "Rowed with Nell", links: there });
+    await save({ date: "unknown", title: "Nell and the canal", links: there });
+    expect([await how(nell), await how(duluth)]).toEqual([[5, 4], [5, 4]]);
+    const [hit] = (await get<LogDTO>("/api/log?q=nell")).things;
+    expect(hit).toMatchObject({ name: "Nell Brandt", times: 5, days: 4, last: { date: "2024-07-06" } });
+
+    const answer = await ofNell("How many times did I see Nell?");
+    expect([answer.inShort, answer.total]).toEqual([{ type: "count", count: 5, days: 4 }, 5]);
+    // Where every entry is of another day there is nothing more to say.
+    expect((await ofNell("How many times did I see Nell on July 6, 2024?", { from: "2024-07-06", to: "2024-07-06" })).inShort).toEqual({ type: "count", count: 1 });
+    // Among the entries of an answer only their days count.
+    const who = await ask("Who did I see on July 5, 2024?", { show: "people", did: "saw", from: "2024-07-05", to: "2024-07-05" });
+    expect(who.things).toMatchObject([{ name: "Nell Brandt", times: 2, days: 1 }]);
   });
 });
 

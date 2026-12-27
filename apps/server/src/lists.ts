@@ -47,6 +47,7 @@ export const lineAsHit = (itemId: string, line: string | null): ThingHit => ({
   place: null,
   last: null,
   times: 0,
+  days: 0,
   reaction: null,
   progress: null,
   cover: null,

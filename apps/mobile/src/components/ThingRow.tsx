@@ -1,17 +1,20 @@
 import type { ThingHit } from "@forget-me-not/schema";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { formatDate, howMentioned, lastTime, listed, onceWithoutDate, plural, REACTION_WORDS } from "@/lib/format";
+import { formatDate, howMentioned, lastTime, listed, onceWithoutDate, plural, REACTION_WORDS, startingBig } from "@/lib/format";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { Cover } from "./Cover";
 import { Icon } from "./Icon";
+
+/** "2 times", or "on 2 days" where several entries tell of one of them. Null when it was only once, or on one day. */
+const howOften = ({ times, days }: ThingHit): string | null => (days < 2 ? null : days < times ? `on ${plural(days, "day", "days")}` : plural(times, "time", "times"));
 
 /** The last time something came up, how often, and how you found it: "Last watched Dec 20, 2026 · 2 times · loved it". Null when no entry says that you did. */
 export function describeHit(thing: ThingHit): string | null {
   if (thing.times === 0) return null;
   return [
     thing.last ? `${lastTime(thing)} ${formatDate(thing.last.date)}` : onceWithoutDate(thing),
-    thing.times > 1 ? plural(thing.times, "time", "times") : null,
+    howOften(thing),
     thing.reaction ? REACTION_WORDS[thing.reaction] : null,
   ]
     .filter(Boolean)
@@ -33,7 +36,8 @@ function describe(thing: ThingHit): string {
 function describeAmong(thing: ThingHit): string {
   if (thing.times === 0) return describe(thing);
   const date = thing.last ? formatDate(thing.last.date) : "date unknown";
-  const when = thing.times > 1 ? `${thing.times} times, ${thing.last ? "last " : ""}${date}` : `${date.charAt(0).toUpperCase()}${date.slice(1)}`;
+  const often = howOften(thing);
+  const when = startingBig(often ? `${often}, ${thing.last ? "last " : ""}${date}` : date);
   return [when, thing.reaction ? REACTION_WORDS[thing.reaction] : null].filter(Boolean).join(" · ");
 }
 
