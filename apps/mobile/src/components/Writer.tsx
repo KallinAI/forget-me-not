@@ -172,8 +172,8 @@ function makeStyles(theme: Theme) {
     full: { flex: 1, lineHeight: 32, fontSize: 20 },
     bottom: { borderTopWidth: 1, borderColor: theme.border, paddingTop: space.md, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
     media: { width: 36, height: 40, justifyContent: "center" },
-    count: { flex: 1, color: theme.muted, fontSize: 13, fontVariant: ["tabular-nums"] },
-    save: { flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", backgroundColor: theme.accent, borderRadius: 10, minHeight: 42, paddingHorizontal: space.lg },
+    count: { flexGrow: 1, color: theme.muted, fontSize: 13, fontVariant: ["tabular-nums"] },
+    save: { marginLeft: "auto", flexDirection: "row", gap: space.sm, alignItems: "center", justifyContent: "center", backgroundColor: theme.accent, borderRadius: 10, minHeight: 42, paddingHorizontal: space.lg },
     inactive: { opacity: 0.7 },
     label: { color: theme.onAccent, fontSize: 15, fontWeight: "600" },
   });
