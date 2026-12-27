@@ -125,6 +125,20 @@ const DRAWN = { before: /(?<!\p{L})dr[ae]wn? (?:(?:some|a|the) (?:\p{L}+ )?(?:na
 const BY_MAIL = /^\s*[,(]?\s*(?:by|in the) (?:mail|post)(?!\p{L})/iu;
 /** "The socks from Grandma", and not "a visit from Ben" or "back from Ben's". */
 const FROM_THEM = { before: new RegExp(`(?<!\\p{L}|visits? )from (?:my |our )?(?:\\p{L}+ ${AND} )?$`, "iu"), after: /^(?!['’]?s(?!\p{L}))/iu };
+/** "Our gift swap was a riot", "exchanged presents on the ferry": whoever gave or got something then was there. */
+const SWAP = /(?<!\p{L})(?:(?:gifts?|presents?)[- ](?:exchange|swap)|(?:exchang|swapp)(?:ed|ing) (?:(?:our|the|some|a few|all) ){0,2}(?:\p{L}+ )?(?:gifts?|presents?))(?!\p{L})/iu;
+/** "Got a stool for the gift swap", "it is on Friday", "none this year": there was no swap that day, as far as this says. */
+const NO_SWAP = {
+  before: /(?<!\p{L})(?:for|before|until|till|about|no|not|never|without|skipp\p{L}*|cancel\p{L}*|miss\p{L}*|plan\p{L}*|organi[sz]\p{L}*) (?:[\p{L}'’]+ ){0,3}$/iu,
+  anywhere: /(?<!\p{L})(?:tomorrow|tmrw|next \p{L}+|(?:is|are) (?:(?:only|not) )?(?:on|in|off|coming)|(?:we|they)(?:['’]re| are) (?:doing|having)|will|['’]ll|going to|gonna|need to|have to|should|can['’]?t wait|used to|years ago)(?!\p{L})/iu,
+};
+const wereSwapped = (text: string): boolean =>
+  sentencesOf(text).some((sentence) => {
+    const swap = SWAP.exec(sentence);
+    return swap !== null && !NO_SWAP.before.test(sentence.slice(0, swap.index)) && !NO_SWAP.anywhere.test(sentence);
+  });
+/** "Mailed Tess a book", "ordered the boots for Dad": not handed over, whatever else there was that day. */
+const SENT_OFF = new RegExp("(?<!\\p{L})(?:ordered|mailed|shipped|sent) (?:[^.!?\\n]{2,60}\\bfor )?(?:my |our )?$", "iu");
 /** "She loved it", "gave it to her": whoever got it was there after all. */
 const WAS_THERE = /(?<!\p{L})(?:(?:he|she|they)(?:['’](?:d|s|ve))? (?!sent|mailed|shipped|needs?|wants?|asked|said (?:nothing|he|she)|has|have)\p{L}|(?:gave|handed) (?:(?:it|them) to )?(?:him|her|them)(?!\p{L}))/iu;
 
@@ -140,9 +154,12 @@ export function onlyGetsSomething(names: readonly string[], text: string): boole
   const isBought = ({ before, after }: { before: string; after: string }) => FOR_THEM.test(before) || (TO_THEM.before.test(before) && TO_THEM.after.test(after));
   const isListed = ({ before, after }: { before: string; after: string }) => LISTED.before.test(before) && LISTED.after.test(after) && !MET_THEN.test(after);
   const isDrawn = ({ before, after }: { before: string; after: string }) => DRAWN.before.test(before) && DRAWN.game.test(before + after);
+  /** Somewhere else, even on a day when presents were swapped. */
+  const isAway = ({ before, after }: { before: string; after: string }) => THEIR_PARCEL.test(after) || SENT_IT.test(after) || BY_MAIL.test(after) || THANKED.test(before) || SENT_OFF.test(before) || isDrawn({ before, after });
   const isNamed = ({ before, after }: { before: string; after: string }) =>
-    isListed({ before, after }) || (IN_BRACKETS.before.test(before) && IN_BRACKETS.after.test(after)) || THEIR_PARCEL.test(after) || SENT_IT.test(after) || BY_MAIL.test(after) || (FROM_THEM.before.test(before) && FROM_THEM.after.test(after)) || THANKED.test(before);
+    isListed({ before, after }) || (IN_BRACKETS.before.test(before) && IN_BRACKETS.after.test(after)) || (FROM_THEM.before.test(before) && FROM_THEM.after.test(after)) || isAway({ before, after });
   // On a list of several, "she" is somebody else.
   const isList = [...text.matchAll(LINE)].length > 1;
-  return stands.length > 0 && stands.every((one) => isNamed(one) || isBought(one) || isDrawn(one)) && !(stands.some((one) => isBought(one) || isDrawn(one) || (!isList && isListed(one))) && WAS_THERE.test(text));
+  if (wereSwapped(text) && !stands.every(isAway)) return false;
+  return stands.length > 0 && stands.every((one) => isNamed(one) || isBought(one)) && !(stands.some((one) => isBought(one) || isDrawn(one) || (!isList && isListed(one))) && WAS_THERE.test(text));
 }

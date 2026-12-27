@@ -720,6 +720,13 @@ describe("whoever only gets something", () => {
       ["Omar", "A kite came for Leo, Omar in the post again"],
       ["Omar", "Drew Omar for Secret Santa, and he wants nothing but socks"],
       ["Marcus", "Leo drew some kid called Marcus out of a hat, so a gift card it is"],
+      // Before a swap, or while others had one.
+      ["Omar", "Got Omar a stool for the gift swap"],
+      ["Omar", "The gift exchange is on Friday, so I got a stool for Omar"],
+      ["Omar", "Picked up a stool for Omar, our present swap is tomorrow"],
+      ["Omar", "No gift exchange this time. Got Omar a stool all the same"],
+      ["Tess", "Our gift swap at the pottery studio was a riot, and I finally mailed Tess a book"],
+      ["Ruth", "Swapped presents at the pottery studio.\nA drum - Omar\n$20 - Ruth, by mail"],
     ] as const)
       expect(isOnlyNamed(name, text), `${name} in ${text}`).toBe(true);
     // By any of their names, and the whole one counts before a part of it.
@@ -761,6 +768,13 @@ describe("whoever only gets something", () => {
       ["Ruth", "Ruth sent home a jar of plums with me"],
       ["Omar", "Omar sent back the wrong drill twice"],
       ["Dana", "Dana sent me the pics and lent me her gloves"],
+      // Where presents were swapped, whoever gave or got one was there.
+      ["Omar", "Our gift swap at the pottery studio was a riot. I got Omar a stool, and a drum for Mia"],
+      ["Mia", "Our gift swap at the pottery studio was a riot. I got Omar a stool, and a drum for Mia"],
+      ["Ruth", "Swapped presents on the ferry: tulips from Ruth, paints from Omar, and we got Leo a kite"],
+      ["Leo", "Swapped presents on the ferry: tulips from Ruth, paints from Omar, and we got Leo a kite"],
+      ["Omar", "We exchanged our gifts at last.\nA stool - Omar\nA drum - Ruth"],
+      ["Mia", "Gift exchange with the kiln crew. My stool is for Mia (she asked for one), the lamp for Omar"],
     ] as const)
       expect(isOnlyNamed(name, text), `${name} in ${text}`).toBe(false);
   });
