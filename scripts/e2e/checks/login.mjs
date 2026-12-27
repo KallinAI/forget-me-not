@@ -211,6 +211,18 @@ for (const [name, address] of [["Send another email", "**/api/auth/email-otp/**"
   await button(name).click();
   say(`without a connection "${name}" says so, and can be tried again`, await seen(CUT_OFF) && (await codeBox.inputValue()).length === 6 && (await button("Log in").count()) === 1);
 }
+// From one address the server takes ten codes and asks for five emails in five minutes. These are somebody else's tries, so they cost none of the guesses for this code.
+await context.setExtraHTTPHeaders({ "x-forwarded-for": "203.0.113.8" });
+const nobody = "nobody@example.test";
+for (let i = 0; i < 10; i++) await api("POST", "/api/auth/sign-in/email-otp", { email: nobody, otp: wrong });
+for (let i = 0; i < 5; i++) await api("POST", "/api/auth/email-otp/send-verification-otp", { email: nobody, type: "sign-in" });
+const TOO_MANY = "Too many tries in a short time. Try again in 5 minutes.";
+for (const name of ["Log in", "Send another email"]) {
+  const [answer] = await Promise.all([page.waitForResponse((response) => response.url().includes("/api/auth/") && response.request().method() === "POST"), button(name).click()]);
+  say(`after too many tries "${name}" says so, and when to try again`, answer.status() === 429 && await seen(TOO_MANY, true) && !(await has(WRONG)) && (await codeBox.inputValue()).length === 6, `${answer.status()} ${(await page.getByText(/tries|try again|did not work/i).filter({ visible: true }).allInnerTexts()).join(" | ")}`);
+}
+await shot("login-too-many");
+await context.setExtraHTTPHeaders({ "x-forwarded-for": "203.0.113.7" });
 await button("Log in").click();
 say("the code in the newest email logs you in", await until(async () => (await codeBox.count()) === 0) && await until(async () => (await box("Journal entry").count()) === 1));
 

@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Brand, library } from "@/components/Brand";
 import { UNREACHABLE } from "@/lib/api";
 import { authClient } from "@/lib/auth";
+import { plural } from "@/lib/format";
 import { forgetPendingLogin, readPendingLogin, rememberPendingLogin } from "@/lib/pendingLogin";
 import { display, space, walnut } from "@/lib/theme";
 import { useFocusInFront } from "@/lib/useFocusInFront";
@@ -25,6 +26,13 @@ type Step = "email" | "code";
 
 /** What the login client says when the server cannot be reached: it throws, and is still waited for if nobody listens. */
 const unreached = () => ({ error: { status: 0, message: undefined } });
+
+/** After many tries from one place the server takes no more for a while. For how many seconds, a header says, and only `onError` gets to see that. */
+function tooMany({ status, headers }: Response): string {
+  if (status !== 429) return "";
+  const minutes = Math.ceil(Number(headers.get("X-Retry-After")) / 60);
+  return `Too many tries in a short time. Try again in ${minutes ? plural(minutes, "minute", "minutes") : "a few minutes"}.`;
+}
 
 /** `ended` is for a login that ended by itself. The page they were on is still there under this one. */
 export default function LoginScreen({ ended }: { ended?: boolean }) {
@@ -54,10 +62,13 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
     if (!emailLooksValid || busy) return;
     setBusy(true);
     setProblem(null);
-    const { error } = await authClient.emailOtp.sendVerificationOtp({ email: cleanEmail, type: "sign-in" }).catch(unreached);
+    let wait = "";
+    const { error } = await authClient.emailOtp
+      .sendVerificationOtp({ email: cleanEmail, type: "sign-in" }, { onError: ({ response }) => void (wait = tooMany(response)) })
+      .catch(unreached);
     setBusy(false);
     if (error) {
-      setProblem(error.status ? (error.message ?? "Could not send a code.") : UNREACHABLE);
+      setProblem(wait || (error.status ? (error.message ?? "Could not send a code.") : UNREACHABLE));
       return;
     }
     rememberPendingLogin(cleanEmail);
@@ -70,10 +81,13 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
     if (code.length < 6 || busy) return;
     setBusy(true);
     setProblem(null);
-    const { error } = await authClient.signIn.emailOtp({ email: cleanEmail, otp: code }).catch(unreached);
+    let wait = "";
+    const { error } = await authClient.signIn
+      .emailOtp({ email: cleanEmail, otp: code }, { onError: ({ response }) => void (wait = tooMany(response)) })
+      .catch(unreached);
     setBusy(false);
     // On success the session changes and the app moves on by itself.
-    if (error) setProblem(error.status ? "That code did not work. Check it, or have another email sent." : UNREACHABLE);
+    if (error) setProblem(wait || (error.status ? "That code did not work. Check it, or have another email sent." : UNREACHABLE));
     else forgetPendingLogin();
   }
 
