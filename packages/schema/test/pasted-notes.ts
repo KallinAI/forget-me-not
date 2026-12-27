@@ -47,6 +47,27 @@ Girl & the Goat – get the goat empanadas`,
     ],
   },
   {
+    about: "favorites of yours, and of somebody else",
+    text: `Board games we own
+- Carcassonne (one of my favorites)
+- Boggle - Dana's favorite
+- Qwirkle - still my favorite, everybody can play it
+- Codenames, my favorite part is the arguing after`,
+    right: [
+      {
+        name: "Board games we own",
+        sort: "game",
+        use: "list",
+        items: [
+          ["Carcassonne", { reaction: "loved", note: "one of my favorites" }],
+          ["Boggle", { note: "Dana's favorite" }],
+          ["Qwirkle", { reaction: "loved", note: "still my favorite, everybody can play it" }],
+          ["Codenames", { note: "my favorite part is the arguing after" }],
+        ],
+      },
+    ],
+  },
+  {
     about: "titles with numbers, commas and brackets of their own",
     text: `Top 10 movies
 1. The Godfather

@@ -71,7 +71,8 @@ it("notes from before are read again, however they came in", async () => {
   await ctx.db.update(media).set({ transcriptState: "done", transcript: LONG }).where(eq(media.noteId, spoken.id));
   await ctx.db.update(notes).set({ readState: "done", readVersion: READING_VERSION, updatedAt: sql`${notes.updatedAt}` }).where(eq(notes.id, spoken.id));
   expect(await readBetter(ctx.db)).toBe(0);
-  await ctx.db.update(notes).set({ readVersion: READING_VERSION - 1, updatedAt: sql`${notes.updatedAt}` }).where(inArray(notes.id, [long.id, short.id, spoken.id]));
+  // The last before every sort of note was read better.
+  await ctx.db.update(notes).set({ readVersion: 11, updatedAt: sql`${notes.updatedAt}` }).where(inArray(notes.id, [long.id, short.id, spoken.id]));
   expect(await readBetter(ctx.db)).toBe(3);
   await ctx.settled();
   const states = await ctx.db.select({ id: notes.id, version: notes.readVersion, state: notes.readState }).from(notes);

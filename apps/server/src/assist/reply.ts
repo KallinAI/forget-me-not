@@ -1,4 +1,4 @@
-import type { CheckedEntry, CheckedReply, ExtractedLink, Extraction, ThingKind } from "@forget-me-not/schema";
+import type { Among, CheckedEntry, CheckedReply, ExtractedLink, Extraction, ThingKind } from "@forget-me-not/schema";
 import { addFromCalendar } from "./fromCalendar.ts";
 import { addFromPhotos, BLANK, isAnswered, meant, type Named, namesOf } from "./fromPhotos.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
@@ -229,8 +229,8 @@ function askWhere(entries: readonly CheckedEntry[], material: DayMaterial, asked
   });
 }
 
-/** What you can like or not. */
-const JUDGED_ROLES: readonly ExtractedLink["role"][] = ["at", "ate", "drank", "watched", "read", "listened", "played"];
+/** What you can like or not, and what it is then. */
+const JUDGED_ROLES: Partial<Record<ExtractedLink["role"], Among>> = { at: "place", ate: "dish", drank: "dish", watched: "work", read: "work", listened: "work", played: "work" };
 
 /** Adds how you found something where the model left it out though you said so, and drops a mention of who was there anyway. */
 function complete(links: readonly ExtractedLink[], told: string, names: readonly string[]): ExtractedLink[] {
@@ -238,9 +238,10 @@ function complete(links: readonly ExtractedLink[], told: string, names: readonly
   return links
     .filter((link) => link.role !== "mentioned" || !links.some((other) => other.role !== "mentioned" && same(link, other)))
     .map((link) => {
-      if (link.reaction !== null || !JUDGED_ROLES.includes(link.role)) return link;
+      const among = JUDGED_ROLES[link.role];
+      if (link.reaction !== null || !among) return link;
       if (link.role === "at" && isOfTheFood(link.name, told, links.filter(({ role }) => role === "ate" || role === "drank").map(({ name }) => name))) return link;
-      return { ...link, reaction: reactionSaid(link.name, told, names.filter((name) => norm(name) !== norm(link.name))) };
+      return { ...link, reaction: reactionSaid(link.name, told, names.filter((name) => norm(name) !== norm(link.name)), among) };
     });
 }
 

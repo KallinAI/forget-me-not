@@ -1,3 +1,4 @@
+import { type Among, isFavorite } from "./favorites.ts";
 import type { Reaction } from "./links.ts";
 
 /** What may stand behind a word of praise without taking it over. "Good wine" is about the wine, "a great meal" about whatever was eaten. */
@@ -30,10 +31,11 @@ const TURNED = /\b(not(?! bad\b)|never|hardly|could|should|would|than|but|(?:al)
 
 /**
  * How someone found something, in their own words about it: "loved it", "it was
- * amazing". Null when it says nothing of the kind, and "unclear" when it does
- * but the other way round or only half.
+ * amazing", "one of my favorites". Null when it says nothing of the kind, and
+ * "unclear" when it does but the other way round or only half.
  */
-export function judgedIn(about: string): Reaction | "unclear" | null {
+export function judgedIn(about: string, among?: Among): Reaction | "unclear" | null {
+  if (isFavorite(about, among)) return "loved";
   const saying = SAYINGS.find(([words]) => words.test(about));
   if (saying) return saying[1];
   const found = JUDGED.find(([words]) => words.test(about));
@@ -62,7 +64,8 @@ const AFTER = /\s+(?:it|this|that|them|one|book|movie|film|show|read|watch|game|
  * The same for a remark in a list: "loved it, cried at the end". Only where that
  * is said of the thing itself, so "great patio" and "good for groups" do not count.
  */
-export function judgedInRemark(remark: string): Reaction | null {
+export function judgedInRemark(remark: string, among?: Among): Reaction | null {
+  if (isFavorite(remark, among)) return "loved";
   if (TURNED.test(remark)) return null;
   for (const piece of remark.split(/\s*[,.;:!?()\n]+\s*|\s+[-–—]\s+/)) {
     const bare = piece.trim().replace(BEFORE, "").replace(AFTER, "");

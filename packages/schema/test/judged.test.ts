@@ -34,6 +34,64 @@ describe("how something was", () => {
     expect(judgedIn("couldn't put it down")).toBe("loved");
   });
 
+  it("is known from a favorite of yours", () => {
+    for (const words of [
+      "one of my favorite games ever",
+      "our all-time favorite",
+      "an all time favorite",
+      "Still my favourite soup.",
+      "a new favorite!",
+      "an old favorite of mine",
+      "our favorite place in town",
+      "my favorite, by far",
+      "might be my new favorite",
+      "one of my favorite board games, and Dana hates it",
+      "my favorite Tim Burton movie, but it was too late for it",
+      "not just my favorite, everybody's",
+      "one of my favorites this year",
+      "my favorite thing on the menu",
+    ])
+      expect(judgedIn(words), words).toBe("loved");
+  });
+
+  it("is not known from the favorite of somebody else, or from what was the best of it", () => {
+    for (const words of [
+      "Dana's favorite",
+      "Dana’s all time favorite",
+      "one of my dad's favorites",
+      "his favorite movie",
+      "a favorite of Dana's",
+      "a favorite with the kids",
+      "not my favorite",
+      "not really one of my favorites",
+      "wasnt my favorite",
+      "used to be my favorite",
+      "no longer my favorite game",
+      "my least favorite",
+      "my favorite part was the end",
+      "my favorite character in it",
+      "my favorite thing about it",
+      "my favorite was the last one",
+      "my favorite movie ever is another one",
+      "with my favorite cousin",
+      "at my favorite diner",
+      "at one of my favorite places",
+      "in my favorite movie theater",
+      "by my favorite author",
+      "better than my favorite",
+    ])
+      expect(judgedIn(words), words).toBeNull();
+  });
+
+  it("is only known from a favorite among what it is itself", () => {
+    expect(judgedIn("one of my favorite books", "work")).toBe("loved");
+    expect(judgedIn("one of my favorite books", "place")).toBeNull();
+    expect(judgedIn("my favorite diner", "dish")).toBeNull();
+    expect(judgedIn("my favorite movie theater", "work")).toBeNull();
+    expect(judgedIn("my favorite movie theater", "place")).toBe("loved");
+    for (const among of ["work", "dish", "place"] as const) expect(judgedIn("my favorite", among)).toBe("loved");
+  });
+
   it("is not said by what only sounds like such a saying", () => {
     expect(judgedIn("fell flat on my face")).toBeNull();
     expect(judgedIn("landed flat against the wall")).toBeNull();

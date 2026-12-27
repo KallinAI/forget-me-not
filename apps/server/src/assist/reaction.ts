@@ -1,4 +1,4 @@
-import { judgedIn, type Reaction, sayingIn } from "@forget-me-not/schema";
+import { type Among, favoriteIn, judgedIn, type Reaction, sayingIn } from "@forget-me-not/schema";
 import { literally, SMALL, words } from "./match.ts";
 
 /**
@@ -25,7 +25,23 @@ export function isOfTheFood(place: string, told: string, had: readonly string[])
     const at = its.indexOf(wanted);
     return at < 0 ? [] : [{ before: its.slice(0, at), after: its.slice(at + wanted.length) }];
   });
-  return had.length > 0 && stands.length > 0 && stands.every(({ before, after }) => TASTED.test(after) || had.some((one) => names(before, one)));
+  return had.length > 0 && stands.length > 0 && stands.every(({ before, after }) => !favoriteIn(after, "place")?.ofSort && (TASTED.test(after) || had.some((one) => names(before, one))));
+}
+
+/** "Boggle at the library with Dana, one of my favorite games": neither where it was nor who was there is a game. */
+const withoutBesides = (behind: string) => behind.replace(/(?<!\p{L})(?:with|w|w\/|at|in|on|from)\s+[^,;:.!?()]+/giu, "");
+/** What is said right behind a name: the rest of its sentence, and the next one when that goes on about it. */
+function saidBehind(behind: string, next: string, among: Among | undefined): string {
+  const [here, later] = [favoriteIn(behind, among), favoriteIn(next, among)];
+  const rest = here?.ofSort ? withoutBesides(behind.slice(0, here.at)) + behind.slice(here.at) : behind;
+  if (later?.opens) return `${later.ofSort ? withoutBesides(rest) : rest} ${next}`;
+  return GOES_ON.test(next) ? `${rest} ${next}` : rest;
+}
+/** "Got out my favorite game, Boggle", "had my favorite ramen again". Not "my favorite Boggle rules". */
+function isFavoriteAhead(before: string, after: string, among: Among | undefined): boolean {
+  const found = favoriteIn(before, among);
+  const between = found && /^\s*([,:–—-]\s*)?(?:(?:the|an?)\s+)?$/iu.exec(before.slice(found.end));
+  return between !== null && (found?.ofSort || between[1] !== undefined || favoriteIn(`my favorite${after}`)?.ofSort === false);
 }
 
 /** Words that say how something was, in one way or another. Only whether they do counts here, and not what they come to. */
@@ -57,8 +73,8 @@ export function judgesIt(copied: string, name: string, told: string): boolean {
   return [...copied.matchAll(JUDGES)].some(({ 0: all, 1: next }) => isThere(next === undefined ? all : all.slice(0, -next.length).trim()) && (next === undefined || isStillOfIt.test(next) || words(name).includes(next.toLowerCase())));
 }
 
-/** `others` are the names of whatever and whoever else is in the day: past one of those, it is about them. */
-export function reactionSaid(name: string, told: string, others: readonly string[]): Reaction | null {
+/** `others` are the names of whatever and whoever else is in the day: past one of those, it is about them. `among` is what it is, for "one of my favorite games". */
+export function reactionSaid(name: string, told: string, others: readonly string[], among?: Among): Reaction | null {
   const wanted = name.trim().toLowerCase();
   if (wanted.length < 3) return null;
   const sentences = told.split(/(?<=[.!?])\s+|\n+/);
@@ -69,13 +85,13 @@ export function reactionSaid(name: string, told: string, others: readonly string
     const ahead = /(\p{L}+) $/u.exec(sentence.slice(0, at))?.[1];
     const praised = ahead && !/^(?:not|liked|loved|hated|enjoyed)$/i.test(ahead) ? judgedIn(ahead) : null;
     if (praised && praised !== "unclear" && !/\b(?:not|no|never)\s+(?:\p{L}+ )?$/iu.test(sentence.slice(0, at).replace(/\p{L}+ $/u, ""))) return praised;
-    const next = sentences[index + 1] ?? "";
-    const after = `${sentence.slice(at + wanted.length)}${GOES_ON.test(next) ? ` ${next}` : ""}`;
+    const behind = sentence.slice(at + wanted.length);
+    const after = saidBehind(behind, sentences[index + 1] ?? "", among);
     const lower = after.toLowerCase();
     const another = Math.min(after.length, ...others.map((other) => lower.indexOf(other.toLowerCase())).filter((end) => end >= 0));
     // "Pasta, good wine": what is said right before the next one is about that.
     const before = another < after.length ? Math.max(after.lastIndexOf(",", another), after.lastIndexOf(";", another)) : -1;
-    const found = judgedIn(after.slice(0, Math.min(before >= 0 ? before : another, ANOTHER.exec(after)?.index ?? after.length)));
+    const found = judgedIn(after.slice(0, Math.min(before >= 0 ? before : another, ANOTHER.exec(after)?.index ?? after.length)), among);
     if (found) return found === "unclear" ? null : found;
     // "Gave The Goldfinch one last chance. I stopped on page ninety. I can't stand a single person in it."
     for (const later of another < after.length ? [] : sentences.slice(index + 1, index + 3)) {
@@ -83,6 +99,7 @@ export function reactionSaid(name: string, told: string, others: readonly string
       const its = OF_IT.test(later) ? judgedIn(later) : null;
       if (its && its !== "unclear") return its;
     }
+    if (isFavoriteAhead(sentence.slice(0, at), behind, among)) return "loved";
   }
   return null;
 }

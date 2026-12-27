@@ -423,7 +423,7 @@ function readLine(text: string, remarks: readonly string[], sort: PastedSort | n
   for (const remark of remarks) read.from ??= toldBy(remark, ways.small)?.name ?? null;
 
   const its = [noteOf(left), ...remarks];
-  const found = its.map((one) => ratingIn(one)?.reaction ?? null).find((reaction) => reaction !== null) ?? its.map(judgedInRemark).find((reaction) => reaction !== null) ?? null;
+  const found = its.map((one) => ratingIn(one)?.reaction ?? null).find((reaction) => reaction !== null) ?? its.map((one) => judgedInRemark(one, sort && sort.kind !== "person" ? sort.kind : undefined)).find((reaction) => reaction !== null) ?? null;
   if (found && sort?.kind !== "person" && (list.use !== "todo" || read.done)) read.reaction = found;
   read.name = nameOf(head);
   read.note = [noteOf(left), ...remarks].filter(Boolean).join("\n") || null;

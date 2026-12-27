@@ -1,4 +1,4 @@
-import { type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, ratingIn, type SAID_MEDIA, type WorkMedium } from "@forget-me-not/schema";
+import { type Among, type ExtractedEntry, type ExtractedLink, type ExtractedNote, type LinkRole, ratingIn, type SAID_MEDIA, type WorkMedium } from "@forget-me-not/schema";
 import { BLANK, meant, namesOf } from "./fromPhotos.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
 import type { LogNames } from "./oldNote.ts";
@@ -422,17 +422,17 @@ function isJudged(name: string, told: string, others: readonly string[]): boolea
 }
 
 /** "I made short ribs. The ribs were incredible": spoken of again, by the last word of its name. And "ramen, the spicy one, was good" is about spicy ramen. */
-function againSaid(name: string, told: string, others: readonly string[]): ExtractedLink["reaction"] {
+function againSaid(name: string, told: string, others: readonly string[], among: Among): ExtractedLink["reaction"] {
   const own = words(dishName(name));
   const last = own.length > 1 ? (own.at(-1) ?? "") : "";
-  if (last.length > 3 && standsIn(told, name).length === 0 && standsIn(told, last).length > 0) return reactionSaid(last, told, others);
-  return last.length > 3 && standsIn(told, `the ${last}`).length > 0 ? reactionSaid(`the ${last}`, told, others) : null;
+  if (last.length > 3 && standsIn(told, name).length === 0 && standsIn(told, last).length > 0) return reactionSaid(last, told, others, among);
+  return last.length > 3 && standsIn(told, `the ${last}`).length > 0 ? reactionSaid(`the ${last}`, told, others, among) : null;
 }
 
 /** How it was, in the note's own words where it says so, and otherwise what the model made of it if there is anything to go by. In a long note that takes a question of its own (`howFound`). */
-const howItWas = <T extends { name: string; reaction: ExtractedLink["reaction"] }>(one: T, told: string, others: readonly string[], isAll: boolean): T => ({
+const howItWas = <T extends { name: string; reaction: ExtractedLink["reaction"] }>(one: T, told: string, others: readonly string[], among: Among, isAll: boolean): T => ({
   ...one,
-  reaction: reactionSaid(one.name, told, others) ?? againSaid(one.name, told, others) ?? (isAll && one.reaction && isJudged(one.name, told, others) ? one.reaction : null),
+  reaction: reactionSaid(one.name, told, others, among) ?? againSaid(one.name, told, others, among) ?? (isAll && one.reaction && isJudged(one.name, told, others) ? one.reaction : null),
 });
 
 /** "Called Saint Mark's about the hall": on the phone, and not there. */
@@ -658,12 +658,12 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
     const had = [...ate, ...drank, ...done].map(({ name }) => name);
     // "Ramen at Slurping Turtle, really good": where it was does not come between.
     const isBetween = (name: string) => name !== place?.name || !isOfTheFood(name, told, had);
-    const judged = <T extends { name: string; reaction: ExtractedLink["reaction"] }>(one: T) => howItWas(one, told, others.filter((name) => name !== one.name && isBetween(name)), isAll);
+    const judged = <T extends { name: string; reaction: ExtractedLink["reaction"] }>(some: readonly T[], among: Among) => some.map((one) => howItWas(one, told, others.filter((name) => name !== one.name && isBetween(name)), among, isAll));
     const links: ExtractedLink[] = [
       ...there.map(({ name }) => ({ ...BLANK, role: "with" as const, name: withCapitals(name), medium: mediumOf(name, told, entry.how, isOut) })),
-      ...(place && hosts.length === 0 ? real([place]) : []).map(judged).map((where) => (isOfTheFood(where.name, told, had) ? { ...where, reaction: null } : where)).map((where) => ({ ...BLANK, role: "at" as const, ...where, name: withCapitals(withThe(where.name, told)) })),
-      ...ate.map(judged).map((dish) => ({ ...BLANK, role: "ate" as const, ...dish, name: dishName(dish.name) })),
-      ...drank.map(judged).map((drink) => ({ ...BLANK, role: "drank" as const, ...drink, name: dishName(drink.name) })),
+      ...judged(place && hosts.length === 0 ? real([place]) : [], "place").map((where) => (isOfTheFood(where.name, told, had) ? { ...where, reaction: null } : where)).map((where) => ({ ...BLANK, role: "at" as const, ...where, name: withCapitals(withThe(where.name, told)) })),
+      ...judged(ate, "dish").map((dish) => ({ ...BLANK, role: "ate" as const, ...dish, name: dishName(dish.name) })),
+      ...judged(drank, "dish").map((drink) => ({ ...BLANK, role: "drank" as const, ...drink, name: dishName(drink.name) })),
       ...done.map(({ name, what, progress, reaction }) => ({
         ...BLANK,
         role: DID[what],

@@ -1,4 +1,4 @@
-import type { ExtractedLink, Extraction } from "@forget-me-not/schema";
+import type { Among, ExtractedLink, Extraction } from "@forget-me-not/schema";
 import { describe, expect, it } from "vitest";
 import type { DayMaterial, PhotoGroup, PlannedEvent } from "../src/assist/prompt.ts";
 import { judgesIt, reactionSaid } from "../src/assist/reaction.ts";
@@ -277,6 +277,50 @@ describe("how you found something", () => {
     ]) {
       expect(say(told), told).toBeNull();
     }
+  });
+
+  it("is said by calling it a favorite of yours, before its name or after it", () => {
+    const say = (told: string, name = "Carcassonne", others: string[] = ["Dana", "Joe's Diner"], among: Among = "work") => reactionSaid(name, told, others, among);
+    for (const told of [
+      "Played Carcassonne, one of my favorite games ever.",
+      "Played Carcassonne with Dana, one of my favorite games ever.",
+      "Played Carcassonne at Joe's Diner with Dana. One of my favorite games.",
+      "Carcassonne after dinner. Still my favorite, even when I lose.",
+      "Carcassonne with Dana. That game is one of my all-time favorites.",
+      "Got out my favorite game, Carcassonne, and lost twice.",
+      "Dana came by for one of my favorites, Carcassonne.",
+    ])
+      expect(say(told), told).toBe("loved");
+    expect(say("Soup night: my favorite soup, the chowder, and bread.", "chowder", ["bread"], "dish")).toBe("loved");
+    expect(say("Had my favorite chowder with Dana.", "chowder", ["Dana"], "dish")).toBe("loved");
+    expect(say("Dinner at our favorite place, Joe's Diner.", "Joe's Diner", ["Dana"], "place")).toBe("loved");
+    // What you say of that evening goes first.
+    expect(say("My favorite chowder was bland tonight.", "chowder", [], "dish")).toBe("disliked");
+    expect(say("Got out my favorite game, Carcassonne. I hated every minute of it this time.")).toBe("disliked");
+  });
+
+  it("is not said by calling something else a favorite, or by the favorite of somebody else", () => {
+    const say = (told: string, name = "Carcassonne", others: string[] = ["Dana", "Joe's Diner"], among: Among = "work") => reactionSaid(name, told, others, among);
+    for (const told of [
+      "Played Carcassonne, Dana's favorite.",
+      "Played Carcassonne with Dana, my favorite.",
+      "Played Carcassonne at Joe's Diner, one of my favorite places.",
+      "Played Carcassonne. My favorite part was the river.",
+      "Played Carcassonne. My favorite game is still another one.",
+      "Played Carcassonne. Then we had my favorite.",
+      "Talked about my favorite Carcassonne rules.",
+      "Played Carcassonne, not one of my favorites.",
+    ])
+      expect(say(told), told).toBeNull();
+    expect(say("Went to my favorite chowder place.", "chowder", [], "dish")).toBeNull();
+    expect(say("The chowder at Joe's Diner, my favorite diner.", "chowder", ["Joe's Diner"], "dish")).toBeNull();
+    expect(say("Carcassonne at Joe's Diner, one of my favorite games.", "Joe's Diner", ["Dana", "Carcassonne"], "place")).toBeNull();
+  });
+
+  it("goes on what the model left without when it is a favorite", () => {
+    const given = (told: string, links: ExtractedLink[]) => tidyReply(reply("Evening", links), day(told)).entries[0]?.links.map((one) => [one.name, one.reaction]);
+    expect(given("Played Carcassonne with Priya at Joe's Diner, one of my favorite games.", [link("played", "Carcassonne", { workMedium: "game" }), link("with", "Priya Nair"), link("at", "Joe's Diner")])).toEqual([["Carcassonne", "loved"], ["Priya Nair", null], ["Joe's Diner", null]]);
+    expect(given("Had the chowder at Joe's Diner, my favorite diner.", [link("ate", "Chowder"), link("at", "Joe's Diner")])).toEqual([["Chowder", null], ["Joe's Diner", "loved"]]);
   });
 
   it("is said by a whole saying as well", () => {

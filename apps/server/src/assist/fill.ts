@@ -38,7 +38,9 @@ type NoteRow = typeof notes.$inferSelect;
  * Goes up by one when notes are read noticeably better than before. Recent ones
  * are then read again, as long as nobody has changed what came of them.
  */
-export const READING_VERSION = 12;
+export const READING_VERSION = 13;
+/** This one only knows better what is called a favorite. The one before it was better at every sort of note. */
+const BEFORE_FAVORITES = 12;
 /** How far back that goes, in days. What stands in the log for longer has been seen. */
 const READ_AGAIN_DAYS = 14;
 
@@ -208,15 +210,17 @@ async function apply(tx: DbOrTx, note: NoteRow, words: string, reading: NoteRead
 
 /**
  * Puts recent notes that an older version read back in line, once, when the
- * server starts. Says how many. Version 12 reads every sort of note better. One
- * that is better at a single thing says here which notes that is about, so that
- * the rest stay as they are.
+ * server starts. Says how many. A version that is better at a single thing says
+ * here which notes that is about, so that the rest stay as they are.
  */
 export async function readBetter(db: DbOrTx): Promise<number> {
   const again = await db.execute(sql`
     update notes as n set read_state = 'waiting', read_attempts = 0, read_next_at = null, read_error = null
     where n.read_state = 'done' and n.read_version < ${READING_VERSION} and n.status = 'used' and n.day >= current_date - ${READ_AGAIN_DAYS}::int
       and exists (select 1 from entry_sources as s where s.note_id = n.id)
+      and (n.read_version < ${BEFORE_FAVORITES} or exists (
+        select 1 from (select n.text as words union all select m.transcript from media as m where m.note_id = n.id) as said where said.words ~* ${"\\mfavou?rites?\\M"}
+      ))
       and not exists (
         select 1 from entry_sources as s join entries as e on e.id = s.entry_id
         where s.note_id = n.id and (e.clio_at is distinct from e.updated_at or (select count(*) from entry_sources as o where o.entry_id = e.id and o.note_id is not null) > 1)
