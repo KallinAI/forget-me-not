@@ -8,6 +8,7 @@ export function serverFiles(media: MediaDTO[], headers: Record<string, string> |
   return media.map((file) => ({
     key: file.clientId,
     kind: file.kind,
+    mimeType: file.mimeType,
     durationMs: file.durationMs,
     // Until the login is loaded there is nothing to fetch the file with.
     source: file.stored && headers ? fromServer(api.mediaFileUrl(file.id), headers) : null,

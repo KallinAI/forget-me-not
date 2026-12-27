@@ -129,7 +129,7 @@ function when(note: LocalNote, now: string): string {
 const filesOf = (note: LocalNote): NoteFile[] =>
   note.attachments
     .filter((file) => file.state !== "lost")
-    .map((file) => ({ key: file.clientId, kind: file.kind, durationMs: file.durationMs, source: file.uri ? { uri: file.uri } : null }));
+    .map((file) => ({ key: file.clientId, kind: file.kind, mimeType: file.mimeType, durationMs: file.durationMs, source: file.uri ? { uri: file.uri } : null }));
 
 function makeStyles(theme: Theme) {
   return StyleSheet.create({

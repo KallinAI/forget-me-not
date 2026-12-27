@@ -203,6 +203,51 @@ await button("Save").click();
 say("saving it closes the page", await seen("Open another day") || await seen("Another day ›", true));
 say("and it is not there any more", (await (await quick()).inputValue()) === "");
 
+// ── A video on a note ──────────────────────────────────────────────────────
+const SONG = "2026-01-17";
+/** A second of a square that moves, made by the browser itself. */
+const film = await page.evaluate(async () => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 360 });
+  const paint = canvas.getContext("2d");
+  const recorder = new MediaRecorder(canvas.captureStream(25), { mimeType: "video/webm" });
+  const parts = [];
+  recorder.addEventListener("dataavailable", ({ data }) => parts.push(data));
+  const over = new Promise((resolve) => recorder.addEventListener("stop", resolve));
+  recorder.start();
+  for (let at = 0; at < 25; at++) {
+    paint.fillStyle = "#204060";
+    paint.fillRect(0, 0, 640, 360);
+    paint.fillStyle = "#e0b060";
+    paint.fillRect(at * 20, 140, 80, 80);
+    await new Promise((next) => setTimeout(next, 40));
+  }
+  recorder.stop();
+  await over;
+  return [...new Uint8Array(await new Blob(parts).arrayBuffer())];
+});
+const withVideo = async (text, hour, bytes) => {
+  const [note, file] = [uuid(), uuid()];
+  await api("PUT", `/api/notes/${note}`, { capturedAt: `${SONG}T${hour}:00:00.000-06:00`, timezone: "America/Chicago", text, attachments: [{ clientId: file, kind: "video", mimeType: "video/webm", byteSize: bytes.length }] });
+  await page.evaluate(async ({ file, bytes }) => { await fetch(`/api/media/${file}`, { method: "PUT", credentials: "include", headers: { "content-type": "application/octet-stream" }, body: Uint8Array.from(bytes) }); }, { file, bytes });
+};
+await withVideo("Theo on the drums", 18, film);
+await withVideo("Dana on the stairs", 19, [1, 2, 3, 4]);
+const files = [];
+page.on("request", (request) => { if (/\/api\/media\/.+\/file/.test(request.url())) files.push(request.url()); });
+await page.setViewportSize({ width: 430, height: 1500 });
+await page.goto(`${base}/day/${SONG}`, { waitUntil: "networkidle" });
+const play = button("Play video");
+say("a video on a note can be played, and is not fetched before that", await until(async () => (await play.count()) === 2, 30) && files.length === 0, `${await play.count()} to play, ${files.length} fetched`);
+await play.first().click();
+const player = page.locator("video");
+say("it plays right there", await until(async () => (await player.count()) === 1 && (await player.evaluate((its) => its.currentTime > 0 && its.videoWidth === 640))));
+const { x, width } = await player.boundingBox();
+say("no wider than its card", x + width <= 430 - 34, `${x} to ${x + width}`);
+await shot("notes-video");
+await play.first().click();
+say("one that the browser cannot play says so, and what to do", await seen("This browser could not play the video. Try again, or watch it in another browser or in the app on a phone.", true) && (await play.count()) === 1 && (await player.count()) === 1);
+await shot("notes-video-problem");
+
 // ── Left open past midnight ────────────────────────────────────────────────
 const LATE = "2026-03-04";
 const halfAMinuteBefore = new Date(`${LATE}T23:59:30-06:00`);

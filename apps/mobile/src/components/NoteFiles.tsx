@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { space, type Theme, useTheme } from "@/lib/theme";
 import { type FileSource, PictureViewer } from "./PictureViewer";
+import { VideoPlayer } from "./VideoPlayer";
 
 export interface NoteFile {
   key: string;
   kind: "photo" | "video" | "audio";
+  mimeType: string;
   durationMs: number | null;
   /** Null while the file is on neither the phone nor the server in a form that can be shown. */
   source: FileSource | null;
@@ -18,7 +20,7 @@ function clock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-/** The photos and recordings attached to one note. */
+/** The photos, recordings and videos attached to one note. */
 export function NoteFiles({ files }: { files: NoteFile[] }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
@@ -62,9 +64,7 @@ export function NoteFiles({ files }: { files: NoteFile[] }) {
             file.kind === "audio" ? (
               <Voice key={file.key} file={file} theme={theme} />
             ) : (
-              <Text key={file.key} style={styles.chip}>
-                Video
-              </Text>
+              <Video key={file.key} file={file} theme={theme} />
             ),
           )}
         </View>
@@ -87,6 +87,33 @@ function Voice({ file, theme }: { file: NoteFile; theme: Theme }) {
     <Pressable onPress={() => setOpen(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Play voice note, ${length}`}>
       <Text style={[styles.chip, styles.play]}>Play voice {length}</Text>
     </Pressable>
+  );
+}
+
+/** Made when asked for, like the player of a recording. When it cannot show the video it closes and says why. */
+function Video({ file, theme }: { file: NoteFile; theme: Theme }) {
+  const styles = makeStyles(theme);
+  const [open, setOpen] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function close(why: string | null) {
+    setProblem(why);
+    setOpen(false);
+  }
+
+  if (!file.source) return <Text style={styles.chip}>Video</Text>;
+  if (open) return <VideoPlayer source={file.source} mimeType={file.mimeType} onClose={close} />;
+  return (
+    <>
+      <Pressable onPress={() => setOpen(true)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Play video">
+        <Text style={[styles.chip, styles.play]}>Play video</Text>
+      </Pressable>
+      {problem ? (
+        <Text style={styles.problem} accessibilityRole="alert">
+          {problem}
+        </Text>
+      ) : null}
+    </>
   );
 }
 
@@ -144,5 +171,6 @@ function makeStyles(theme: Theme) {
       fontVariant: ["tabular-nums"],
     },
     play: { color: theme.accent, fontWeight: "600" },
+    problem: { width: "100%", color: theme.danger, fontSize: 15, lineHeight: 21 },
   });
 }

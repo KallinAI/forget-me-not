@@ -15,25 +15,28 @@ import { BASE_URL, type TestContext } from "./helpers.ts";
 
 const APP = fileURLToPath(new URL("../../mobile/src/", import.meta.url));
 
-/** The store with everything of the app that it uses, except what only a phone has. */
-const code = build({
-  entryPoints: [join(APP, "capture/queue.native.ts")],
-  bundle: true,
-  write: false,
-  format: "cjs",
-  platform: "node",
-  target: "node24",
-  plugins: [
-    {
-      name: "phone",
-      setup(its) {
-        its.onResolve({ filter: /^(\.|@\/lib)\/(auth|config)$/ }, ({ path }) => ({ path: `@/lib/${path.split("/").at(-1)}`, external: true }));
-        its.onResolve({ filter: /^@\// }, ({ path }) => ({ path: join(APP, `${path.slice(2)}.ts`) }));
-        its.onResolve({ filter: /^(expo|react-native)/ }, ({ path }) => ({ path, external: true }));
+/** A file of the app with everything of the app that it uses, except what only a phone has. */
+export const fromTheApp = (file: string): Promise<string> =>
+  build({
+    entryPoints: [join(APP, file)],
+    bundle: true,
+    write: false,
+    format: "cjs",
+    platform: "node",
+    target: "node24",
+    plugins: [
+      {
+        name: "phone",
+        setup(its) {
+          its.onResolve({ filter: /^(\.|@\/lib)\/(auth|config)$/ }, ({ path }) => ({ path: `@/lib/${path.split("/").at(-1)}`, external: true }));
+          its.onResolve({ filter: /^@\// }, ({ path }) => ({ path: join(APP, `${path.slice(2)}.ts`) }));
+          its.onResolve({ filter: /^(expo|react-native)/ }, ({ path }) => ({ path, external: true }));
+        },
       },
-    },
-  ],
-}).then(({ outputFiles }) => outputFiles[0]?.text ?? "");
+    ],
+  }).then(({ outputFiles }) => outputFiles[0]?.text ?? "");
+
+const code = fromTheApp("capture/queue.native.ts");
 
 interface Kept {
   bytes: Buffer;
