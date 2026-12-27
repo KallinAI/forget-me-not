@@ -11,6 +11,7 @@ import { queuePhotos } from "../connect/queue.ts";
 import type { Db } from "../db/client.ts";
 import { things } from "../db/schema.ts";
 import { logSince } from "../days.ts";
+import { faultOf } from "../faults.ts";
 import { photosTakenOff } from "../photosOff.ts";
 import { called, daysKnown } from "./known.ts";
 
@@ -40,7 +41,7 @@ export async function readPhotoHistory(db: Db, connect: Connect, ownerId: string
     const photos = all.filter(({ id }) => !off.has(id));
     const albums = await immich.albums(key, userId);
     // Whatever goes wrong with the groups to write about, who and where can still come in.
-    await queuePhotos(db, connect, ownerId, { userId, photos, albums }).catch((error: unknown) => console.error("Old photos could not be put into groups:", error));
+    await queuePhotos(db, connect, ownerId, { userId, photos, albums }).catch((error: unknown) => console.error(`Old photos could not be put into groups: ${faultOf(error)}`));
     return photos;
   });
 }

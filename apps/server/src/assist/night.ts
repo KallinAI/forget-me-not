@@ -11,7 +11,7 @@ import { lookAround, RECENT_DAYS } from "./around.ts";
 import { answerFromDay } from "./clarify.ts";
 import { keepDoubts } from "./doubts.ts";
 import { joinEntries } from "./join.ts";
-import { type Assistant, AssistantProblem } from "./provider.ts";
+import { type Assistant, AssistantProblem, whyNot } from "./provider.ts";
 import { type Told, whichTogether } from "./together.ts";
 
 /**
@@ -248,7 +248,7 @@ export function startNights(options: { db: Db; assistant: Assistant; connect: Co
         if (!(await work(ownerId, day))) left.add(ownerId);
       } catch (error) {
         failed.set(key, (failed.get(key) ?? 0) + 1);
-        log(`A day could not be ${what}: ${error instanceof Error ? error.message : String(error)}`);
+        log(`A day could not be ${what}: ${whyNot(error)}`);
       }
     }
   }
@@ -272,7 +272,7 @@ export function startNights(options: { db: Db; assistant: Assistant; connect: Co
 
   const start = () => {
     running ??= look()
-      .catch((error) => log(`Looking for days to go over failed: ${error instanceof Error ? error.message : String(error)}`))
+      .catch((error) => log(`Looking for days to go over failed: ${whyNot(error)}`))
       .finally(() => (running = null));
     return running;
   };

@@ -5,7 +5,7 @@ import { decisions } from "./assist/clarify.ts";
 import { readDetails, tieDetails, withDetails } from "./assist/details.ts";
 import { knownThings, tagsInUse } from "./assist/known.ts";
 import { type KnownThing, resolveName, words } from "./assist/match.ts";
-import { askingWhile, type Assistant, AssistantProblem, NoLongerThere } from "./assist/provider.ts";
+import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, whyNot } from "./assist/provider.ts";
 import { isOver, whichFit } from "./assist/tagging.ts";
 import type { Db, DbOrTx } from "./db/client.ts";
 import { entries, entryLinks, tagLooks, tags, things } from "./db/schema.ts";
@@ -157,8 +157,7 @@ export async function lookNext(db: Db, assistant: Assistant): Promise<"nothing" 
     }
   } catch (error) {
     if (error instanceof AssistantProblem && error.away) return "away";
-    // Never what the entry says.
-    if (!(error instanceof NoLongerThere)) console.error("an older entry could not be held against a tag:", error instanceof AssistantProblem ? (error.detail ?? error.message) : error);
+    if (!(error instanceof NoLongerThere)) console.error(`an older entry could not be held against a tag: ${whyNot(error)}`);
   }
   for (const { id, name, about } of asked) {
     const says = fitting.get(name)?.map(({ tag: _, ...said }) => said);

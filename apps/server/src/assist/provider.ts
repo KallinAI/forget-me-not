@@ -1,5 +1,6 @@
 import { askedOfTag, askedReading, extractedList, extractedNote, extraction, fittingTags, listedNames, mainThings, namedInNote, noteAbout, notedTags, notesTogether, saidCompany, saidDetails, saidFound, saidOfEach, saidWhen, saidWho, wishExtraction } from "@forget-me-not/schema";
 import type { ModelSettings } from "../env.ts";
+import { faultOf } from "../faults.ts";
 import { anthropicAssistant } from "./anthropic.ts";
 import { openAiStyleAssistant } from "./openai.ts";
 
@@ -91,7 +92,8 @@ export type Trouble = "key" | "credit" | "model" | "busy" | "away";
 
 /**
  * A failure to pass on to the person. `message` is plain words fit to show;
- * `detail` is for the server log. `invalid` marks a reply that came back but
+ * `detail` is for the server log, so nothing of what was asked may be in it, and
+ * what a service says about it may repeat that. `invalid` marks a reply that came back but
  * was not usable, which is worth asking for once more. `away` marks a service
  * that could not be asked at all, which says nothing about what was asked, and
  * `trouble` says why.
@@ -109,6 +111,9 @@ export class AssistantProblem extends Error {
     this.away = this.trouble !== null;
   }
 }
+
+/** Why something could not be asked, for the server's log. Never what it was about. */
+export const whyNot = (error: unknown): string => (error instanceof AssistantProblem ? (error.detail ?? error.message) : faultOf(error));
 
 /** Thrown in place of a request about something that was deleted, or says something else by now. */
 export class NoLongerThere extends Error {}

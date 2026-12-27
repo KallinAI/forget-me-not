@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { media } from "./db/schema.ts";
 import type { Env } from "./env.ts";
+import { faultOf, kindOf } from "./faults.ts";
 import { wordsChanged } from "./placing.ts";
 
 /**
@@ -66,20 +67,21 @@ export function createTranscriber(env: Env): Transcriber | null {
         throw new SpeechServiceDown(`could not reach the speech service: ${reason(error)}`);
       }
 
+      // What it says is not repeated anywhere: that could be the words of the recording.
       const body = await response.text().catch(() => "");
       if (response.status === 400 || response.status === 415 || response.status === 422) {
-        throw new RecordingRejected(`the speech service refused the recording (${response.status}): ${body.slice(0, 300)}`);
+        throw new RecordingRejected(`the speech service refused the recording (${response.status})`);
       }
       // Anything else that is not a success (busy, starting up, wrong key, model missing) is the service's state, not the recording's.
       if (!response.ok) {
-        throw new SpeechServiceDown(`the speech service answered ${response.status}: ${body.slice(0, 300)}`);
+        throw new SpeechServiceDown(`the speech service answered ${response.status}`);
       }
 
       let text: unknown;
       try {
         text = (JSON.parse(body) as { text?: unknown }).text;
       } catch {
-        throw new SpeechServiceDown(`the speech service sent something unreadable: ${body.slice(0, 120)}`);
+        throw new SpeechServiceDown("the speech service sent something unreadable");
       }
       if (typeof text !== "string") throw new SpeechServiceDown("the speech service answered without any text field");
       return text;
@@ -159,7 +161,7 @@ export async function transcribeNext(
     });
     return "done";
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = error instanceof RecordingRejected || error instanceof SpeechServiceDown ? error.message : kindOf(error);
     if (error instanceof RecordingRejected) {
       const attempts = row.transcript_attempts + 1;
       const givenUp = attempts >= MAX_REJECTIONS;
@@ -248,7 +250,7 @@ export function startTranscriptionWorker(options: {
       return;
     }
     running = drain()
-      .catch((error) => log(`Transcription check failed: ${error instanceof Error ? error.message : String(error)}`))
+      .catch((error) => log(`Transcription check failed: ${faultOf(error)}`))
       .finally(() => {
         running = null;
         if (again) {

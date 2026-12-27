@@ -12,7 +12,7 @@ import { asGuessed, asSaid, isLeftOut, learnWho, namesBefore, withGuesses } from
 import { knownThings, namesInLog } from "./known.ts";
 import { type BuiltLink, buildLinks, type KnownThing, nameKey } from "./match.ts";
 import { isNamedIn, mentionParts } from "./mentioned.ts";
-import { askingWhile, type Assistant, AssistantProblem, NoLongerThere } from "./provider.ts";
+import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, whyNot } from "./provider.ts";
 import { namedByPhotos } from "./withPhotos.ts";
 
 /**
@@ -148,8 +148,8 @@ export async function nameNext(db: Db, assistant: Assistant): Promise<"nothing" 
   } catch (error) {
     if (error instanceof NoLongerThere) return "done";
     if (error instanceof AssistantProblem && error.away) return "away";
-    // It stays the way it is. What is written down about that is never what the note says.
-    console.error("everybody in an earlier note could not be looked for:", error instanceof AssistantProblem ? (error.detail ?? error.message) : error instanceof SaveProblem ? `refused with ${error.status}` : error);
+    // It stays the way it is.
+    console.error(`everybody in an earlier note could not be looked for: ${error instanceof SaveProblem ? `refused with ${error.status}` : whyNot(error)}`);
     await finish(db);
   }
   return "done";

@@ -9,6 +9,7 @@ import { ImmichProblem } from "../connect/immich.ts";
 import type { Db } from "../db/client.ts";
 import { shares } from "../db/schema.ts";
 import type { Env } from "../env.ts";
+import { faultOf } from "../faults.ts";
 import { SaveProblem } from "../things.ts";
 import { lookAt } from "./entries.ts";
 import { type PagePicture, writePage } from "./page.ts";
@@ -234,7 +235,7 @@ export function createShares({
     } catch (error) {
       if (error instanceof Dropped) return;
       const known = error instanceof ImmichProblem ? FROM_IMMICH[error.reason] : error instanceof SaveProblem ? error.message : null;
-      if (!known) log(`A page to share could not be made: ${reasonOf(error)}`);
+      if (!known) log(`A page to share could not be made: ${faultOf(error)}`);
       await db.update(shares).set({ makingSince: null, problem: known ?? BROKEN }).where(stillWanted);
     } finally {
       if (making.get(id)?.since === since) making.delete(id);
@@ -289,7 +290,7 @@ export function createShares({
         .returning();
       if (!row) throw new SaveProblem(404, "There is no such page.");
       making.set(id, { since, page, done: 0, of: 0 });
-      queue = queue.then(() => make(ownerId, id, since)).catch((error: unknown) => log(`A page to share could not be made: ${reasonOf(error)}`));
+      queue = queue.then(() => make(ownerId, id, since)).catch((error: unknown) => log(`A page to share could not be made: ${faultOf(error)}`));
       return toDTO(row);
     },
 
@@ -320,7 +321,7 @@ export function createShares({
       await rm(work, { recursive: true, force: true });
       await db.update(shares).set({ makingSince: null, problem: INTERRUPTED }).where(isNotNull(shares.makingSince));
       await sweep();
-      timer = setInterval(() => void sweep().catch((error: unknown) => log(`Shared pages could not be looked through: ${reasonOf(error)}`)), SWEEP_EVERY_MS);
+      timer = setInterval(() => void sweep().catch((error: unknown) => log(`Shared pages could not be looked through: ${faultOf(error)}`)), SWEEP_EVERY_MS);
       timer.unref();
     },
 
@@ -337,8 +338,6 @@ export function createShares({
     },
   };
 }
-
-const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** What a page has on it, once for each photo even when two entries have the same one. */
 const photosOf = (page: SharedPage): SharePhoto[] => [...new Map(page.days.flatMap(({ parts }) => parts.flatMap(({ photos }) => photos)).map((photo) => [photo.id, photo])).values()];

@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { isOneWord, kindOf } from "../faults.ts";
 import { type Assistant, AssistantProblem, SHAPES, SORRY } from "./provider.ts";
 
 /** A day is short. A reply that takes longer than this is not coming. */
@@ -40,7 +41,7 @@ export function anthropicAssistant(options: { apiKey: string; model: string; bas
           output_config: { effort: request.shape === "day" ? "medium" : "low", format: formats[request.shape] },
         });
       } catch (error) {
-        throw problemFrom(error);
+        throw problemFrom(error, options.model);
       }
 
       if (response.stop_reason === "refusal") {
@@ -90,29 +91,30 @@ const isOutOfCredit = ({ status, errorCode, message }: InstanceType<typeof Anthr
   status === 402 || errorCode === "enforced_spend_limit_reached" || (status === 400 && NO_CREDIT.test(message));
 
 /** Whatever has nothing to do with what was asked is `away`: the key, the account, the model's name, the connection. */
-function problemFrom(error: unknown): AssistantProblem {
+function problemFrom(error: unknown, model: string): AssistantProblem {
+  // Which sort of problem it is, and never the sentence about it, which can repeat a part of what was asked.
+  const names = error instanceof Anthropic.APIError && error.status ? [error.status, ...[error.type, error.errorCode, error.requestID].filter(isOneWord)] : [kindOf(error)];
+  const detail = `${model}: ${names.join(" ")}`;
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-    return new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail: error.message, away: "key" });
+    return new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail, away: "key" });
   }
   if (error instanceof Anthropic.APIError && isOutOfCredit(error)) {
-    return new AssistantProblem("The assistant's account has no credit left, or has reached its spending limit.", { detail: error.message, away: "credit" });
+    return new AssistantProblem("The assistant's account has no credit left, or has reached its spending limit.", { detail, away: "credit" });
   }
   if (error instanceof Anthropic.NotFoundError) {
-    return new AssistantProblem("The assistant's model was not found. Its name needs to be put right on the server.", { detail: error.message, away: "model" });
+    return new AssistantProblem("The assistant's model was not found. Its name needs to be put right on the server.", { detail, away: "model" });
   }
   if (error instanceof Anthropic.RateLimitError) {
-    return new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail: error.message, away: "busy" });
+    return new AssistantProblem("The assistant is busy right now. Try again in a minute.", { detail, away: "busy" });
   }
   if (error instanceof Anthropic.BadRequestError) {
-    return new AssistantProblem("The assistant could not take this request. The server log says why.", { detail: error.message });
+    return new AssistantProblem("The assistant could not take this request. The server log says why.", { detail });
   }
   if (error instanceof Anthropic.APIConnectionError) {
-    return new AssistantProblem("The server could not reach the assistant. Try again in a moment.", { detail: error.message, away: true });
+    return new AssistantProblem("The server could not reach the assistant. Try again in a moment.", { detail, away: true });
   }
   if (error instanceof Anthropic.APIError) {
-    return new AssistantProblem("The assistant had a problem on its side. Try again in a moment.", { detail: error.message, away: true });
+    return new AssistantProblem("The assistant had a problem on its side. Try again in a moment.", { detail, away: true });
   }
-  return new AssistantProblem("Something went wrong while asking the assistant. Please try again.", {
-    detail: error instanceof Error ? error.message : String(error),
-  });
+  return new AssistantProblem("Something went wrong while asking the assistant. Please try again.", { detail });
 }

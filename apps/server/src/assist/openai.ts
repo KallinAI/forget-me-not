@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isOneWord, kindOf } from "../faults.ts";
 import { type Assistant, AssistantProblem, SHAPES, SORRY } from "./provider.ts";
 
 /** A local model can be slow to load. Still, past this the reply is not coming. */
@@ -46,18 +47,16 @@ export function openAiStyleAssistant(options: { url: string; model: string; apiK
           signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
         });
       } catch (error) {
-        throw new AssistantProblem("The server could not reach the assistant. Try again in a moment.", {
-          detail: error instanceof Error ? error.message : String(error),
-          away: true,
-        });
+        throw new AssistantProblem("The server could not reach the assistant. Try again in a moment.", { detail: kindOf(error), away: true });
       }
       if (!response.ok) {
-        const detail = `${response.status} ${(await response.text().catch(() => "")).slice(0, 500)}`;
+        const said = await response.text().catch(() => "");
+        const detail = `${options.model}: ${[response.status, ...namesIn(said)].join(" ")}`;
         if (response.status === 401 || response.status === 403) {
           throw new AssistantProblem("The assistant's key was turned down. It needs to be set again on the server.", { detail, away: "key" });
         }
         // OpenAI says so with the same number as when it is asked too often.
-        if (response.status === 402 || (response.status === 429 && /insufficient_quota/.test(detail))) {
+        if (response.status === 402 || (response.status === 429 && /insufficient_quota/.test(said))) {
           throw new AssistantProblem("The assistant's account has no credit left, or has reached its spending limit.", { detail, away: "credit" });
         }
         if (response.status === 404) {
@@ -77,9 +76,8 @@ export function openAiStyleAssistant(options: { url: string; model: string; apiK
       const reply = (await response.json().catch(() => null)) as ChatReply | null;
       const choice = reply?.choices?.[0];
       if (choice?.message?.refusal) {
-        throw new AssistantProblem(SORRY[request.shape].declined, {
-          detail: `refusal: ${choice.message.refusal.slice(0, 200)}`,
-        });
+        // Its words are left out, since they can have yours in them.
+        throw new AssistantProblem(SORRY[request.shape].declined, { detail: `${options.model} declined` });
       }
       if (choice?.finish_reason === "length") {
         throw new AssistantProblem(SORRY[request.shape].tooMuch, {
@@ -102,6 +100,16 @@ export function openAiStyleAssistant(options: { url: string; model: string; apiK
       return { value, model: reply?.model ?? null, usage: reply?.usage ?? null };
     },
   };
+}
+
+/** What the service calls the problem, such as "context_length_exceeded". Its sentences are left out: some repeat what they were asked. */
+function namesIn(said: string): string[] {
+  try {
+    const { error } = JSON.parse(said) as { error?: { type?: unknown; code?: unknown } | null };
+    return [...new Set([error?.type, error?.code].filter(isOneWord))];
+  } catch {
+    return [];
+  }
 }
 
 /** Some models wrap their JSON in a code fence however they are asked. */

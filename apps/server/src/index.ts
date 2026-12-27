@@ -8,12 +8,19 @@ import { readAdded, readByHand } from "./byHand.ts";
 import { createConnect } from "./connect/connections.ts";
 import { createDb, runMigrations } from "./db/client.ts";
 import { loadEnv } from "./env.ts";
+import { faultOf } from "./faults.ts";
 import { createLookup } from "./lookup/lookup.ts";
 import { createMailer } from "./mail.ts";
 import { placeTold } from "./notes.ts";
 import { placeWaiting } from "./placing.ts";
 import { createShares } from "./share/shares.ts";
 import { createTranscriber, startTranscriptionWorker } from "./transcribe.ts";
+
+// What nobody dealt with ends the server, as it would without this, and it is started again. Only then all of the error would be printed.
+process.on("uncaughtException", (error) => {
+  console.error(`The server cannot go on: ${faultOf(error)}`);
+  process.exit(1);
+});
 
 const env = loadEnv();
 const { db, pool } = createDb(env.DATABASE_URL);

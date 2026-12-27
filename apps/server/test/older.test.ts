@@ -329,7 +329,7 @@ describe("The look itself", () => {
     const stuck = await meant("kites", "kites we flew", { details });
     expect(stuck).toMatchObject({ seen: 2, lookedAt: null });
     // What went wrong is in the server's log, and what the entry says is not.
-    expect(errors.mock.calls).toEqual([["an older entry could not be held against a tag:", "declined"]]);
+    expect(errors.mock.calls).toEqual([["an older entry could not be held against a tag: declined"]]);
     errors.mockRestore();
     // It is no question before the assistant is through.
     expect((await get<QuestionQueueDTO>("/api/questions")).older.map(({ tag }) => tag)).not.toContain("kites");

@@ -3,6 +3,7 @@ import { and, asc, eq, ne, notInArray, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client.ts";
 import { asked, type AskedAbout, entryLinks, notes } from "../db/schema.ts";
 import { saveEntry } from "../entries.ts";
+import { faultOf, kindOf } from "../faults.ts";
 import { lookNext } from "../older.ts";
 import { dropEntries, dropUnused, entriesOfNote, namedInAnswers, partOf, thingsIn, typedIn, wordsOfNote } from "../placing.ts";
 import { isBehind, isTakenOff, shownIn } from "../shown.ts";
@@ -336,12 +337,12 @@ export async function readNext(db: Db, assistant: Assistant, now: Date = new Dat
     return "done";
   } catch (error) {
     if (error instanceof NoLongerThere) return "done";
-    const message = error instanceof AssistantProblem ? (error.detail ?? error.message) : error instanceof Error ? error.message : String(error);
+    const message = error instanceof AssistantProblem ? (error.detail ?? error.message) : error instanceof SaveProblem ? `refused with ${error.status}` : kindOf(error);
     if (error instanceof AssistantProblem && error.away) {
       await db.update(notes).set({ readNextAt: new Date(now.getTime() + 60_000), readError: message }).where(waiting);
       return "away";
     }
-    if (!(error instanceof AssistantProblem || error instanceof SaveProblem)) console.error("a note could not be filled in:", error);
+    if (!(error instanceof AssistantProblem || error instanceof SaveProblem)) console.error(`a note could not be filled in: ${faultOf(error)}`);
     const attempts = note.readAttempts + 1;
     await db
       .update(notes)
@@ -435,7 +436,7 @@ export function startNoteReader(options: { db: Db; assistant: Assistant; everyMs
       return;
     }
     running = drain()
-      .catch((error) => log(`Looking for notes to fill in failed: ${error instanceof Error ? error.message : String(error)}`))
+      .catch((error) => log(`Looking for notes to fill in failed: ${faultOf(error)}`))
       .finally(() => {
         running = null;
         if (again) {

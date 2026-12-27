@@ -7,6 +7,7 @@ import { magicLink } from "better-auth/plugins/magic-link";
 import type { Db } from "./db/client.ts";
 import * as schema from "./db/schema.ts";
 import { type Env, trustedOrigins } from "./env.ts";
+import { faultOf } from "./faults.ts";
 import { type Mailer, SendThrottle } from "./mail.ts";
 import { findUserByEmail } from "./users.ts";
 
@@ -59,6 +60,13 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
         log(`Too many login emails were asked for ${email}. Not sending another for a while.`);
         return ctx.json(answer);
       }),
+    },
+    // By itself it prints whole errors, with the login that was being saved. This way they go to the app's own `onError`.
+    onAPIError: { throw: true },
+    // And what it has to say is cut short, since a stranger may have sent the words in it.
+    logger: {
+      log: (level, ...said: unknown[]) =>
+        console[level === "error" ? "error" : "warn"](`login: ${said.flatMap((one) => (one instanceof Error ? [faultOf(one)] : typeof one === "string" ? [one.slice(0, 200)] : [])).join(" ")}`),
     },
     session: { expiresIn: 90 * DAY, updateAge: DAY },
     // The login endpoints are reachable from the internet, so each address gets few tries.

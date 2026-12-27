@@ -1,3 +1,4 @@
+import { faultOf } from "../faults.ts";
 import { type ImmichPhoto, ImmichProblem } from "./immich.ts";
 
 /**
@@ -46,7 +47,7 @@ export function createLibraries(): Libraries {
       })
         .then((all) => finish({ state: "ready", read: library.read, photos: all }))
         .catch((error: unknown) => {
-          if (!(error instanceof ImmichProblem)) console.error("Reading a photo library failed:", error);
+          if (!(error instanceof ImmichProblem)) console.error(`Reading a photo library failed: ${faultOf(error)}`);
           finish({ state: "problem", read: library.read, problem: error instanceof ImmichProblem ? error.message : "Your photos could not be read. Try again." });
         });
     },

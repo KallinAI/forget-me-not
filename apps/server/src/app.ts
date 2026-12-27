@@ -52,6 +52,8 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
+import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { answerAsked as answerFromLog } from "./answer.ts";
@@ -83,6 +85,7 @@ import { confirmEntry, deleteEntry } from "./entries.ts";
 import { type Env, trustedOrigins } from "./env.ts";
 import { collectLog } from "./export/log.ts";
 import { zipOf } from "./export/zip.ts";
+import { faultOf } from "./faults.ts";
 import { HOLIDAYS_AHEAD, lastHolidays } from "./holidays.ts";
 import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
@@ -162,6 +165,13 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
     const parsed = await photoRecords(db, connect, c.get("user").id, body.data.choices, decisions);
     return parsed ? { parsed, decisions, filename: undefined } : { problem: "Your photos are not at hand any more. Look through them again.", status: 409 as const };
   }
+
+  // Without this, all of the error is logged, and one of the database's has everything in it that was being saved or looked for.
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) return error.getResponse();
+    console.error(`${c.req.method} ${routePath(c)}: ${faultOf(error)}`);
+    return c.text("Internal Server Error", 500);
+  });
 
   // Browser protections for a page that is on the internet: no framing by other sites,
   // no guessing of file types, HTTPS only once seen over HTTPS.

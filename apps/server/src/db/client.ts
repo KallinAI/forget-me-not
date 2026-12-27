@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { kindOf } from "../faults.ts";
 import * as schema from "./schema.ts";
 
 export type Db = ReturnType<typeof createDb>["db"];
@@ -12,6 +13,8 @@ export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export function createDb(databaseUrl: string) {
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 });
+  // One that was not in use, as when Postgres is started again. The next query opens a new one.
+  pool.on("error", (error) => console.error(`A connection to the database was lost: ${kindOf(error)}`));
   const db = drizzle({ client: pool, schema });
   return { pool, db };
 }
