@@ -178,3 +178,4 @@ say("an address with days that do not exist shows the log", (await seen("Evening
 say(`no errors in the browser${errors.length ? ": " + errors[0] : ""}`, errors.length === 0);
 await browser.close();
 console.log(failed ? `${failed} failed` : "all ok");
+process.exit(failed ? 1 : 0);

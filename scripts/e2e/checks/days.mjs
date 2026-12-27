@@ -181,3 +181,4 @@ const real = errors.filter((e) => !/502|409|Bad Gateway|Conflict/.test(e));
 say("no errors in the page", real.length === 0, real.slice(0, 3).join(" | "));
 console.log(failed === 0 ? "all ok" : `${failed} failed`);
 await browser.close();
+process.exit(failed ? 1 : 0);

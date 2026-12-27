@@ -83,7 +83,8 @@ await page.waitForTimeout(500);
 
 await button("Dates and tags").click();
 await button("2021").click();
-await visible("December 2021").waitFor();
+// Until the answer is there the page keeps the list it had, which ends in March 2021.
+await visible("February 2021").waitFor();
 await shot("124-year", { fullPage: false });
 const walks = () => page.getByText(/^Morning walk \d+$/).filter({ visible: true }).count();
 const atFirst = await walks();
@@ -127,3 +128,4 @@ say("nothing sticks out sideways on a narrow screen", await page.evaluate(() => 
 say(`no errors in the browser${errors.length ? ": " + errors[0] : ""}`, errors.length === 0);
 await browser.close();
 console.log(failed ? `${failed} failed` : "all ok");
+process.exit(failed ? 1 : 0);

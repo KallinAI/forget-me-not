@@ -162,3 +162,4 @@ say("no page errors", errors.length === 0);
 if (errors.length) console.log(errors);
 await browser.close();
 console.log(failed ? `${failed} failed` : "all ok");
+process.exit(failed ? 1 : 0);
