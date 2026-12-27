@@ -130,6 +130,13 @@ type Vars = { Variables: { user: MeDTO } };
 
 const anId = z.uuid().toLowerCase();
 
+/** Turns down whatever is larger, before it is read into memory. */
+const upTo = (megabytes: number) => bodyLimit({ maxSize: megabytes * 1024 * 1024, onError: (c) => c.json({ error: "That is more than can be sent at once." }, 413) });
+/** As many characters as an import may have, each of them as long as it can be. */
+const IMPORTS = upTo(115);
+/** The most that anything else comes to: a page to share with all the words it may have, or what you say about hundreds of trips. */
+const EVERYTHING_ELSE = upTo(20);
+
 /** Passes a refusal on to the app in its own words. Anything else is a fault, and is not dealt with here. */
 function refused(c: Context, error: unknown) {
   if (!(error instanceof SaveProblem)) throw error;
@@ -196,6 +203,8 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
 
   const api = new Hono<Vars>()
     .use(requireUser)
+    // The files of notes have a limit of their own, and go to the disk as they come.
+    .use((c, next) => (c.req.path.startsWith("/api/media/") ? next() : c.req.path.startsWith("/api/imports") ? IMPORTS(c, next) : EVERYTHING_ELSE(c, next)))
     .get("/me", (c) => c.json(c.get("user")))
     .get("/things", async (c) => {
       const query = z.object({ kind: thingKind.optional() }).safeParse(c.req.query());
