@@ -101,6 +101,18 @@ describe("reading a part of an old note", () => {
     for (const name of ["Sam", "Sam Okafor"]) expect(said(await read("Lunch with Sam", [form("Lunch with Sam", { people: [name], how: "in_person" })]))).toEqual(["with Sam in_person"]);
   });
 
+  it("has somebody once, by the whole name the note gives them, when the model says less of it", async () => {
+    const pie = async (text: string, ...people: string[]) => said(await read(text, [form("Pie", { people, how: "in_person" })]));
+    expect(await pie("pie with Dana Whitfield", "Dana")).toEqual(["with Dana Whitfield in_person"]);
+    expect(await pie("pie with Dana Whitfield. Dana paid", "Dana")).toEqual(["with Dana Whitfield in_person"]);
+    expect(await pie("pie with Dana Whitfield", "Dana", "Dana Whitfield")).toEqual(["with Dana Whitfield in_person"]);
+    // By itself the first name could be either of the two.
+    expect(await pie("pie with Sam Reyes", "Sam")).toEqual(["with Sam Reyes in_person"]);
+    // Two who are named are two.
+    expect(await pie("pie with Sam Reyes and Sam", "Sam Reyes", "Sam")).toEqual(["with Sam Reyes in_person", "with Sam in_person"]);
+    expect(await pie("pie with Dana and Dana Brandt", "Dana", "Dana Brandt")).toEqual(["with Dana Whitfield in_person", "with Dana Brandt in_person"]);
+  });
+
   it("does not lose a word when it makes several entries of one", async () => {
     const text = "Called Grandma, she's fine.\nLong walk by the river, cold.\nFinished Dune. Slow start, great end.";
     const entries = await read(text, [

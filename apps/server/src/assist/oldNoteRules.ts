@@ -618,6 +618,14 @@ function asItStands(name: string, told: string, log: LogNames): string {
   return new RegExp(`(?<![\\p{L}\\p{N}])${literally(first)}(?:,\\s+\\p{Lu}\\p{L}+)*,?\\s+(?:and|&)\\s+\\p{Lu}[\\p{L}'’-]+\\s+${literally(last)}(?![\\p{L}\\p{N}])`, "iu").test(told) ? first : name;
 }
 
+/** Whether the model says less of a name than the note has: "Nell" for "pie with Nell Brandt". One who also stands there as only Nell is the same as long as you know no other. */
+function isLessOf(short: string, name: string, told: string, log: LogNames): boolean {
+  const its = words(name);
+  if (words(short).length >= its.length || !words(short).every((word) => its.includes(word))) return false;
+  const [mine, ...others] = meant(short, log.people);
+  return standsIn(told.replace(new RegExp(literally(name), "giu"), " "), short).length === 0 || (mine !== undefined && others.length === 0 && meant(name, log.people).includes(mine));
+}
+
 /** The filled-in form as entries like those of a day, so that the rules for those go over them too. `isAll` says that these are all there will be. For a long note they are not: more is asked about, so what only stands there in passing is left to that, and a rating waits until everything it may be of is there. */
 export function entriesOf({ entries }: ExtractedNote, told: string, log: LogNames, isAll = true): ExtractedEntry[] {
   // Nobody in a dream was there. A long note goes on to other things.
@@ -637,7 +645,8 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
     const hosts = place ? homeOf(place.name, log) : [];
     const isOut = entry.place !== null || entry.ate.length + entry.drank.length > 0;
     const people = [...entry.people.flatMap((names) => names.split(/\s*(?:,|&|\+|\band\b)\s*/)), ...hosts].map((name) => asItStands(name.trim(), told, log)).filter(Boolean);
-    const [company, works] = [real([...new Set(people)].map((name) => ({ name }))), real(entry.works)];
+    const once = [...new Set(people)].filter((name, _, all) => !all.some((other) => isLessOf(name, other, told, log)));
+    const [company, works] = [real(once.map((name) => ({ name }))), real(entry.works)];
     const there = company.filter(({ name }) => !(isAll && (onlySpokenOf(name, told) || isTheirs(name, told))) && !isNobody(name, told, log) && !isWhereItWas(name, told, log));
     const done = works.map((work) => ({ ...work, what: seenOr(work.what, work.name, told, entry.place !== null) })).filter(({ name, what }) => isDone(name, told, named, what));
     // "Pizza" in "Pizza Palace" was not on the table, and neither were the kids.
@@ -691,7 +700,9 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
   const elsewhere = new Set(entries.flatMap(({ place, works }) => [...(place ? [place] : []), ...works]).flatMap(({ name }) => words(name)));
   for (const { name, wasThere } of seenIn(told, log)) {
     if (words(name).every((word) => there.has(word) || elsewhere.has(word)) || isCrowd(name) || isOnShow(name, told) || (isAll && onlySpokenOf(name, told))) continue;
-    left[0]?.links.unshift({ ...BLANK, role: "with", name, medium: mediumOf(name, told, null, wasThere) });
+    const same = left.flatMap(({ links }) => links).filter((link) => link.role === "with" && isLessOf(link.name, name, told, log));
+    for (const link of same) link.name = withCapitals(name);
+    if (same.length === 0) left[0]?.links.unshift({ ...BLANK, role: "with", name, medium: mediumOf(name, told, null, wasThere) });
     for (const word of words(name)) there.add(word);
   }
   return left;
