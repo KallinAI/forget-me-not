@@ -1,6 +1,6 @@
 import { isDay, type ListDTO, type ListItemDTO, type ListPageDTO, type PlaceData, type ThingDTO, UNKNOWN_DATE } from "@forget-me-not/schema";
 import { Link } from "expo-router";
-import { useState } from "react";
+import { type ComponentRef, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { api } from "@/lib/api";
 import { toNewThing } from "@/lib/draftThing";
@@ -58,6 +58,8 @@ export function ListItem(props: Props) {
   const done = onTick ? item.done : null;
   const provisional = item.against.length > 0;
   const about = aboutItem(item);
+  const whole = useRef<ComponentRef<typeof View>>(null);
+  const wasOpen = useRef(false);
   const words = (
     <View style={styles.words}>
       <Text style={done ? styles.nameDone : styles.name}>{thing.name}</Text>
@@ -69,7 +71,16 @@ export function ListItem(props: Props) {
   );
 
   return (
-    <View style={props.first ? styles.item : styles.itemDivided}>
+    <View
+      ref={whole}
+      // On one of the last lines the choices open below the end of the screen. When those of
+      // another line close at the same time, everything after it moves up, this one too.
+      onLayout={() => {
+        if (open && !wasOpen.current && whole.current) props.onGrow(whole.current, "nearby");
+        wasOpen.current = open;
+      }}
+      style={props.first ? styles.item : styles.itemDivided}
+    >
       <View style={styles.row}>
         {onTick ? (
           <Pressable

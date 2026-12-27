@@ -118,7 +118,7 @@ export function Placing(props: {
   const over = typeof question === "object" && question.with === null && (!other || answers >= most);
 
   return (
-    <View ref={part} style={over ? styles.over : styles.card} onLayout={() => (part.current ? props.onGrow?.(part.current, true) : undefined)}>
+    <View ref={part} style={over ? styles.over : styles.card} onLayout={() => (part.current ? props.onGrow?.(part.current, "anywhere") : undefined)}>
       {question === "found" ? (
         <>
           <Text style={styles.body}>

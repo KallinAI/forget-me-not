@@ -179,6 +179,19 @@ say("to the end", await until(async () => (await order()).at(-1) === "Avec"));
 await shot("161-moved");
 await button("Close the choices for Avec").click();
 
+// ── Choices that would open out of sight ───────────────────────
+const inSight = (name) => until(async () => { const its = await button(name).boundingBox(); return its !== null && its.y >= 0 && its.y + its.height <= page.viewportSize().height; });
+const wide = page.viewportSize();
+await page.setViewportSize({ width: 412, height: 640 });
+await page.mouse.move(200, 400);
+await page.mouse.wheel(0, 5000);
+await page.waitForTimeout(400);
+await button("Change Avec on this list").click();
+say("the choices of the last line come into sight", (await inSight("Take Avec off the list")) && (await inSight("Close the choices for Avec")));
+await shot("161-last-line", { fullPage: false });
+await page.setViewportSize(wide);
+await button("Close the choices for Avec").click();
+
 // ── The list itself ────────────────────────────────────────────
 await button("Change this list").click();
 await box("Name").fill("Places to eat");

@@ -1,13 +1,16 @@
 import { type ComponentRef, type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { Keyboard, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, Platform, type ScrollView, TextInput, useWindowDimensions, type View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { space } from "./theme";
 
 /**
  * Told which part of the page opened, grew or is being typed in, so that the
  * page can bring it out from behind the keyboard. `anywhere` is for what opens
  * far from where it was asked for, which a wide page has to scroll to as well.
+ * `nearby` is for what opens where you pressed: the page moves only as far as it
+ * takes to see all of that.
  */
-export type MakeRoom = (part: ComponentRef<typeof View>, anywhere?: boolean) => void;
+export type MakeRoom = (part: ComponentRef<typeof View>, opens?: "anywhere" | "nearby") => void;
 
 /** Wide enough to put things side by side, as on a desktop, where no keyboard covers the page. */
 export const WIDE_FROM = 960;
@@ -18,10 +21,22 @@ export const WIDE_FROM = 960;
  */
 export function useBringUp(scroller: RefObject<ComponentRef<typeof ScrollView> | null>): MakeRoom {
   const wide = useWindowDimensions().width >= WIDE_FROM;
-  return (part, anywhere = false) => {
+  const { bottom } = useSafeAreaInsets();
+  return (part, opens) => {
     const page = scroller.current?.getInnerViewRef();
-    if ((wide && !anywhere) || !page) return;
-    part.measureLayout(page, (_x, y) => scroller.current?.scrollTo({ y: Math.max(0, y - space.md), animated: true }));
+    if ((wide && !opens) || !page) return;
+    part.measureLayout(page, (_x, y, _width, its) => {
+      const start = Math.max(0, y - space.md);
+      if (opens !== "nearby") return scroller.current?.scrollTo({ y: start, animated: true });
+      // The phone's own bar lies over the end of the page, or the keyboard is there and has made the page smaller.
+      const end = y + its + space.md + (Keyboard.isVisible() ? 0 : bottom);
+      scroller.current?.getNativeScrollRef()?.measureInWindow((_left, top, _across, height) =>
+        page.measureInWindow((_from, above) => {
+          const to = Math.min(start, Math.max(top - above, end - height));
+          if (to !== top - above) scroller.current?.scrollTo({ y: to, animated: true });
+        }),
+      );
+    });
   };
 }
 

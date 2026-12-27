@@ -149,7 +149,7 @@ function Day({ date, userId }: { date: string; userId: string }) {
       onLayout={() => {
         if (!isNew.current || !editorPlace.current) return;
         isNew.current = false;
-        bringUp(editorPlace.current, true);
+        bringUp(editorPlace.current, "anywhere");
       }}
     >
       {things.data ? (
