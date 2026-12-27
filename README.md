@@ -31,8 +31,9 @@ Being worked on, in this order:
 - [x] Taking photos off a day that have nothing to do with it, with a way back. They stay in Immich
 - [x] Entries written by hand are filled in like notes, also the ones made from photos. The owner's own entries showed that nobody and nothing named in them was found. What you picked yourself stays, and a save no longer undoes what was added while you had the entry open
 - [ ] The owner's own entries as test cases: before an update goes out, every note is read again on a private copy and checked for who, where, what and tags, and then searched the way one would. That copy is never in this repository
-- [ ] Moving something from one list to another in one tap
-- [ ] What testers found on 2026-12-24: sharing into the Android app and its widget after Android has closed the app, and places where words you typed can get lost
+- [x] Moving something from one list to another, in two taps, with everything said about it and a way back. On the list, and on the page of the thing itself
+- [x] Sharing into the Android app and its widget, which testers tried on 2026-12-24: a second thing you shared got lost, one you had saved came up again, a link needed a connection, and after Android had closed the app a button of the widget led nowhere
+- [ ] What else the testers found: the phone's date after midnight and after a flight, places where words you typed can get lost, and small things on the pages
 
 What the first real day asked for, in this order:
 
@@ -158,6 +159,7 @@ Looking back:
 Lists:
 
 - Lists of anything: films to see, books to read, restaurants to try, things to pack, favorites in order. Nothing on a list has to be in the log yet. When an entry says you watched the film, it offers to tick it off. A list can be searched and narrowed down, by city or by who suggested it
+- Something moves to another list in two taps, with everything said about it, and Undo takes it back
 - Saying "add Dune to my watch list" or "Sam says I should read Babel" in a note, and it is on that list. "Had lunch with Sam and put Dune on my watch list" does both, and "add milk to the grocery list and Dune to my watch list" goes on two
 - A new list by saying so: "Start a list of ramen places to try: Kasama, Wasabi", or "add milk and eggs to the shopping list" when there is none yet. In any note, or in the box on the Lists page. It is there at once, and one tap takes it back
 - Tags that say more. A gift has what it is, who it is from, who it is for and the occasion, and a concert has who played. They are taken from your note, and what it does not say stays empty. "I gave Mom a scarf, she gave me a cookbook, and Dad got socks from Nora" is three presents, each with its own giver. Which details a tag has is up to you, for any tag

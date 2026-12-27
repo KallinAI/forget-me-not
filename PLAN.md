@@ -278,6 +278,7 @@ One kind of list covers every use. A list is a name plus things, and two switche
 - **Plain words:** milk, a passport or a wool blanket go on a list as they are. They are on that list and nowhere else, with no page of their own.
 - **No entry needed:** a movie you have not watched or a restaurant you have not visited becomes a thing the moment it goes on a list. Nothing is logged for it until it happens.
 - **Adding:** from a thing's page, from any search result, from a lookup by title or name, by sharing a link into the app, or by saying so in a note ("add Dune to my watch list"), which puts it there.
+- **Moving:** something goes to another list with its note, who suggested it and when it was done. If it is there already, the two become one.
 - **Making one by saying so:** "start a list of ramen places to try: Kasama, Wasabi" makes it, with both on it, from any note or from the box on the Lists page. "Make a list of all my gifts" makes one that fills itself. One tap takes it back. "We should make a list of hikes" is only a thought, so that is asked about.
 - **Who suggested it:** an item can name the person who recommended it and carry a note.
 - **Ticking off:** when an entry matches an item on a ticks-off list (watched the film, read the book, ate at the restaurant), the day offers to tick it, and then asks for a reaction, which can place it on a ranked favorites list. Nothing is ticked silently, and a ticked item keeps its date and a link to the entry.
@@ -493,6 +494,13 @@ Done when a note takes two taps from the home screen and this test passes:
 4. Reopen and let it retry.
 
 Every note and attachment must arrive exactly once and be usable with Immich disconnected.
+
+Sharing into the app, put right 2026-12-26 after others had tried it on an emulated phone:
+
+- A link is kept as the words it is. Before, it was opened first, so without a connection it was lost.
+- What is shared while something else is not saved yet goes with it. After "Saved" the next thing gets its own Save.
+- What was saved, discarded or left with Back does not come up again. What was not is still there, also after Android has closed the app.
+- Android closes an app in the background when it needs the room, and brings it back with whatever opened it the first time. What you tapped now goes in the place of that: a button of the widget, the icon, a notification or something shared.
 
 ### Phase 2: from notes to entries
 
@@ -937,6 +945,15 @@ Saying what goes on a list, built 2026-12-22. What was settled while building it
 - Something in the log already is that thing. A longer or a second name makes a question, and a book is not taken for the film of the same name.
 - Who recommended it is filled in when you said a name.
 - What you turned down is not offered again for that day.
+
+Moving something to another list, asked for and built 2026-12-26. What was settled while building it:
+
+- The dots next to it, then the name of the list. The lists it fits on come first, and one tap further are the others. Where it was, the list says where it is now, with Undo. The page of a thing has the same next to every list it is on.
+- All that is said about it goes along: its note, who suggested it, when it was done, and an open question about who suggested it.
+- It goes where something new would. On a ranked list that is the last place that agrees with what you said about it before, marked as a guess.
+- When it is on that list already, the one there stays in its place and takes over what it lacks. Two notes become one, one under the other. Plain words that were ticked off there give way to the same words still to do.
+- What a note put on a list stays where you moved it, also when the note is read again, and an import knows it again there.
+- What does not come back with Undo: after two became one, the one that stayed keeps what it took over.
 
 Asking about lists, built 2026-12-22. What was settled while building it:
 
