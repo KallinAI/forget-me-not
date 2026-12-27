@@ -46,8 +46,8 @@ ssh "$HOST" "cd ~/$DIR && if docker compose ps --status running --services 2>/de
 
 ssh "$HOST" "cd ~/$DIR && docker compose up -d --build --remove-orphans 2>&1 | tail -15 && docker compose ps --format 'table {{.Service}}\t{{.Status}}'"
 
-# Its settings are a file of ours that may have changed, and it reads them only when it starts.
-ssh "$HOST" "cd ~/$DIR && if docker compose ps --services 2>/dev/null | grep -qx shares; then docker compose restart shares 2>&1 | tail -1; fi"
+# Each of these goes by a file of ours that may have changed, and reads it only when it starts.
+ssh "$HOST" "cd ~/$DIR && for one in shares backup; do if docker compose ps --services 2>/dev/null | grep -qx \$one; then docker compose restart \$one 2>&1 | tail -1; fi; done"
 
 # Voice notes need the speech model. Downloaded once; a quick check after that.
 ssh "$HOST" "cd ~/$DIR && docker compose exec -T app node --input-type=module - < speech-model.mjs"

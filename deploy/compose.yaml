@@ -96,6 +96,8 @@ services:
   backup:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
+    # Ends at once when it is asked to, however long it still means to sleep.
+    init: true
     user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
     depends_on:
       db:

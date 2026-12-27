@@ -1482,6 +1482,7 @@ Small tests to run before or at the start of the phase that depends on them.
 Backups:
 
 - Nightly: the database, the uploads, and the key that encrypts stored credentials. Keep the key apart from the data it protects.
+- One that breaks off is no backup, and is tried again. The last 14 days that have one are kept, counted and not by their age, so neither a wrong clock nor a long pause removes the good ones.
 - The backup disk is in the same machine, so add an encrypted off-site copy. This data cannot be recreated.
 - Restore onto a clean instance in phase 0 and again before retiring old notes in phase 5. Each time, open a transcript, play a voice note and open a linked Immich photo.
 - Immich's originals need their own backup; this app only points at them.

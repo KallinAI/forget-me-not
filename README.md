@@ -42,6 +42,7 @@ Being worked on, in this order:
 - [x] What a wrong tap or an open page used to do: two quick taps give one answer, "Cancel" asks before it throws away what you typed, and the same page open twice loses nothing. On somebody's page you can say that they are the same person as somebody else, or delete them when nothing is about them. And "Leave out … from now on" can be taken back
 - [x] The pages work without a mouse and read aloud: Escape closes, Space ticks, and after "Show more" or coming back to a page you go on where you were. They work at twice the size too, the menu is at the bottom of every page in a narrow window, and the browser's tab says which page it is. Logging out asks first when something is not saved, and each difference in a file that you import again leads to its page
 - [x] Small mistakes with lists: nothing is asked any more about something you took off a list, a note that asked for milk goes on saying so when milk is wanted again, and when two people turn out to be one, a list that has both keeps what it said about either
+- [x] Backups to rely on: one that breaks off halfway no longer counts as one and is tried again ten minutes later, and a clock that is wrong right after the server starts no longer dates one wrongly or has old ones removed
 - [ ] The last things the testers found in the Android app, and then a new app file with all of it
 
 What the first real day asked for, in this order:
