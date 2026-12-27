@@ -1,7 +1,4 @@
 import { type EntryDTO, inALine, linkedNames, type LogAllDTO } from "@forget-me-not/schema";
-import { useIsFocused } from "expo-router";
-import { useEffect, useEffectEvent } from "react";
-import { BackHandler, Platform } from "react-native";
 import { countOf, formatDate } from "./format";
 
 /** Entries under the month they are from. One known only by its year stands under the year. */
@@ -29,18 +26,4 @@ export function lineOf({ title, body, date, links, tags, sources }: EntryDTO): {
     name: inALine({ title, body, links }),
     rest: [formatDate(date), linkedNames(links), countOf(files), tags.map((tag) => `#${tag}`).join(" ")].filter(Boolean),
   };
-}
-
-/** While something is going on, Android's way back ends that first, and only then leaves the page. */
-export function useBackEnds(goingOn: boolean, end: () => void) {
-  const showing = useIsFocused();
-  const back = useEffectEvent(end);
-  useEffect(() => {
-    if (Platform.OS !== "android" || !goingOn || !showing) return;
-    const listening = BackHandler.addEventListener("hardwareBackPress", () => {
-      back();
-      return true;
-    });
-    return () => listening.remove();
-  }, [goingOn, showing]);
 }

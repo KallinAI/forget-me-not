@@ -10,6 +10,7 @@ import { refreshLog } from "@/lib/refresh";
 import { paramsOf, SHARES } from "@/lib/shares";
 import { isInUse, typedTags } from "@/lib/tags";
 import { MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useBackEnds } from "@/lib/useBackEnds";
 import { useBarBelow } from "@/lib/useBarBelow";
 import { Chip, Field, TextLink } from "./ui";
 
@@ -40,6 +41,8 @@ export function PickedBar(props: {
   const below = useBarBelow();
   const canShare = useQuery({ queryKey: SHARES, queryFn: api.shares }).data?.ready ?? false;
   const [naming, setNaming] = useState(false);
+  const [typed, setTyped] = useState("");
+  useBackEnds(naming, () => setNaming(false));
   const [last, setLast] = useState<Tagging | null>(null);
 
   const put = useMutation({
@@ -47,6 +50,7 @@ export function PickedBar(props: {
     onSuccess: ({ name, changed }, { entries }) => {
       setLast({ tag: name, entries, changed });
       setNaming(false);
+      setTyped("");
       onPick(entries, false);
       void refreshLog(client);
     },
@@ -88,7 +92,7 @@ export function PickedBar(props: {
         ) : tooMany ? (
           <Text style={styles.muted}>That is more than can be done at once. Pick up to {MOST_PICKED.toLocaleString("en-US")}.</Text>
         ) : naming ? (
-          <WhichTag busy={put.isPending} onPut={putOn} onCancel={() => setNaming(false)} />
+          <WhichTag typed={typed} onType={setTyped} busy={put.isPending} onPut={putOn} onCancel={() => (setNaming(false), setTyped(""))} />
         ) : (
           <>
             {forTag ? <BigButton label={`Put #${forTag} on ${count === 1 ? "it" : "them"}`} onPress={() => putOn(forTag)} busy={put.isPending} /> : <BigButton label={`Put a tag on ${count === 1 ? "it" : "them"}`} onPress={() => setNaming(true)} />}
@@ -118,9 +122,8 @@ function wordsFor({ tag, entries, changed }: Tagging): string {
 }
 
 /** One of your tags or a new one. */
-function WhichTag({ busy, onPut, onCancel }: { busy: boolean; onPut: (tag: string) => void; onCancel: () => void }) {
+function WhichTag({ typed, onType, busy, onPut, onCancel }: { typed: string; onType: (text: string) => void; busy: boolean; onPut: (tag: string) => void; onCancel: () => void }) {
   const styles = makeStyles(useTheme());
-  const [typed, setTyped] = useState("");
   const known = useQuery({ queryKey: ["log", "tags"], queryFn: api.tags }).data ?? [];
   const names = typedTags(typed);
   const name = names.length === 1 ? names[0] : undefined;
@@ -133,7 +136,7 @@ function WhichTag({ busy, onPut, onCancel }: { busy: boolean; onPut: (tag: strin
       <Field
         label="Which tag?"
         value={typed}
-        onChangeText={setTyped}
+        onChangeText={onType}
         onSubmitEditing={() => (name && !busy ? onPut(name) : undefined)}
         placeholder="A trip, a project, anything"
         autoFocus

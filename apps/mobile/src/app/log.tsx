@@ -18,8 +18,9 @@ import { looksLikeQuestion } from "@/lib/answerText";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
 import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER } from "@/lib/format";
-import { byMonth, useBackEnds } from "@/lib/picking";
+import { byMonth } from "@/lib/picking";
 import { heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
+import { useBackEnds } from "@/lib/useBackEnds";
 import { useEndOfPage } from "@/lib/useBarBelow";
 import { useHasBack } from "@/lib/useHasBack";
 
@@ -63,8 +64,9 @@ export default function LogScreen() {
   const tag = one(params.tag);
   const days = daysOf(params);
   const forTag = one(params.for);
-  /** The entries that are picked, by their ids. They stay so whatever is searched for next. Null while nothing is to be picked. */
-  const [picks, setPicks] = useState<ReadonlySet<string> | null>(() => (forTag === undefined ? null : new Set()));
+  /** The entries that are picked, by their ids. They stay so whatever is searched for next, and also when the way back ended the picking. */
+  const [picks, setPicks] = useState<ReadonlySet<string>>(new Set());
+  const [isPicking, setIsPicking] = useState(forTag !== undefined);
 
   // Search once typing stops, and keep the words in the address, so a reload or a bookmark comes back to them.
   useEffect(() => {
@@ -88,7 +90,7 @@ export default function LogScreen() {
     placeholderData: keepPreviousData,
   });
 
-  const picking = picks !== null && asked === null;
+  const picking = isPicking && asked === null;
   const all = useQuery({ queryKey: ["log", "all", query], queryFn: () => api.logAll(query), enabled: picking });
 
   const first = log.data?.pages[0];
@@ -132,12 +134,12 @@ export default function LogScreen() {
       return next;
     });
   function stopPicking() {
-    setPicks(null);
+    setIsPicking(false);
     router.setParams({ for: undefined });
   }
   useBackEnds(picking, stopPicking);
   const shown = all.data && !all.data.more ? new Set(all.data.entries.map(({ id }) => id)) : null;
-  const elsewhere = shown && picks ? [...picks].filter((id) => !shown.has(id)).length : 0;
+  const elsewhere = shown ? [...picks].filter((id) => !shown.has(id)).length : 0;
 
   return (
     // On a phone the keyboard would otherwise cover what can be done with what is picked.
@@ -200,7 +202,7 @@ export default function LogScreen() {
               ) : null}
               {days && !q && !kind && !tag && !picking && entries.length > 0 ? <ShareLink of={days} label="Share these days" /> : null}
               {hasFilters ? <TextLink label={narrowing ? "Hide dates and tags" : "Dates and tags"} onPress={() => setNarrowing(!narrowing)} /> : null}
-              {entries.length > 0 && !picking ? <TextLink label="Pick several" onPress={() => setPicks(new Set())} accessibilityLabel="Pick several entries" /> : null}
+              {entries.length > 0 && !picking ? <TextLink label="Pick several" onPress={() => setIsPicking(true)} accessibilityLabel="Pick several entries" /> : null}
             </View>
             {narrowing && filters.data ? <DatesAndTags filters={filters.data} days={days} tag={tag} onDays={narrowToDays} onTag={narrowToTag} /> : null}
 

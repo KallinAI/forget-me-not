@@ -18,6 +18,7 @@ import { refreshEvening } from "@/notify/evening";
 import { restoreQuickAdd } from "@/notify/quickAdd";
 import { useNotificationTaps } from "@/notify/taps";
 import { display, ReadingLight, useReadingLight, walnut } from "@/lib/theme";
+import "@/lib/useBackEnds"; // Before the router listens to the browser's Back.
 import LoginScreen from "./login";
 
 SplashScreen.preventAutoHideAsync();
