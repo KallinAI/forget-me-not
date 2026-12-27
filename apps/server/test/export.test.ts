@@ -440,6 +440,46 @@ describe("an export that is imported", () => {
     expect(records(await mine.exported()).filter(({ type }) => type === "thing")).toEqual(was.filter(({ type }) => type === "thing"));
   });
 
+  it("has what you moved on the list where it is now, and does not put it back on the one it was on", async () => {
+    const reader = await person(here, "reader@example.com");
+    const [wish, now, best] = [await reader.list({ name: "To read", ticksOff: true }), await reader.list({ name: "Reading now", ticksOff: true }), await reader.list({ name: "Favorite books", ranked: true })];
+    const books = ["Circe", "Gilead", "Matrix", "Stoner"].map((name) => book(randomUUID(), name));
+    for (const one of books) await reader.put(wish, { thingId: one.id, newThings: [one], note: `${one.name} from the library` });
+    await reader.put(wish, { line: "Whatever Omar brings", note: "On Friday" });
+    await reader.put(best, { thingId: books[0]?.id });
+    await reader.put(best, { thingId: books[1]?.id });
+    const before = await reader.exported();
+
+    // Two go on to the next list, words along with them. One goes to a ranked list and has an answer there, and one that had is gone from it.
+    await reader.move(wish, "Circe", now);
+    await reader.move(wish, "Whatever Omar brings", now);
+    const { to } = await reader.move(wish, "Stoner", best);
+    const [circe, , stoner] = to.items;
+    await reader.change(best, stoner?.id ?? "", { compared: { with: circe?.id ?? "", was: "better" } });
+    await reader.move(best, "Gilead", now);
+    const since = await reader.exported();
+    expect(records(since).map(({ name, items }) => [name, (items as { thing?: string; line?: string }[] | undefined)?.length])).toEqual(expect.arrayContaining([["To read", 2], ["Reading now", 3], ["Favorite books", 2]]));
+    expect(await reader.look(since)).toMatchObject({ conflicts: [], inserted: { things: 0, lists: 0, items: 0 } });
+
+    // One from before, in the log it is from, has nothing that is missing here.
+    expect(await reader.bring(before)).toMatchObject({ ok: true, conflicts: [], inserted: { things: 0, lists: 0, items: 0 } });
+    expect(await reader.exported()).toBe(since);
+
+    // In an empty log it comes out the same.
+    const copy = await person(there, "reader@example.com");
+    const batch = randomUUID();
+    await copy.bring(since, batch);
+    expect(withoutNotes(await copy.exported())).toEqual(withoutNotes(since));
+    await copy.undo(batch);
+    // And there it is known again too, whether it was moved or joined what was there.
+    await copy.bring(before);
+    await copy.move(wish, "Matrix", now);
+    await copy.move(wish, "Circe", best);
+    const moved = await copy.exported();
+    expect(await copy.bring(before)).toMatchObject({ ok: true, inserted: { things: 0, lists: 0, items: 0 } });
+    expect(await copy.exported()).toBe(moved);
+  });
+
   it("gets ids of its own where someone else has them, and is known again by the file's", async () => {
     const before = await me.exported();
     const batch = randomUUID();

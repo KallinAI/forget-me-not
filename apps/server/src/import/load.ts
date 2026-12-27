@@ -213,6 +213,8 @@ type RecordType = (typeof importRecords.$inferSelect)["type"];
 const recordKey = (type: RecordType, sourceId: string) => `${type}\u0000${sourceId}`;
 /** Something on a list is known again by what it is. Plain words are what they say. */
 const itemKey = (list: string, { thing, line }: Pick<ImportItem, "thing" | "line">) => JSON.stringify(thing === undefined ? [list, null, line?.toLowerCase()] : [list, thing]);
+/** The same on any list: what it is, and the day it was put on one, which stays when it is moved. */
+const sinceThen = (item: ImportItem) => JSON.stringify([itemKey("", item), item.added]);
 /** What is on a list of the log: a thing by its id, plain words by what they say. */
 const onList = (thingId: string | null | undefined, line: string | null | undefined) => thingId ?? `line ${line?.toLowerCase()}`;
 
@@ -360,6 +362,9 @@ async function readForExport(tx: DbOrTx, ownerId: string, parsed: ParsedImport, 
   const now = new Map<string, { record: Record<string, unknown>; targetId: string }>();
   const put = (type: RecordType, sourceId: string, record: object, targetId: string) => now.set(recordKey(type, sourceId), { record: asJson(record), targetId });
   const myDays = new Map((await tx.select({ id: days.id, day: days.day }).from(days).where(eq(days.ownerId, ownerId))).map(({ id, day }) => [day, id]));
+  const inFile = new Map(parsed.lists.flatMap(({ record }) => record.items.map((item) => [recordKey("item", itemKey(record.id, item)), sinceThen(item)] as const)));
+  /** What is on a list here and not on that one in the file. */
+  const elsewhere = new Map<string, string>();
   // One from before tags were in it says nothing of what they fill, and that is no difference.
   const hasTags = parsed.tags.length > 0;
   for (const record of await recordsNow(tx, ownerId)) {
@@ -367,12 +372,23 @@ async function readForExport(tx: DbOrTx, ownerId: string, parsed: ParsedImport, 
       // An empty one is written without any.
       const { items = [], tag, ...itself } = record;
       put("list", record.id, { ...itself, ...(hasTags && tag ? { tag } : {}) }, record.id);
-      for (const item of items) put("item", itemKey(record.id, item), item, listsById.get(record.id)?.items.get(onList(item.thing, item.line)) ?? "");
+      for (const item of items) {
+        const key = itemKey(record.id, item);
+        put("item", key, item, listsById.get(record.id)?.items.get(onList(item.thing, item.line)) ?? "");
+        if (!inFile.has(recordKey("item", key))) elsewhere.set(sinceThen(item), recordKey("item", key));
+      }
     } else if (record.type === "day") put("day", record.id, record, myDays.get(record.id) ?? "");
     else if (record.type === "entry") {
       const { tagDetails: said, ...itself } = record;
       put("entry", record.id, { ...itself, ...(hasTags && said ? { tagDetails: said } : {}) }, record.id);
     } else if (record.type === "thing" || record.type === "tag") put(record.type, record.id, record, record.id);
+  }
+  // What you moved to another list since is not missing on the one it was on.
+  for (const [key, its] of inFile) {
+    const moved = now.has(key) ? undefined : now.get(elsewhere.get(its) ?? "");
+    if (!moved) continue;
+    now.set(key, moved);
+    elsewhere.delete(its);
   }
 
   const some = (ids: readonly string[]) => sql`any(${sql.param(ids.filter(isId))}::uuid[])`;

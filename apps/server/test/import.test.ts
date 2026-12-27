@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { type EntryDTO, type ImportBatchDTO, type ImportReport, type ImportUndoneDTO, type ListDTO, type ListPageDTO, pastedFile, readPasted, type ThingDTO } from "@forget-me-not/schema";
 import { count, eq, sql } from "drizzle-orm";
@@ -7,6 +8,7 @@ import { importText } from "../src/import/load.ts";
 import { createUser } from "../src/users.ts";
 import { goodreadsFile } from "./goodreads-file.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
+import { person } from "./person.ts";
 
 let t: TestContext;
 let ownerId: string;
@@ -447,6 +449,39 @@ describe("importing from the app", () => {
     // What stayed is not doubled when the file comes in once more. That Emma was read, sometime, the log knows by now.
     const again = (await (await send("PUT", "/api/imports/44444444-4444-4444-8444-444444444444", { format: "goodreads", text: BOOKS })).json()) as ImportReport;
     expect(again).toMatchObject({ ok: true, candidates: [], inserted: { things: 1, entries: 0, lists: 1, items: 2 }, skipped: { things: 2, entries: 2 } });
+  });
+
+  it("knows what you moved to another list, and leaves it there", async () => {
+    const reader = await person(t, "reader@example.com");
+    const bring = (text: string) => reader.send<ImportReport>("PUT", `/api/imports/${randomUUID()}`, { format: "goodreads", text });
+    const on = async (name: string) => {
+      const list = (await reader.get<ListDTO[]>("/api/lists")).find((one) => one.name === name);
+      return list && (await reader.get<ListPageDTO>(`/api/lists/${list.id}`));
+    };
+    const names = async (name: string) => (await on(name))?.items.map(({ thing }) => thing.name).sort();
+    const library = (shelfOfDune: string) =>
+      goodreadsFile([{ id: 1, title: "Dune", shelf: shelfOfDune }, { id: 2, title: "Emma", shelf: "to-read" }, { id: 3, title: "Persuasion", shelf: "to-read" }, { id: 4, title: "Babel", shelf: "currently-reading" }]);
+
+    const first = await bring(library("to-read"));
+    const read = await reader.list({ name: "Read" });
+    const [wish, now] = [await on("To read"), await on("Reading now")] as [ListPageDTO, ListPageDTO];
+    await reader.move(wish, "Dune", now);
+    // Emma is there already, so the two become one.
+    await reader.put(read, { thingId: wish.items.find(({ thing }) => thing.name === "Emma")?.thing.id ?? "" });
+    await reader.move(wish, "Emma", read);
+
+    // Goodreads may have heard of it by now, or not.
+    for (const shelf of ["to-read", "currently-reading"]) {
+      expect(await bring(library(shelf))).toMatchObject({ ok: true, conflicts: [], inserted: { things: 0, lists: 0, items: 0 } });
+      expect([await names("To read"), await names("Reading now"), await names("Read")]).toEqual([["Persuasion"], ["Babel", "Dune"], ["Emma"]]);
+    }
+
+    // Undone, it takes along what nobody touched, and only that. Then the file knows the rest again.
+    const { removed } = await reader.undo(first.batchId ?? "");
+    expect(removed).toMatchObject({ items: 2, lists: 1 });
+    expect([await names("To read"), await names("Reading now"), await names("Read")]).toEqual([undefined, ["Dune"], ["Emma"]]);
+    expect(await bring(library("to-read"))).toMatchObject({ ok: true, inserted: { lists: 1, items: 2 } });
+    expect([await names("To read"), await names("Reading now"), await names("Read")]).toEqual([["Persuasion"], ["Babel", "Dune"], ["Emma"]]);
   });
 
   it("takes a pasted note: goes in, is known again, and comes out again", async () => {

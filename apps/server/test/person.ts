@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { EntryDTO, EntrySave, ImportReport, ImportUndoneDTO, ListItemAdd, ListItemChange, ListPageDTO, ListSave, TagPageDTO, TagSave } from "@forget-me-not/schema";
+import type { EntryDTO, EntrySave, ImportReport, ImportUndoneDTO, ListItemAdd, ListItemChange, ListMoveDTO, ListPageDTO, ListSave, TagPageDTO, TagSave } from "@forget-me-not/schema";
 import { expect } from "vitest";
 import { collectLog, linesOf } from "../src/export/log.ts";
 import { createUser, findUserByEmail } from "../src/users.ts";
@@ -32,6 +32,11 @@ export async function person(ctx: TestContext, email: string) {
     tag: (name: string, save: TagSave) => send<TagPageDTO>("PUT", `/api/tags/${encodeURIComponent(name)}`, save),
     list: (save: ListSave) => send<ListPageDTO>("PUT", `/api/lists/${randomUUID()}`, save),
     put: (list: { id: string }, item: ListItemAdd) => send<ListPageDTO>("PUT", `/api/lists/${list.id}/items/${randomUUID()}`, item),
+    /** Moves something to another list, by its name, and gives back both. */
+    move: async (from: { id: string }, name: string, to: { id: string }) => {
+      const its = (await send<ListPageDTO>("GET", `/api/lists/${from.id}`)).items.find(({ thing }) => thing.name === name);
+      return send<ListMoveDTO>("POST", `/api/lists/${from.id}/items/${its?.id}/move`, { to: to.id });
+    },
     change: (list: { id: string }, item: string, body: ListItemChange) => send<ListPageDTO>("PATCH", `/api/lists/${list.id}/items/${item}`, body),
     exported: async () => linesOf((await collectLog(ctx.db, id, ctx.env.UPLOADS_DIR)).records),
     look: (text: string) => send<ImportReport>("POST", "/api/imports/look", { format: "clio", text }),
