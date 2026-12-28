@@ -1,4 +1,5 @@
 import type {
+  AboutDTO,
   AnswerDTO,
   AskedAnswer,
   AskRequest,
@@ -174,6 +175,8 @@ function request<T>(method: string, path: string, body?: unknown, { within = ANS
 const asParams = (query: LogQuery | TripsAsked) => new URLSearchParams(Object.entries(query).flatMap(([name, value]) => (value === undefined || value === "" ? [] : [[name, String(value)]])));
 
 export const api = {
+  /** What anybody may know of the server, logged in or not. */
+  about: () => request<AboutDTO>("GET", "/api/about"),
   things: () => request<ThingDTO[]>("GET", "/api/things"),
   /** One person, place, dish or work, with its history. */
   thing: (id: string) => request<ThingPageDTO>("GET", `/api/things/${id}`),

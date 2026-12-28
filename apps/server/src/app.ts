@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { serveStatic } from "@hono/node-server/serve-static";
 import {
+  type AboutDTO,
   askedAnswer,
   askRequest,
   calendarConnect,
@@ -57,6 +58,7 @@ import { HTTPException } from "hono/http-exception";
 import { routePath } from "hono/route";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
+import { appFile } from "./about.ts";
 import { answerAsked as answerFromLog } from "./answer.ts";
 import { answerAsked, confirmGuesses, openQuestions } from "./assist/clarify.ts";
 import { heldUp, type ModelTrouble } from "./assist/fill.ts";
@@ -205,6 +207,9 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
   // Open to everyone, so nothing that is far too long for a login is read into memory.
   app.use("/api/auth/*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "That is too long for a login." }, 413) }));
   app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
+
+  // An app asks here whether there is a newer one, also when nobody is logged in to it.
+  app.get("/api/about", async (c) => c.json({ android: await appFile(env.WEB_DIR) } satisfies AboutDTO));
 
   const requireUser = createMiddleware<Vars>(async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });

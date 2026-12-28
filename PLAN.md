@@ -87,7 +87,7 @@ A home server, called the media server here, as observed on 2026-12-21:
 
 ### Reachability
 
-- **One public address:** since 2026-12-21 the browser app, the phone app and the API they use share one public subdomain. Caddy forwards it to the server over a private Docker network; the server publishes no port to the internet itself. Everything except the login page and the Android app file needs a login.
+- **One public address:** since 2026-12-21 the browser app, the phone app and the API they use share one public subdomain. Caddy forwards it to the server over a private Docker network; the server publishes no port to the internet itself. Everything except the login page, the Android app file and the number of its build needs a login.
 - **Tailnet address:** how it started, and still there. The API listens on localhost and Tailscale Serve publishes it to the tailnet with HTTPS. Only a phone that still has the first build of the app uses it.
 - **What protects the public address:** sign-up is off, so only accounts made in advance can log in. Login is by a code or link emailed to the account's address, and login mail is never sent to an address without an account. One caller gets five code requests and ten guesses in five minutes, one inbox gets five login mails in fifteen minutes, and a code dies after three wrong guesses. CrowdSec sits in front of Caddy. Uploaded files are never served as web pages.
 - **Shared pages:** plain files on a public subdomain of their own, handed out by a small container that can read that one folder and nothing else. No cookies, and no connection to the logged-in app. They are the only records readable without a login.
@@ -116,7 +116,7 @@ These are defaults, not commitments; change any of them in phase 0 if something 
 | Offline note queue | SQLite on the phone (expo-sqlite) |
 | Monorepo | pnpm workspaces |
 
-The app needs an Expo development build, not Expo Go, because the widget is native code. Until it goes in a store, install the Android build by file.
+The app needs an Expo development build, not Expo Go, because the widget is native code. Until it goes in a store, install the Android build by file. Since 2026-12-28 the app offers the next file by itself, see phase 1.
 
 ## 5. Data model
 
@@ -521,6 +521,14 @@ Logging in and getting around, put right 2026-12-26 after testers on a phone and
 - A video on a note plays, in the browser or in the phone's own player.
 - Back in the browser ends the picking of entries first, and keeps what was picked.
 - An address that leads nowhere says so, and has a way back to the start.
+
+Updating the Android app, asked for on 2026-12-28:
+
+- When the server has a newer app than the phone, its start page says so. Pressing that loads the file and has Android ask whether to install it. The first time, Android wants to be allowed to do that for this app.
+- The update goes over the app that is there: the login, notes that wait and the widget stay.
+- It asks the server whenever the app comes to the front, and never says anything about it by itself. Without a connection nothing comes up.
+- A file that did not arrive whole is never handed to Android, and one that did is not loaded a second time.
+- Which build it is is the minute it was made in, so nobody has to raise a number.
 
 ### Phase 2: from notes to entries
 

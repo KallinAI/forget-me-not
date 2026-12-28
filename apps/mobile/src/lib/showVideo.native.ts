@@ -1,34 +1,21 @@
 import { Directory, File, Paths } from "expo-file-system";
 import type { FileSource } from "@/components/PictureViewer";
-import { withTimeLimit } from "./api";
 import { lookAtLogin } from "./auth";
+import { loadFile } from "./loadFile.native";
 
-/** Loading is given up on when nothing has moved for this long. */
-const QUIET_MS = 30_000;
 const NOT_LOADED = "The video could not be loaded. Check your connection, and that there is room on this phone, and try again.";
 const NO_PLAYER = "No app on this phone plays this video. You can watch it in a browser.";
 
 /** The one that was loaded last stays, to be there at once when it is watched again. One is enough, since they can be large. */
 let last: { uri: string; file: File } | null = null;
 
-async function load({ uri, headers = {} }: FileSource, left: AbortSignal, onPart: (part: number) => void): Promise<File> {
+async function load({ uri, headers }: FileSource, left: AbortSignal, onPart: (part: number) => void): Promise<File> {
   if (last?.uri === uri && last.file.exists) return last.file;
   // The phone may clear this folder whenever it needs the room.
   const folder = new Directory(Paths.cache, "video");
   if (folder.exists) folder.delete();
   folder.create();
-  const file = await withTimeLimit(QUIET_MS, (timeIsUp, stillMoving) => {
-    const stop = new AbortController();
-    for (const signal of [timeIsUp, left]) signal.addEventListener("abort", () => stop.abort());
-    return File.downloadFileAsync(uri, folder, {
-      headers,
-      signal: stop.signal,
-      onProgress: ({ bytesWritten, totalBytes }) => {
-        stillMoving(QUIET_MS);
-        onPart(totalBytes > 0 ? bytesWritten / totalBytes : 0);
-      },
-    });
-  });
+  const file = await loadFile(uri, folder, left, onPart, headers);
   if (!file.exists) throw new Error("Another one was asked for meanwhile, and this one made room for it.");
   last = { uri, file };
   return file;

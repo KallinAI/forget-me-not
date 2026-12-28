@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { AboutDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
@@ -45,6 +46,24 @@ describe("the browser app", () => {
     expect(res.headers.get("content-disposition")).toContain("attachment");
     expect(res.headers.get("cache-control")).toBe("no-cache");
     expect(await res.text()).toBe("not really an app");
+  });
+
+  it("says which app file it has, to an app that nobody is logged in to as well", async () => {
+    const said = (it: string) => writeFileSync(join(folder, "forget-me-not.json"), it);
+    const offered = async () => ((await (await t.app.request("/api/about")).json()) as AboutDTO).android;
+    // Nothing is said about the file yet.
+    expect(await offered()).toBeNull();
+    said('{"build":29912345,"bytes":17}');
+    expect(await offered()).toEqual({ build: 29_912_345, bytes: 17 });
+    // The file comes first, and a moment later which one it is. In between it would be the wrong one.
+    writeFileSync(join(folder, "forget-me-not.apk"), "not really an app either");
+    expect(await offered()).toBeNull();
+    said('{"build":29912400,"bytes":24}');
+    expect(await offered()).toEqual({ build: 29_912_400, bytes: 24 });
+    for (const nonsense of ["", "{", "null", '{"build":0,"bytes":24}', '{"build":"29912400","bytes":24}', '{"bytes":24}']) {
+      said(nonsense);
+      expect(await offered(), nonsense).toBeNull();
+    }
   });
 
   it("knows where that file is by the name it had before", async () => {

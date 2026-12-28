@@ -6,7 +6,8 @@
 #                                         It talks to the test stack (scripts/e2e/stack.sh) over
 #                                         plain HTTP and is never the one to put on a real phone.
 # The real app reads the server address from apps/mobile/.env.production.local.
-# Results land in apps/mobile/build/: forget-me-not.apk and forget-me-not-e2e.apk.
+# Results land in apps/mobile/build/: forget-me-not.apk and forget-me-not-e2e.apk, and beside each
+# a file with the number of its build, by which the app on a phone knows that there is a newer one.
 # Phone setup: Developer options > Wireless debugging, then `adb pair` and `adb connect`.
 set -euo pipefail
 cd "$(dirname "$0")/../apps/mobile"
@@ -36,12 +37,16 @@ else
   out=build/forget-me-not.apk
 fi
 
+# The minute it was built in, so it goes up by itself.
+export APP_BUILD="${APP_BUILD:-$(($(date +%s) / 60))}"
+
 # Regenerate the Android project so changes in app.json and app.config.ts take effect.
 npx expo prebuild --platform android --no-install > /dev/null
 # Phones are arm64; building only that keeps the build short.
 (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --console=plain -q)
 mkdir -p build
 cp android/app/build/outputs/apk/release/app-release.apk "$out"
+printf '{"build":%d,"bytes":%d}\n' "$APP_BUILD" "$(wc -c < "$out")" > "${out%.apk}.json"
 ls -lh "$out"
 
 [ "$install" = 1 ] || exit 0

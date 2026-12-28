@@ -11,7 +11,7 @@ It is named after the small blue flower, which says what it is for. Until 2026-1
 
 ## Progress
 
-Last updated 2026-12-27. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest is worked out for you, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: it is found again in Immich and shown once. A screenshot of a chat or a booking goes on the note that is about the same thing. A tag you say the purpose of finds the older entries it fits as well, for one yes. Trips are found by themselves, from photos, a Timeline or just your words, and a tap puts a tag on all of one. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Birthdays are picked up from your notes.
+Last updated 2026-12-28. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest is worked out for you, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: it is found again in Immich and shown once. A screenshot of a chat or a booking goes on the note that is about the same thing. A tag you say the purpose of finds the older entries it fits as well, for one yes. Trips are found by themselves, from photos, a Timeline or just your words, and a tap puts a tag on all of one. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Birthdays are picked up from your notes.
 
 Since 2026-12-24 it has a new name, the flower as its logo, and a new look in the browser and on Android: a journal page to write on, with search, lists and tags one tap away, and a light and a dark side. The nine mistakes that another model found in a review went out with it, corrected, and are [listed below](#progress-review). Whoever takes over, a person or a model, starts with [Picking this up](#picking-this-up).
 
@@ -61,6 +61,7 @@ Being worked on, in this order:
 - [x] "When is my next haircut?" no longer answers with a day that is over. Where an entry only says "the next one is on January 16", that is found by the barber who is on it. And "When did Renske give me the teapot?" names a day only where your words say so
 - [x] A try with better models. Two of Claude's read a private copy of the owner's notes on 2026-12-27 and answered questions about them. Haiku 5.5, the cheap one, found most of what the local model finds there, but not all of it, and now and then it made two entries of one thing. Sonnet 5.6 was given each note whole, in one request, and got nearly everything right three times in a row, without any of the rules that the local model needs for that. The app cannot ask that way, and with that in front of them the owner decided to stay with the local model
 - [x] A walk through every page with a private copy of the owner's log, on a wide screen and at phone size. Nothing was broken, and small things are put right: on a phone the ways to the day before and after no longer move from one day to the next, asking for a list that is there already says so, deleting an entry says what stays on your lists, and a server that does not answer is no longer taken for nobody being logged in
+- [x] The Android app says when there is a newer one. Press "An update is ready" on its start page, and Android asks whether to install it. It has to be installed by hand once more to get there
 
 What the first real day asked for, in this order:
 
@@ -126,7 +127,7 @@ The review also asked for clearer words about keys and credit. When a key is wro
 
 Waiting on the owner:
 
-- Putting the app on the phone, the file from the evening of 2026-12-27, and trying it and its widget there. It is the first with the new address in it, and goes over the one before without another login. Since the new name it is an app of its own to Android, so one called Clio can be deleted
+- Putting the app on the phone once more by hand, the file from 2026-12-28, and trying it and its widget there. It goes over the one before without another login, and is the first that says by itself when there is a newer one. Since the new name it is an app of its own to Android, so one called Clio can be deleted
 - Connecting the calendar, then a week of real days. Immich is connected since 2026-12-24
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
@@ -216,6 +217,7 @@ Running it:
 - Login by emailed code, with accounts made ahead of time and sign-up off
 - An assistant that runs on a small language model on the server's own graphics card
 - Nightly backups with a restore test, and one before every update
+- The Android app offers the newer one that is on your server: one press loads it, and Android installs it. You stay logged in, and nothing that waits on the phone is lost
 
 ## Notes are not lost
 
@@ -290,7 +292,7 @@ pnpm --filter @forget-me-not/server model:try MODEL_URL=... MODEL_NAME=...    # 
 1. On the server, run `deploy/server-init.sh` once with `BASE_URL`, `DATA_DIR` and `BACKUP_DIR` set. It writes a `.env` with fresh secrets and creates the data folders. (The first `scripts/deploy.sh` run puts the script there.)
 2. From your computer, `scripts/deploy.sh` copies the code over SSH and restarts the stack. It uses the SSH host `media-server` unless `LOG_HOST` says otherwise.
 3. Make your account: `docker compose exec app node dist/cli/create-user.js you@example.com "Your name"`.
-4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone.
+4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone. With `--build` it only makes the file, which the next `scripts/deploy.sh` puts on the server as `/forget-me-not.apk`. A phone can load it from there, and an app that is on one already offers it as an update.
 5. To have your notes filled in, pick one:
    - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
    - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line. From then on Claude reads everything, also when `MODEL_URL` and `MODEL_NAME` still name a model of your own. It is `claude-opus-5-6` unless `MODEL_NAME` names another Claude model, such as `claude-haiku-5-5`, which costs a fortieth of that. Opus needs an account where Anthropic keeps requests for 30 days, which is the usual setting. `python3 set-setting.py MODEL_PROVIDER=openai` goes back to your own model and keeps the key. A key needs credit on its account. While there is none, notes wait, and the app and the server's log say so.
@@ -306,6 +308,7 @@ If you make the login page public, these are what guard it:
 - Sign-up is off. Only accounts you created can log in, and login mail is never sent to an address without an account.
 - One caller gets five code requests and ten guesses in five minutes. One inbox gets five login mails in fifteen minutes, and there is no code to guess at that was not mailed. A code stops working after three wrong guesses.
 - Uploaded files are never served as web pages.
+- Without a login the server only hands out the app itself, for the browser and for Android, and says which Android app is the newest.
 
 ## Picking this up
 

@@ -21,6 +21,7 @@ import { PhoneSettings } from "@/components/PhoneSettings";
 import { ShareLink } from "@/components/ShareLink";
 import { RecentTrip } from "@/components/TripsFound";
 import { Unclaimed, Unsent } from "@/components/Unsent";
+import { Update } from "@/components/Update";
 import { api } from "@/lib/api";
 import { formatDay, plural } from "@/lib/format";
 import { countQuestions } from "@/lib/questions";
@@ -146,6 +147,7 @@ export default function HomeScreen() {
             ) : null}
             <Unclaimed />
             <Unsent />
+            <Update />
             <HeldUp />
             <Questions theme={theme} />
             {loading ? <ActivityIndicator color={theme.muted} /> : null}

@@ -27,16 +27,18 @@ rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/compose.model.yam
 ssh "$HOST" "cd ~/$DIR && data=\"\$(grep -E '^DATA_DIR=' .env | tail -1 | cut -d= -f2-)\" && mkdir -p \"\$data/models\" \"\$data/shares/pages\""
 
 if [ -f apps/mobile/dist/index.html ]; then
-  rsync -az --delete --exclude='/forget-me-not.apk' apps/mobile/dist/ "$HOST:$DIR/web/"
+  rsync -az --delete --exclude='/forget-me-not.apk' --exclude='/forget-me-not.json' apps/mobile/dist/ "$HOST:$DIR/web/"
   echo "browser app sent"
 else
   echo "no browser build in apps/mobile/dist; skipped"
 fi
 
-# The Android app file, so the phone can download and install it from the server.
+# The Android app file, so the phone can download and install it from the server. Which one it is comes
+# last, since from then on the app on a phone offers it as an update.
 APK=apps/mobile/build/forget-me-not.apk
 if [ -f "$APK" ]; then
   rsync -az "$APK" "$HOST:$DIR/web/forget-me-not.apk"
+  if [ -f "${APK%.apk}.json" ]; then rsync -az "${APK%.apk}.json" "$HOST:$DIR/web/forget-me-not.json"; fi
   echo "Android app sent"
 fi
 

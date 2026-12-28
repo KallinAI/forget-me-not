@@ -31,7 +31,9 @@ export IMMICH_URL=http://127.0.0.1:8796
 export CALENDAR_LOCAL_HOSTS=127.0.0.1:8797
 # Books and shows are looked up in a stand-in that knows a few, like "Medium Raw" and "The Bear".
 export LOOKUP_STAND_IN=http://127.0.0.1:8798
-unset SMTP_URL WEB_DIR ANTHROPIC_API_KEY MODEL_PROVIDER MODEL_API_KEY
+# A folder with a newer app in it, as forget-me-not.apk and the .json from beside it: the app on the emulator offers that one.
+export WEB_DIR="${E2E_WEB_DIR:-}"
+unset SMTP_URL ANTHROPIC_API_KEY MODEL_PROVIDER MODEL_API_KEY
 
 echo "work folder: $WORK"
 (cd apps/server && npx tsx src/cli/create-user.ts tester@example.test Tester)

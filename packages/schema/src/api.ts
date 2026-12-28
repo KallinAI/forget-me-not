@@ -52,6 +52,18 @@ export interface EntryDTO {
   sources: { notes: NoteDTO[]; media: MediaDTO[]; photos: PhotoRef[]; events: EventRef[]; joined?: number };
 }
 
+/** An Android app file. The number of its build goes up with each one. */
+export interface AppFile {
+  build: number;
+  bytes: number;
+}
+
+/** What anybody may know of this server, logged in or not. */
+export interface AboutDTO {
+  /** The app file it hands out. Null when there is none. */
+  android: AppFile | null;
+}
+
 export interface MeDTO {
   id: string;
   email: string;

@@ -13,3 +13,5 @@ android/
 ios/
 *.apk
 *.aab
+# What the Android app is built into, with the number of the build beside it
+apps/mobile/build/
