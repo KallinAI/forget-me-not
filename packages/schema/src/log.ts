@@ -72,6 +72,8 @@ export interface LogDTO {
   texts: TextHit[];
   /** There are more entries after these. */
   more: boolean;
+  /** Only when nothing was found: the same words with a slip put right ("Mirela" for "Merela"), the likeliest first. Each of them finds something. */
+  meant?: string[];
 }
 
 /** How many entries can be picked, to put a tag on all of them or to share them. */

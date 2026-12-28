@@ -32,6 +32,16 @@ export const cut = (text: string): string[] =>
 /** What stands in the log for one of these, or for a name: each letter of "j.k", and each word of "hard drive". */
 export const piecesOf = (name: string): string[] => (/^\d/.test(name) ? [name] : name.split(/[ ./]/));
 
+/** Words that only hold others together. "Dinner with Kit" is a dinner that Kit was at, whether or not anybody wrote "with". */
+const BETWEEN = new Set(
+  "a an the and or with w at in on of to for from by about is are was were am be been i we you he she they me us him them my our your his her their its it this that these those there did do does had has have".split(" "),
+);
+/** The words that say something. All of them where none does: "it" is a book, and "the who" a band. */
+export const withoutLittle = <One>(all: One[]): One[] => {
+  const others = all.filter((one) => typeof one !== "string" || !BETWEEN.has(one));
+  return others.length > 0 ? others : all;
+};
+
 // ---------------------------------------------------------------------------
 // What means the same
 // ---------------------------------------------------------------------------

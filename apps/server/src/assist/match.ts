@@ -127,13 +127,9 @@ export function nearNames<T extends NamedThing>(mine: readonly T[], want: Wanted
   return ofItsSort(near, want);
 }
 
-/** One letter more, less or other, two of them the wrong way round, or two such slips in a long word: "Pria" for "Priya", "Brain" for "Brian", "Severence" for "Severance". "Ben" is not "Bea". */
-export function isSlip(a: string, b: string): boolean {
-  if (a === b || a[0] !== b[0]) return false;
+/** How many slips there are from one word to another: a letter more, less or other, or two of them the wrong way round. */
+export function slipsBetween(a: string, b: string): number {
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  if (short.length < 3 || (short.length === 3 && long.length === 3)) return false;
-  const allowed = short.length >= 6 ? 2 : 1;
-  if (long.length - short.length > allowed) return false;
   let above: number[] = [];
   let row = Array.from({ length: long.length + 1 }, (_, index) => index);
   for (let i = 1; i <= short.length; i++) {
@@ -144,7 +140,16 @@ export function isSlip(a: string, b: string): boolean {
     }
     [above, row] = [row, next];
   }
-  return (row[long.length] ?? 9) <= allowed;
+  return row[long.length] ?? 0;
+}
+
+/** One slip, or two in a long word: "Pria" for "Priya", "Brain" for "Brian", "Severence" for "Severance". "Ben" is not "Bea". */
+export function isSlip(a: string, b: string): boolean {
+  if (a === b || a[0] !== b[0]) return false;
+  const [short, long] = [Math.min(a.length, b.length), Math.max(a.length, b.length)];
+  if (short < 3 || (short === 3 && long === 3)) return false;
+  const allowed = short >= 6 ? 2 : 1;
+  return long - short <= allowed && slipsBetween(a, b) <= allowed;
 }
 
 /** "Sam R." for "Sam Reyes": the first name, and how the last one begins. */

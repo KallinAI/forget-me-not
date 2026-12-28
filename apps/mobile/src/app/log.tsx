@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Answer } from "@/components/Answer";
 import { DatesAndTags } from "@/components/DatesAndTags";
+import { DidYouMean } from "@/components/DidYouMean";
 import { EntryCard } from "@/components/EntryCard";
 import { Icon } from "@/components/Icon";
 import { LeftOutNames } from "@/components/LeftOut";
@@ -19,7 +20,7 @@ import { Chip, TextLink } from "@/components/ui";
 import { looksLikeQuestion } from "@/lib/answerText";
 import { api } from "@/lib/api";
 import { norm } from "@/lib/draftThing";
-import { formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER, listed, plural } from "@/lib/format";
+import { eitherOf, formatDay, formatMonth, KIND_HEADINGS, KIND_ORDER, listed, plural } from "@/lib/format";
 import { byMonth } from "@/lib/picking";
 import { asHeading, heading, MAX_WIDTH, space, type Theme, useTheme } from "@/lib/theme";
 import { useBackEnds } from "@/lib/useBackEnds";
@@ -115,6 +116,7 @@ export default function LogScreen() {
   const texts = first?.texts ?? [];
   // An entry saved between two pages moves the rest down by one, and would show up twice.
   const entries = [...new Map(log.data?.pages.flatMap((page) => page.entries).map((entry) => [entry.id, entry])).values()];
+  const meant = first?.meant ?? [];
   const nothing = first !== undefined && entries.length === 0 && (picking || (things.length === 0 && lists.length === 0 && texts.length === 0));
   const filtered = Boolean(kind || tag || days);
 
@@ -129,11 +131,20 @@ export default function LogScreen() {
     setAsked(null);
     router.setParams({ ask: undefined });
   };
-  const ask = () => {
-    if (!canAsk) return;
+  const askAbout = (question: string) => {
     Keyboard.dismiss();
-    setAsked(words);
-    router.setParams({ ask: words, q: undefined });
+    setTyped(question);
+    setAsked(question);
+    router.setParams({ ask: question, q: undefined });
+  };
+  const ask = () => {
+    if (canAsk) askAbout(words);
+  };
+  const searchFor = (text: string) => {
+    Keyboard.dismiss();
+    setTyped(text);
+    setQ(text);
+    router.setParams({ q: text });
   };
 
   const narrow = (change: { kind?: ThingKind; tag?: string; from?: string; to?: string }) => router.setParams(change);
@@ -194,7 +205,7 @@ export default function LogScreen() {
         </View>
         {/* It has to be there before what it says is, or nobody hears it. */}
         <Text style={styles.onlyHeard} accessibilityLiveRegion="polite" numberOfLines={1}>
-          {first && (q || filtered) && asked === null && !log.isPlaceholderData ? (nothing ? "Nothing found." : howMuch(first)) : ""}
+          {first && (q || filtered) && asked === null && !log.isPlaceholderData ? (nothing ? `Nothing found.${meant.length > 0 ? ` Did you mean ${eitherOf(meant)}?` : ""}` : howMuch(first)) : ""}
         </Text>
 
         {canAsk && asked === null ? (
@@ -204,7 +215,7 @@ export default function LogScreen() {
         ) : null}
 
         {asked !== null ? (
-          <Answer question={asked} />
+          <Answer question={asked} onAsk={askAbout} />
         ) : (
           <>
             <View style={styles.chips}>
@@ -237,9 +248,10 @@ export default function LogScreen() {
             ) : null}
             {nothing && !canAsk ? (
               <Text style={styles.muted}>
-                {q ? `Nothing found for “${q}”.${filtered ? " Try it without the filters." : ""}` : filtered ? "Nothing in your log fits this." : "Nothing logged yet."}
+                {q ? `Nothing found for “${q}”.${filtered && meant.length === 0 ? " Try it without the filters." : ""}` : filtered ? "Nothing in your log fits this." : "Nothing logged yet."}
               </Text>
             ) : null}
+            {meant.length > 0 ? <DidYouMean ways={meant} isOld={log.isPlaceholderData} onPick={searchFor} /> : null}
 
             {/* What is on the page belongs to the search before this one until the answer is in. */}
             <View style={log.isPlaceholderData ? styles.stale : styles.results}>

@@ -531,6 +531,22 @@ describe("answers from the log", () => {
     expect((await ask("When did I last see Aunt May?", { want: "last", did: "saw", names: [person("Aunt May")] })).inShort).toEqual({ type: "nothing" });
   });
 
+  it("offers the question with a slip put right, where the log has no such name or word", async () => {
+    const meant = async (question: string, some: Partial<AskedReading>) => (await ask(question, some)).meant;
+    const lastSaw = (name: string) => meant(`When did I last see ${name}?`, { want: "last", did: "saw", names: [person(name)] });
+    expect(await lastSaw("Dama Whitfield")).toEqual(["When did I last see Dana Whitfield?"]);
+    expect(await lastSaw("whitfeild")).toEqual(["When did I last see Whitfield?"]);
+    expect(await meant("how was dana's margerita", { names: [person("Dana"), dish("margerita")], words: ["margerita"] })).toEqual(["how was dana's Margherita"]);
+    expect(await meant("When did I go hikking?", { want: "last", did: "went", words: ["hikking"] })).toEqual(["When did I go hiking?"]);
+    // There is a Dana and there is a Rivera, but nobody is called both.
+    expect(await lastSaw("Dana Rivrea")).toBeUndefined();
+    // It is near nobody, or only somebody in another log,
+    for (const name of ["Aunt May", "Grandma Gohst"]) expect([name, await lastSaw(name)]).toEqual([name, undefined]);
+    // or an entry says it just so.
+    for (const name of ["Uncle Bob", "Grandma", "Dana"]) expect([name, await lastSaw(name)]).toEqual([name, undefined]);
+    expect(await meant("Did we hike with Dana in March?", { did: "went", names: [person("Dana")], words: ["hike"], from: "2026-03-01", to: "2026-03-31" })).toBeUndefined();
+  });
+
   it("counts a month or a year only when all of it is asked about", async () => {
     const year = await ask("What did I do this year?", { from: "2026-01-01", to: TODAY });
     expect(titles(year)).toContain("Learned to bake");

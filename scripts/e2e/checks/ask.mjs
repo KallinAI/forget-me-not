@@ -103,6 +103,20 @@ await visible("Nothing in your log is called “uncle bob”").waitFor();
 say("someone who is not in the log gives no date, only the entry that has the words", (await has("But one entry has the words in it.", true)) && (await has("Drinks with Sam", true)) && !(await has("Last time", true)));
 await shot("134-uncle-bob");
 
+await ask("When did I last see Uncle Bbo?");
+await visible("Did you mean").waitFor().catch(() => {});
+say("nobody is offered for a name that nobody nearly has", !(await has("Did you mean", true)));
+await ask("Who is Holis?");
+await button("Who is Hollis?").waitFor();
+say("a name with a slip in it has the question offered with the right one", await has("Did you mean", true));
+await shot("135b-meant");
+await page.waitForTimeout(500);
+await button("Who is Hollis?").focus();
+await page.keyboard.press("Enter");
+await visible("Neighbor. Has the good ladder.").waitFor();
+say("pressing it asks that", (await box.inputValue()) === "Who is Hollis?" && /ask=Who(\+|%20)is(\+|%20)Hollis/.test(page.url()) && !(await has("Did you mean", true)));
+say("and the keyboard goes on at the answer", await page.evaluate(() => /^Open Hollis/.test(document.activeElement?.getAttribute("aria-label") ?? "")));
+
 await ask("Who is Hollis?");
 await visible("Neighbor. Has the good ladder.").waitFor();
 say("who somebody is, with the entries they come up in", (await page.getByRole("heading", { name: "Hollis", exact: true }).filter({ visible: true }).count()) === 1 && (await has("Fence talk", true)));

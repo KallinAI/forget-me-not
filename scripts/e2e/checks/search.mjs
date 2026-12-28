@@ -107,6 +107,25 @@ await page.getByRole("textbox", { name: "Search your log" }).filter({ visible: t
 await visible("Nothing found for “zebra”. Try it without the filters.").waitFor();
 say("nothing found says so", true);
 
+// A slip in a name: nothing has it, and somebody is called nearly the same.
+await page.goto(`${base}/log`, { waitUntil: "networkidle" });
+const other = page.getByRole("textbox", { name: "Search your log" }).filter({ visible: true }).last();
+await other.fill("grandmma");
+await visible("Nothing found for “grandmma”.").waitFor();
+say("a name with a slip in it has the right one offered", (await has("Did you mean", true)) && (await button("Grandma").count()) === 1);
+say("and that is heard as well", (await page.locator("[aria-live=polite]", { hasText: "Nothing found. Did you mean Grandma?" }).count()) === 1);
+await shot("125b-meant");
+await page.waitForTimeout(500);
+await button("Grandma").focus();
+await page.keyboard.press("Enter");
+await visible("Last seen in person May 2019").waitFor();
+say("pressing it looks for that", (await other.inputValue()) === "Grandma" && page.url().includes("q=Grandma") && !(await has("Did you mean", true)));
+say("and the keyboard goes on at the first of what came in", await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Pick several entries"));
+await other.fill("lunch with grandmma");
+await visible("Nothing found for “lunch with grandmma”.").waitFor().catch(() => {});
+await page.waitForTimeout(600);
+say("nothing is offered that finds nothing either", !(await has("Did you mean", true)));
+
 await page.goto(`${base}/thing/${id("Joe's Diner")}`, { waitUntil: "networkidle" });
 await visible("Dishes here").waitFor();
 say("Joe's page shows the short rib, and that you loved it", (await link("Open Short rib. Last had May 2019 · loved it").count()) === 1);

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { DidYouMean } from "@/components/DidYouMean";
 import { EntryCard } from "@/components/EntryCard";
 import { FoundOnLists } from "@/components/FoundOnLists";
 import { ShowMore } from "@/components/ShowMore";
@@ -13,6 +14,7 @@ import { type Headline, headline, headlineFromLists, headlineFromTag, lookedFor,
 import { api } from "@/lib/api";
 import { asHeading, heading, prose, space, type Theme, useTheme } from "@/lib/theme";
 import { useToday } from "@/lib/useToday";
+import { useGoOn } from "@/lib/useYourPlace";
 
 const FIRST_THINGS = 8;
 const FIRST_ENTRIES = 5;
@@ -22,8 +24,11 @@ const MOST_SAID = 3;
 /** An answer stays good until the log changes, and that asks again by itself. */
 const KEEP_MS = 5 * 60_000;
 
-/** What the log says to a question: the answer in a few words, how the question was understood, and what the answer rests on. */
-export function Answer({ question }: { question: string }) {
+/**
+ * What the log says to a question: the answer in a few words, how the question was understood, and what the answer
+ * rests on. `onAsk` asks another one, where a name in this one may have a slip in it.
+ */
+export function Answer({ question, onAsk }: { question: string; onAsk: (question: string) => void }) {
   const theme = useTheme();
   const styles = makeStyles(theme);
   const day = useToday();
@@ -33,6 +38,7 @@ export function Answer({ question }: { question: string }) {
     staleTime: KEEP_MS,
     retry: false,
   });
+  const goOn = useGoOn(answer.isPending);
 
   if (answer.isPending) {
     return (
@@ -50,9 +56,27 @@ export function Answer({ question }: { question: string }) {
       </View>
     );
   }
-  const { fromLists, fromTag } = answer.data;
-  if (fromTag) return <ToldFromTag key={question} answer={answer.data} from={fromTag} day={day} />;
-  return fromLists ? <ToldFromLists key={question} answer={answer.data} from={fromLists} day={day} /> : <Told key={question} answer={answer.data} day={day} theme={theme} />;
+  const { fromLists, fromTag, meant } = answer.data;
+  return (
+    <View style={styles.told}>
+      {meant ? (
+        <DidYouMean
+          ways={meant}
+          onPick={(way) => {
+            goOn();
+            onAsk(way);
+          }}
+        />
+      ) : null}
+      {fromTag ? (
+        <ToldFromTag key={question} answer={answer.data} from={fromTag} day={day} />
+      ) : fromLists ? (
+        <ToldFromLists key={question} answer={answer.data} from={fromLists} day={day} />
+      ) : (
+        <Told key={question} answer={answer.data} day={day} theme={theme} />
+      )}
+    </View>
+  );
 }
 
 /** The answer in a few words, or in those of your entries, and how the question was understood. */

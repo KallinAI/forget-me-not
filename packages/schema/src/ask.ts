@@ -179,4 +179,6 @@ export interface AnswerDTO {
   fromLists?: FromLists;
   /** Set for a question about the details of a tag. `entries` has the same ones, for an app that does not know this. */
   fromTag?: FromTag;
+  /** Where nothing in the log goes by a name or has a word of the question: the same question with a slip put right, the likeliest first. */
+  meant?: string[];
 }

@@ -6,7 +6,7 @@ import { TRIAL_NAMED, UNSEEN_NAMED } from "../src/assist/namedTrial.ts";
 import { TRIAL_LONG_NOTES, TRIAL_OTHER_DAYS } from "../src/assist/noteTrial.ts";
 import { TRIAL_OLD_NOTES, UNSEEN_OLD_NOTES } from "../src/assist/oldNoteTrial.ts";
 import { TRIAL_RAMBLING, UNSEEN_RAMBLING } from "../src/assist/ramblingTrial.ts";
-import { days, entries, media, notes } from "../src/db/schema.ts";
+import { days, entries, media, notes, things } from "../src/db/schema.ts";
 import { allThatFit } from "../src/search.ts";
 import { createUser } from "../src/users.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
@@ -553,6 +553,138 @@ describe("where a text is cut into words", () => {
       expect([q, pages.map(({ entries }) => entries.length)]).toEqual([q, counts]);
       expect(pages.flatMap(titles)).not.toContain(q === "rowb" ? "Rowing" : "Rowboat for sale");
     }
+  });
+});
+
+describe("a word that nothing in the log has", () => {
+  let sixth: string;
+  const meant = async (q: string, more: Record<string, string> = {}, as = sixth) => (await search({ q, ...more }, as)).meant;
+  const means = async (all: Record<string, string[] | undefined>) => {
+    for (const [q, right] of Object.entries(all)) expect([q, await meant(q)]).toEqual([q, right]);
+  };
+
+  beforeAll(async () => {
+    await createUser(ctx.db, { email: "sixth@example.com", name: "Sixth" });
+    sixth = await ctx.login("sixth@example.com");
+    const its = Object.fromEntries(["mirela", "lars", "bettina", "tess", "inn", "waffle", "book"].map((name) => [name, randomUUID()])) as Record<"mirela" | "lars" | "bettina" | "tess" | "inn" | "waffle" | "book", string>;
+    await save(
+      {
+        date: "2022-03-05",
+        title: "Paddled around the island",
+        body: "Cold hands, and the kayak wobbled. Kayaking again in June!",
+        tags: ["Outdoors"],
+        newThings: [
+          { id: its.mirela, kind: "person", name: "Mirela Sands" },
+          { id: its.lars, kind: "person", name: "Lars" },
+          { id: its.inn, kind: "place", name: "Wexcombe Inn" },
+        ],
+        links: [
+          { thingId: its.mirela, role: "with", detail: { medium: "in_person" } },
+          { thingId: its.lars, role: "with", detail: { medium: "in_person" } },
+          { thingId: its.inn, role: "at" },
+        ],
+      },
+      sixth,
+    );
+    await save(
+      {
+        date: "2023-04-02",
+        title: "Pancakes and a puzzle",
+        newThings: [
+          { id: its.bettina, kind: "person", name: "Bettina" },
+          { id: its.tess, kind: "person", name: "Tess" },
+          { id: its.waffle, kind: "dish", name: "Buckwheat pancakes" },
+          { id: its.book, kind: "work", name: "Piranesi", data: { medium: "book", creators: ["Susanna Clarke"] } },
+        ],
+        links: [
+          { thingId: its.bettina, role: "with", detail: { medium: "in_person" } },
+          { thingId: its.tess, role: "with", detail: { medium: "in_person" } },
+          { thingId: its.waffle, role: "ate" },
+          { thingId: its.book, role: "read" },
+        ],
+      },
+      sixth,
+    );
+    await ctx.db.update(things).set({ aliases: ["Thaddea"] }).where(eq(things.id, its.tess));
+  });
+
+  it("may be a name with a slip in it", async () => {
+    await means({ Merela: ["Mirela"], mirlea: ["Mirela"], mirella: ["Mirela"], Nirela: ["Mirela"], betina: ["Bettina"], wexcmbe: ["Wexcombe"], wexcomeb: ["Wexcombe"], piranezi: ["Piranesi"], clarcke: ["Clarke"], outdors: ["Outdoors"], thadea: ["Thaddea"] });
+  });
+
+  it("may be any other word of an entry", async () => {
+    await means({ kayack: ["kayak"], kayakign: ["kayaking"], pamcakes: ["pancakes"], puzzel: ["puzzle"] });
+  });
+
+  it("is put right where it stands, with everything else as it was typed", async () => {
+    await means({ "island with merela": ["island with Mirela"], "Merela Snads": ["Mirela Sands"], "merela's kayak": ["Mirela's kayak"], "betina, puzzel": ["Bettina, puzzle"] });
+  });
+
+  it("is only asked about when that finds something", async () => {
+    // There is a Mirela and there is a puzzle, but not on one day.
+    await means({ "merela puzzle": undefined });
+    expect(await meant("Merela", { year: "2022" })).toEqual(["Mirela"]);
+    expect(await meant("Merela", { year: "2023" })).toBeUndefined();
+    // She was there with a place and not with a book.
+    expect(await meant("Merela", { kind: "place" })).toEqual(["Mirela"]);
+    expect(await meant("Merela", { kind: "work" })).toBeUndefined();
+  });
+
+  it("is left alone when it is there after all, only not like this", async () => {
+    // With the others it finds nothing, and neither on other days. But that is no slip.
+    await means({ "tess lars": undefined, "kayak puzzle": undefined });
+    expect(await meant("Tess", { year: "2022" })).toBeUndefined();
+    expect(await meant("kayak", { tag: "nothing like it" })).toBeUndefined();
+  });
+
+  it("is left alone when it is near nothing, or too short to say", async () => {
+    await means({ harbor: undefined, "harbor merela": undefined, Bess: undefined, Lara: ["Lars"], lar: undefined, tos: undefined, "2032": undefined, hand: undefined, bands: undefined });
+  });
+
+  it("is nobody from somebody else's log", async () => {
+    await means({ "Grandma Gost": undefined, Bourdian: undefined, Ratatoullie: undefined });
+    expect(await meant("Bourdian", {}, cookie)).toEqual(["Bourdain"]);
+  });
+
+  it("says nothing where there is something to show", async () => {
+    await means({ Mirela: undefined, mire: undefined, kayak: undefined });
+    expect(await meant("Merela", { offset: "30" })).toBeUndefined();
+  });
+});
+
+describe("words like with and at", () => {
+  let seventh: string;
+  const found = async (q: string, more: Record<string, string> = {}) => titles(await search({ q, ...more }, seventh));
+
+  beforeAll(async () => {
+    await createUser(ctx.db, { email: "seventh@example.com", name: "Seventh" });
+    seventh = await ctx.login("seventh@example.com");
+    const its = Object.fromEntries(["mirela", "inn", "road", "it"].map((name) => [name, randomUUID()])) as Record<"mirela" | "inn" | "road" | "it", string>;
+    const inPerson = { medium: "in_person" } as const;
+    await save({ date: "2022-05-01", title: "Dinner", body: "Mirela made squid.", newThings: [{ id: its.mirela, kind: "person", name: "Mirela" }, { id: its.inn, kind: "place", name: "Wexcombe Inn" }], links: [{ thingId: its.mirela, role: "with", detail: inPerson }, { thingId: its.inn, role: "at" }] }, seventh);
+    await save({ date: "2022-05-02", title: "Dinner with Mirela again", links: [{ thingId: its.mirela, role: "with", detail: inPerson }] }, seventh);
+    await save({ date: "2022-05-03", title: "An hour under the trellis", newThings: [{ id: its.road, kind: "work", name: "On the Road", data: { medium: "book" } }], links: [{ thingId: its.road, role: "read" }] }, seventh);
+    await save({ date: "2022-05-04", title: "Fog everywhere, the road was closed" }, seventh);
+    await save({ date: "2022-05-05", title: "Watched a clown all evening", newThings: [{ id: its.it, kind: "work", name: "It", data: { medium: "movie" } }], links: [{ thingId: its.it, role: "watched" }] }, seventh);
+  });
+
+  it("need not be in what is found", async () => {
+    const both = ["Dinner with Mirela again", "Dinner"];
+    for (const q of ["dinner with mirela", "dinner w mirela", "dinner mirela", "a dinner for Mirela", "dinner with mire"]) expect([q, await found(q)]).toEqual([q, both]);
+    for (const q of ["dinner at the wexcombe inn", "squid at wexcombe"]) expect([q, await found(q)]).toEqual([q, ["Dinner"]]);
+    // The entries to pick are the same ones,
+    expect(((await (await ctx.get("/api/log/all?q=dinner+with+mirela", { cookie: seventh })).json()) as LogAllDTO).entries).toHaveLength(2);
+    // and all other words still have to be there.
+    expect(await found("lunch with mirela")).toEqual([]);
+  });
+
+  it("count in the name of something, and where there is nothing else", async () => {
+    expect(await found("on the road")).toEqual(["An hour under the trellis"]);
+    expect(await found("on the road", { year: "2022" })).toEqual(["An hour under the trellis"]);
+    expect(await found("road")).toEqual(["Fog everywhere, the road was closed", "An hour under the trellis"]);
+    expect(await found("fog on the road")).toEqual(["Fog everywhere, the road was closed"]);
+    expect(await found("it")).toEqual(["Watched a clown all evening"]);
+    expect(await found("with")).toEqual(["Dinner with Mirela again"]);
   });
 });
 

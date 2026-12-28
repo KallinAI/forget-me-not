@@ -1,10 +1,11 @@
 import { addDays, type EntryDTO, formatEntryDate, holidayIn, type HolidaySaid, type LogAllDTO, type LogDTO, type LogFiltersDTO, type LogQuery, MOST_PICKED, type TextHit } from "@forget-me-not/schema";
 import { and, desc, eq, exists, gte, isNotNull, isNull, lte, ne, not, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
-import { cut, namesOfSeveral, piecesOf, waysToSay } from "./assist/otherWords.ts";
+import { cut, namesOfSeveral, piecesOf, waysToSay, withoutLittle } from "./assist/otherWords.ts";
 import type { Db } from "./db/client.ts";
 import { days, entries, entryLinks, entryWords, listItems, lists, logWords, media, notes, taggings, taggingValues, tags, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
+import { meantBy, putRight } from "./meant.ts";
 import { dishPlace, hydrateEntries, isAbout, isWithin, newestFirst, thingHits } from "./queries.ts";
 import { isBehind } from "./shown.ts";
 
@@ -64,10 +65,12 @@ const anyOf = (inAnyForm: string[], asTheyStand: string[]): SQL => {
  * The last word is open at the end while it may still be half typed, but only
  * its letters are: to Postgres, "study" in all its forms begins like "studio".
  * With `days`, a holiday also stands for whatever was on one of its days. Null
- * when there are no words.
+ * when there are no words. Without `little`, what only holds the others
+ * together does not count.
  */
-export function lookFor(text: string | undefined, { typing, days: itsDays = false }: { typing: boolean; days?: boolean }): Look | null {
-  const found = typed(text ?? "").slice(0, 12);
+export function lookFor(text: string | undefined, { typing, days: itsDays = false, little = true }: { typing: boolean; days?: boolean; little?: boolean }): Look | null {
+  const all = typed(text ?? "");
+  const found = (little ? all : withoutLittle(all)).slice(0, 12);
   if (found.length === 0) return null;
   return found.map((one, index): Word => {
     const isOpen = typing && index === found.length - 1;
@@ -264,17 +267,61 @@ async function findTexts(db: Db, ownerId: string, look: Look, when: When): Promi
     .map(({ from, date, marked }) => ({ from, date, parts: toParts(marked) }));
 }
 
+/** Whether words like "with" count: only in the name of something. "On the Road" is a book, and "lunch on the road" is not. */
+async function isByName(db: Db, ownerId: string, text: string | undefined): Promise<boolean> {
+  const all = typed(text ?? "");
+  const look = withoutLittle(all).length < all.length ? lookFor(text, { typing: false }) : null;
+  if (!look) return true;
+  const [one] = await db.select({ id: things.id }).from(things).where(and(eq(things.ownerId, ownerId), says(namesOf(things), look))).limit(1);
+  return one !== undefined;
+}
+
 /**
  * Looks for what was typed as it is. Only when nothing has that may the last word
  * go on: somebody who types "cab" is not after every cabin. But "cabi" is on
  * its way to one.
  */
-async function firstWhole<Found>({ q }: LogQuery, find: (look: Look | null) => Promise<Found>, count: (found: Found) => number): Promise<Found> {
-  const found = await find(lookFor(q, { typing: false, days: true }));
-  return q && count(found) === 0 ? find(lookFor(q, { typing: true, days: true })) : found;
+async function firstWhole<Found>({ q }: LogQuery, little: boolean, find: (look: Look | null) => Promise<Found>, count: (found: Found) => number): Promise<Found> {
+  const found = await find(lookFor(q, { typing: false, days: true, little }));
+  return q && count(found) === 0 ? find(lookFor(q, { typing: true, days: true, little })) : found;
+}
+
+/** Those of some words that the log does not have at all, in no form: in no entry and no name, and on no list. */
+export async function missingIn(db: Db, ownerId: string, said: readonly string[]): Promise<string[]> {
+  const isThere = async (word: string) => {
+    const look = lookFor(word, { typing: false });
+    if (!look) return true;
+    const [some, called, listed] = await Promise.all([
+      db.select({ id: entries.id }).from(entries).where(fitting(db, ownerId, {}, look)).limit(1),
+      db.select({ id: things.id }).from(things).where(and(eq(things.ownerId, ownerId), says(namesOf(things), look))).limit(1),
+      findLists(db, ownerId, look),
+    ]);
+    return some.length + called.length + listed.length > 0;
+  };
+  const all = [...new Set(said)];
+  const there = await Promise.all(all.map(isThere));
+  return all.filter((_, at) => !there[at]);
+}
+
+const isNothing = ({ things: names, lists: named, entries: some, texts }: LogDTO) => names.length + named.length + some.length + texts.length === 0;
+
+/** What was typed, put right where nothing in the log has a word of it. Only what finds something. */
+async function meantIn(db: Db, ownerId: string, query: LogQuery, text: string): Promise<string[]> {
+  // A word that is there, only not together with the others or on those days, is what was meant.
+  const missing = await missingIn(db, ownerId, withoutLittle(typed(text)).filter((one) => typeof one === "string"));
+  const ways = (await meantBy(db, ownerId, missing, { inTexts: true })).map((meant) => putRight(text, meant));
+  const found = await Promise.all(ways.map((q) => lookThrough(db, ownerId, { ...query, q })));
+  return ways.filter((_, at) => found[at] && !isNothing(found[at]));
 }
 
 export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promise<LogDTO> {
+  const found = await lookThrough(db, ownerId, query);
+  if (!query.q || query.offset || !isNothing(found)) return found;
+  const meant = await meantIn(db, ownerId, query, query.q);
+  return meant.length > 0 ? { ...found, meant } : found;
+}
+
+async function lookThrough(db: Db, ownerId: string, query: LogQuery): Promise<LogDTO> {
   const isAsked = query.q !== undefined && query.q !== "";
   // Something was typed, but nothing in it can be looked for.
   if (isAsked && !lookFor(query.q, { typing: false })) return { things: [], lists: [], entries: [], texts: [], more: false };
@@ -285,10 +332,11 @@ export async function searchLog(db: Db, ownerId: string, query: LogQuery): Promi
     const [found, texts] = await Promise.all([findEntries(db, ownerId, query, look), firstPage && look && !query.kind && !query.tag ? findTexts(db, ownerId, look, query) : []]);
     return { ...found, texts };
   };
+  const little = await isByName(db, ownerId, query.q);
   const [found, names, named] = await Promise.all([
-    firstWhole(query, inEntries, ({ entries: some, texts }) => some.length + texts.length),
-    wantsNames ? firstWhole(query, (look) => findNames(db, ownerId, query, look), (some) => some.length) : [],
-    wantsNames && !query.kind ? firstWhole(query, async (look) => (look ? findLists(db, ownerId, look) : []), (some) => some.length) : [],
+    firstWhole(query, little, inEntries, ({ entries: some, texts }) => some.length + texts.length),
+    wantsNames ? firstWhole(query, little, (look) => findNames(db, ownerId, query, look), (some) => some.length) : [],
+    wantsNames && !query.kind ? firstWhole(query, little, async (look) => (look ? findLists(db, ownerId, look) : []), (some) => some.length) : [],
   ]);
   return { ...found, things: names, lists: named };
 }
@@ -308,7 +356,7 @@ export async function allThatFit(db: Db, ownerId: string, query: LogQuery): Prom
     const some = await find(look);
     return { some, texts: some.length === 0 && look && !query.kind && !query.tag ? await findTexts(db, ownerId, look, query) : [] };
   };
-  const { some: rows } = await firstWhole(query, inEntries, ({ some, texts }) => some.length + texts.length);
+  const { some: rows } = await firstWhole(query, await isByName(db, ownerId, query.q), inEntries, ({ some, texts }) => some.length + texts.length);
   return { entries: rows.slice(0, MOST_PICKED).map(({ id, day, precision }) => ({ id, date: formatEntryDate(day, precision) })), more: rows.length > MOST_PICKED };
 }
 

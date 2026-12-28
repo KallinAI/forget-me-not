@@ -7,14 +7,16 @@ import { answerFromWords } from "./answerWords.ts";
 import { aroundHoliday, readAskedTag, saysAll } from "./assist/askedTags.ts";
 import { isSettled } from "./assist/askedWords.ts";
 import { words } from "./assist/match.ts";
+import { cut, withoutLittle } from "./assist/otherWords.ts";
 import type { Assistant } from "./assist/provider.ts";
 import { A_WEEK, type Asked, type NamedInLog, readQuestion, within } from "./assist/question.ts";
 import { alsoCalled } from "./connect/towns.ts";
 import type { Db } from "./db/client.ts";
 import { entries, entryLinks, entrySources, inTelling, notes, things } from "./db/schema.ts";
 import { listLists } from "./lists.ts";
+import { meantBy, putRight } from "./meant.ts";
 import { howManyDays, hydrateEntries, isOneOf, newestFirst, thingHits } from "./queries.ts";
-import { entriesSaying, entriesTagged, lookFor, wasOn } from "./search.ts";
+import { entriesSaying, entriesTagged, lookFor, missingIn, wasOn } from "./search.ts";
 
 /**
  * Answers a question about the log. A model reads the question and says what to
@@ -285,8 +287,23 @@ export async function answerAsked(db: Db, assistant: Assistant, ownerId: string,
   const [log, lists] = await Promise.all([namesInLog(db, ownerId), listLists(db, ownerId)]);
   const reading = await readQuestion(assistant, { question, today, log, lists });
   const usual = await answerFound(db, assistant, ownerId, question, reading, log, today);
-  if (isSettled(question, reading, usual)) return usual;
-  return answerFromWords(db, assistant, ownerId, question, { reading, usual, today, linked: (ids) => withEveryone(db, ownerId, reading, log, today, ids) });
+  const answer = isSettled(question, reading, usual)
+    ? usual
+    : await answerFromWords(db, assistant, ownerId, question, { reading, usual, today, linked: (ids) => withEveryone(db, ownerId, reading, log, today, ids) });
+  const meant = await meantAsking(db, ownerId, question, answer, log);
+  return meant.length > 0 ? { ...answer, meant } : answer;
+}
+
+/** "When did I last see Merela?", where the log has a Mirela: the question with that put right. */
+async function meantAsking(db: Db, ownerId: string, question: string, { asked, inShort }: AnswerDTO, log: readonly LogName[]): Promise<string[]> {
+  const nobody = asked.names.filter((name) => name.things.length === 0).map(({ name }) => cut(name));
+  const found = inShort.type !== "nothing";
+  const its = cut(question);
+  const missing = await missingIn(db, ownerId, withoutLittle([...nobody.flat(), ...(found ? [] : asked.words.flatMap(cut))]).filter((word) => its.includes(word)));
+  const ways = await meantBy(db, ownerId, missing, { inTexts: !found });
+  // There is a Dana and there are Sands, but nobody is called Dana Sands.
+  const isThere = (name: string[]) => log.some((thing) => [thing.name, ...thing.aliases].some((other) => within(name, words(other))));
+  return ways.filter((way) => nobody.every((name) => isThere(words(putRight(name.join(" "), way))))).map((way) => putRight(question, way));
 }
 
 /** Those of some entries that have whoever and whatever a question names on them, the way it asks for them: seen, called, eaten. */
