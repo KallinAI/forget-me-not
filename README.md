@@ -59,6 +59,7 @@ Being worked on, in this order:
 - [x] Small mistakes in the app's own rules. "Another Omar" is not the Omar you know, and "her mom" is not your mom. When you are asked who Pearl is you can say "my car", and nobody asks again. "Not bad" counts as liking something, "putting together a plan" no longer asks who you were with, and rowing, biking and climbing are exercise
 - [x] A slip in a search is no dead end any more. Where nothing in your log has "Merela", the app asks "Did you mean Mirela?", and it offers the same for a question about somebody nobody goes by. And "dinner with Mirela" finds every dinner she was at, also the ones where you never wrote "with"
 - [x] "When is my next haircut?" no longer answers with a day that is over. Where an entry only says "the next one is on January 16", that is found by the barber who is on it. And "When did Renske give me the teapot?" names a day only where your words say so
+- [x] A try with a better model. Claude Haiku 5.5 read a private copy of the owner's notes on 2026-12-27 and answered questions about them. It found most of what the local model finds there, but not all of it, and now and then it made two entries of one thing. That is no gain, so the local model goes on reading the notes
 - [x] A walk through every page with a private copy of the owner's log, on a wide screen and at phone size. Nothing was broken, and small things are put right: on a phone the ways to the day before and after no longer move from one day to the next, asking for a list that is there already says so, deleting an entry says what stays on your lists, and a server that does not answer is no longer taken for nobody being logged in
 
 What the first real day asked for, in this order:
@@ -125,12 +126,12 @@ The review also asked for clearer words about keys and credit. When a key is wro
 
 Waiting on the owner:
 
-- Putting the app on the phone, the file from 2026-12-27, and trying it and its widget there. Since the new name it is an app of its own to Android, so one called Clio can be deleted
+- Putting the app on the phone, the file from the evening of 2026-12-27, and trying it and its widget there. It is the first with the new address in it, and goes over the one before without another login. Since the new name it is an app of its own to Android, so one called Clio can be deleted
 - Connecting the calendar, then a week of real days. Immich is connected since 2026-12-24
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
 - Saying whether films should have posters too. That takes a free key from a film catalog
-- Saying when Claude Haiku 5.5 should read their notes in place of the local model. There is a key since 2026-12-27, and [Picking this up](#picking-this-up) has how the two compare
+- Saying whether a stronger model may be tried on their notes. Claude Haiku 5.5 was, on 2026-12-27, and did no better than the local model, so the local one goes on reading them. [Picking this up](#picking-this-up) has more
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
 
@@ -371,7 +372,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | Questions that only the words of an entry answer, or that ask what is still ahead | `--in-words` | 77 of 77 | | 76 of 77 | |
 | Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 | 67 of 72 | 27 of 30 |
 
-Haiku is `claude-haiku-5-5` with the effort at `low`, run once on 2026-12-27. Its two numbers for long notes that drift are from the part that was tried. On the sets that were kept apart, and that both were tried on, it has 737 of 805 right and the local model 723. Most of what it gets wrong in whole notes is that it makes two entries of one thing. Where the rules were made with the notes at hand it is a little behind, since they were made for the mistakes of the other one.
+Haiku is `claude-haiku-5-5` with the effort at `low`, run once on 2026-12-27. Its two numbers for long notes that drift are from the part that was tried. On the sets that were kept apart, and that both were tried on, it has 737 of 805 right and the local model 723. Most of what it gets wrong in whole notes is that it makes two entries of one thing. Where the rules were made with the notes at hand it is a little behind, since they were made for the mistakes of the other one. On a private copy of the owner's own notes, which the rules were made with as well, it was tried the same day and is behind too. With the effort at `medium` or `high` it read them no better, and with `medium` it answered a few more questions right.
 
 </details>
 
@@ -388,7 +389,7 @@ Haiku is `claude-haiku-5-5` with the effort at `low`, run once on 2026-12-27. It
 
 **Never tried for real**
 
-- Claude on the server. With a real key it has read made-up notes only, and only Haiku has.
+- Claude on the server. With a real key Haiku has read the made-up notes and a private copy of the owner's, and no other model has.
 - A paid service other than Anthropic. The part for those has only talked to the local model.
 - A Google Timeline exported from a real phone, and calendars from iCloud or Outlook.
 - The app, its widget and its notifications on a real phone. All of it was tried on an emulated one.
@@ -398,7 +399,7 @@ Haiku is `claude-haiku-5-5` with the effort at `low`, run once on 2026-12-27. It
 
 No more rules for the mistakes of the local model: the owner said so on 2026-12-27, since a better one will not make most of them. What the app's own rules get wrong is still worth mending, and so is searching, which asks no model. When the owner asks for it, every few days, their newest entries are gone through by hand and put right.
 
-1. Have Claude Haiku 5.5 read the notes, once the owner says so. The sets above are through, 9,300 requests for $1.57, and what it answered is kept outside of this repository, so that nobody has to pay for them again. Say what a run costs and wait for a yes before anything else is asked with the owner's key. Sixty more notes by two others, with searches and questions, are kept outside of this repository, and nobody who works on the rules has read them. They are for holding two models against each other once. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and what Haiku thinks comes on top, about as much again as it says. Where it does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps. Claude is asked about notes with the effort set to `low` (in `anthropic.ts`). How `medium` compares has not been tried.
+1. Find a model that reads better than the local one, once the owner says which may be tried. Claude Haiku 5.5 does not, neither on the sets above nor on the owner's own notes. Those sets were 9,300 requests for $1.57, and what it answered is kept outside of this repository, so that nobody has to pay for them again. Say what a run costs and wait for a yes before anything else is asked with the owner's key. Sixty more notes by two others, with searches and questions, are kept outside of this repository, and nobody who works on the rules has read them. They are for holding two models against each other once. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and what Haiku thinks comes on top, about as much again as it says. Where it does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps. Claude is asked about notes with the effort set to `low` (in `anthropic.ts`), and more of it was no help. What a stronger one should be tried with is another way of asking. Given a whole note in one request, with the people, places, tags and titles of the log beside it, Haiku did as well as in the dozen small steps that were made for a small model, for half the price and in four seconds, where the steps take sixteen. That was only an experiment and is not in the app. It would take the place of the requests in `readOldNote` and `readLong`, and the rules after them would stay, since they hold every name against the note.
 2. Decide who reads what. Either Claude reads every note, or the local model reads each right away and Claude goes over the week, which is the owner's idea. The second needs a setting for a second model, a list of what it changed, and a way back. [PLAN.md](PLAN.md#9-models) says what is there for it already.
 3. A week of real days with photos and the calendar connected. It is the last check of phase 2, and shows what the made-up notes do not.
 4. What the owner asks for after that. The list of what is left out so far is in [PLAN.md](PLAN.md#12-deferred).
