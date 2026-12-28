@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { saidOfDays } from "../src/assist/askedWords.ts";
 import { hasBeen } from "../src/assist/hasBeen.ts";
-import { type Ahead, askedAhead, isAgenda, speakOf } from "../src/assist/stillAhead.ts";
+import { type Ahead, askedAhead, isAgenda, isOverBy, speakOf } from "../src/assist/stillAhead.ts";
 
 /** A Tuesday. */
 const TODAY = "2026-12-22";
@@ -118,9 +118,33 @@ describe("whether a named day has been", () => {
   });
 
   it("knows what looks back, whatever else it says", () => {
-    const been = ["We were going to swim on [Saturday].", "Dana booked it back [in March].", "It's the first swim [in two weeks].", "I haven't rowed [in two months].", "Another [Sunday] with pancakes.", "It's [Tuesday] and the quiz is over."];
+    const been = ["We were going to swim on [Saturday].", "Dana booked it back [in March].", "Renske wanted me back [on the 14th].", "Back [on the 14th] we had fog.", "It's the first swim [in two weeks].", "I haven't rowed [in two months].", "Another [Sunday] with pancakes.", "It's [Tuesday] and the quiz is over."];
     expect(wrong(been, true)).toEqual([]);
-    expect(wrong(["We leave [in two days].", "Dana said that Omar is back [in March].", "The exam is [in three weeks] and I haven't opened the book."], false)).toEqual([]);
+    expect(wrong(["We leave [in two days].", "Dana said that Omar is back [in March].", "Renske wants me back [on the 14th].", "Dana needs the big punt back [on the 14th].", "Back [on the 14th] for the other one.", "The exam is [in three weeks] and I haven't opened the book."], false)).toEqual([]);
+  });
+});
+
+describe("whether the days that an entry spoke of are over", () => {
+  it("goes by the last of them, as seen from the day it was written", () => {
+    const over = [
+      ["Renske wants me back on the 14th.", "2026-12-01"],
+      ["The ferry stops running on Friday.", "2026-12-15"],
+      ["First on December 3, and then again on December 17.", "2026-11-30"],
+    ];
+    expect(over.filter(([text = "", written = ""]) => !isOverBy(text, written, TODAY))).toEqual([]);
+    const isNot = [
+      // That is January.
+      ["Renske wants me back on the 14th.", "2026-12-16"],
+      ["The ferry stops running on Tuesday.", "2026-12-16"],
+      ["First on December 3, and then again on January 7.", "2026-11-30"],
+      // These speak of no day that was still to come.
+      ["We rowed on the 14th.", "2026-12-16"],
+      ["The barge is green.", "2026-12-01"],
+      // Nobody knows when this was written.
+      ["Renske wants me back on the 14th.", "unknown"],
+      ["Renske wants me back on the 14th.", "2026-11"],
+    ];
+    expect(isNot.filter(([text = "", written = ""]) => isOverBy(text, written, TODAY))).toEqual([]);
   });
 });
 

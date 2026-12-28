@@ -225,6 +225,12 @@ function comingIn(text: string, day: string, isQuestion = false): Coming[] {
   return found;
 }
 
+/** Whether a text speaks only of days that were still to come when it was written, and are over by now. */
+export function isOverBy(text: string, written: string, today: string): boolean {
+  const its = isDay(written) ? comingIn(text, written) : [];
+  return its.length > 0 && its.every(({ to }) => to < today);
+}
+
 /** What is left of a question without the days still to come that it names. A year stays, since an entry may well say it. */
 export const withoutComing = (question: string): string => WAYS.slice(0, -1).reduce((text, { said }) => text.replace(said, " "), question);
 

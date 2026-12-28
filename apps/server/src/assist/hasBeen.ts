@@ -44,8 +44,10 @@ const FOR_IT = /\b(?:for|by|until|till?|before|about|\S+ this|coming|(?:moved|pu
 /** "Another quiet Sunday", "on a Saturday", "it's Tuesday". */
 const NOT_NEXT = /\b(?:quiet|slow|lazy|busy|long|good|great|nice|proper|normal|regular|rainy|snowy|sunny|typical|perfect|boring|crazy|hectic|another|an?|that|one|some|most|it['’]?s|it was)\s+$/i;
 export const IS_WEEKDAY = /^(?:mon|tues?|wed(?:nes|s)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?$/i;
-/** "Dana booked it back in March", and neither "is back in March" nor "going back in March". */
-const BACK_THEN = /(?<!(?:\b(?:and|is|are|am|be|comes?|coming|go|goes|going|gets?|getting|moves?|moving|flies|flying)|['’](?:s|re|m))\s)\bback\s+$/i;
+/** "Dana booked it back in March", and neither "is back in March" nor "going back in March" nor "wants me back in March". */
+const BACK_THEN = /(?<!(?:\b(?:and|is|are|am|be|comes?|coming|go|goes|going|gets?|getting|moves?|moving|flies|flying)|['’](?:s|re|m)|\b(?:wants?|needs?)(?: \p{L}+){1,3})\s)\bback\s+$/iu;
+/** "Back on the 14th for the other tooth." What comes after it says whether it was. */
+const isBackOn = (before: string, said: string) => /^\P{L}*back\s+$/iu.test(before) && /^on\b/i.test(said);
 /** "The first time in two weeks", "haven't rowed in two weeks". */
 const IN_ALL_THAT_TIME = /\b(?:first|last|only|times?|once|twice|never|not|hardly|barely|\p{L}+n['’]?t)\b/iu;
 const A_WHILE = /^in\b.*\b(?:days?|weeks?|months?|years?)$/i;
@@ -60,7 +62,7 @@ export function hasBeen(text: string, at: number, said: string): boolean {
   const before = text.slice(from ? from.index + from[0].length : 0, at);
   if (FELL_THROUGH.test(before)) return true;
   if (FOR_IT.test(before)) return false;
-  if (BACK_THEN.test(before) || (IS_WEEKDAY.test(said) && NOT_NEXT.test(before)) || (A_WHILE.test(said) && IN_ALL_THAT_TIME.test(before))) return true;
+  if ((BACK_THEN.test(before) && !isBackOn(before, said)) || (IS_WEEKDAY.test(said) && NOT_NEXT.test(before)) || (A_WHILE.test(said) && IN_ALL_THAT_TIME.test(before))) return true;
   // "Wrote to Dana" is nothing that is still to be done.
   const marks = (part: string) => [...part.matchAll(EITHER)].filter(([its]) => !/^to \p{Lu}/u.test(its));
   const closest = marks(before).at(-1) ?? marks(text.slice(behind, to?.index))[0];

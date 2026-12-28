@@ -9,7 +9,7 @@ import { cut, namesOfSeveral, piecesOf, waysToSay } from "./otherWords.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
 import { AMOUNT, type Asked, HOW_LONG_AGO } from "./question.ts";
 import { asker } from "./read.ts";
-import { type Ahead, isAgenda, type SpeaksOf, withoutComing } from "./stillAhead.ts";
+import { type Ahead, isAgenda, isOverBy, type SpeaksOf, withoutComing } from "./stillAhead.ts";
 import { speaksOfAnotherDay } from "./thatDay.ts";
 
 /**
@@ -285,10 +285,15 @@ const SAYS =
 /** What was eaten or given on some other day is no answer to what it was at the wedding. */
 const OCCASIONS = [/\bbirthdays?\b|\bb-?days?\b/i, /\banniversar/i, /\bweddings?\b|\bmarr(?:y|ied|ying)\b/i, /\bgraduat/i, /\bfunerals?\b/i, /\bhousewarming\b/i, /\bbaby shower\b/i];
 
-/** What is left of a model's answer once it is held against the entries. */
-export function checkTells({ answers }: z.infer<typeof entriesThatTell>, entries: readonly EntryTold[], question: string): Telling[] {
+/** Whoever knows when it was last year knows when it is next. */
+const EVERY_YEAR = /\b(?:birthdays?|b-?days?|anniversar(?:y|ies)|every|each|annual(?:ly)?|yearly)\b/i;
+
+/** What is left of a model's answer once it is held against the entries. `on` is for a question about what is still ahead. */
+export function checkTells({ answers }: z.infer<typeof entriesThatTell>, entries: readonly EntryTold[], question: string, on: AskedOn | null = null): Telling[] {
   const occasions = OCCASIONS.filter((occasion) => occasion.test(question));
   const saidBy = telling(SAID_BY.exec(question)?.[1] ?? "");
+  // A goal is one still when its day is over.
+  const isNext = on?.ahead.to === null && !on.ahead.areGoals && !EVERY_YEAR.test(question);
   const found = answers.flatMap(({ entry, words: said, when }): Telling[] => {
     const its = entries[entry - 1];
     const own = its ? wordsIn(its.text, said) : null;
@@ -297,6 +302,8 @@ export function checkTells({ answers }: z.infer<typeof entriesThatTell>, entries
     const there = `${sentence} ${next}`;
     if (!HAS_A_NUMBER.test(there) && (PRICE.test(question) || (AGE.test(question) && !SAYS_AN_AGE.test(there)))) return [];
     if (saidBy.length > 0 && !SAYS.test(there) && !saidBy.some((who) => hasIt(its.text, who))) return [];
+    // "Back on the 14th", said a month ago, is not when the next one is.
+    if (isNext && !EVERY_YEAR.test(there) && isOverBy(there, its.date, on.today)) return [];
     return [{ id: its.id, words: own, when }];
   });
   return found.filter(({ id }, at) => found.findIndex((other) => other.id === id) === at);
@@ -309,7 +316,7 @@ export async function whichTell(assistant: Assistant, question: string, entries:
   // Now and then a small one reads past the entry that does, and seldom does so again with them the other way round.
   for (const inOrder of entries.length > 1 ? [entries, entries.toReversed()] : [entries]) {
     const { reply } = await ask(tellsRequest(question, askedFor(question), inOrder, on), entriesThatTell);
-    const tells = checkTells(reply, inOrder, question);
+    const tells = checkTells(reply, inOrder, question, on);
     if (tells.length > 0) return tells;
   }
   return [];
@@ -407,6 +414,12 @@ function isBackThen(sentence: string, question: string): boolean {
   return [...sentence.matchAll(BACK_WHEN)].some(({ index, 0: said }) => has(sentence.slice(index + said.length)) > has(sentence.slice(0, index)));
 }
 
+/** "When did Kit give me the teapot?" is no day on which the teapot only comes up. */
+const GAVE = /\bdid (?:\S+ ){1,4}?(give|get|buy|bring|send|lend|make) (?:me|us)\b/i;
+const SAYS_GAVE = /\b(?:g[ai]ves?|given|giving|g[eo]ts?|gotten|getting|bu(?:ys?|ying)|bought|br(?:ings?|inging|ought)|presents?|gifts?|from)\b/i;
+/** And these say it only where the question has them: a photo that was sent is no teapot that was given. */
+const SAYS_SO: Partial<Record<string, RegExp>> = { send: /\bsen(?:ds?|t|ding)\b/i, lend: /\blen(?:ds?|t|ding)\b/i, make: /\bma(?:kes?|de|king)\b/i };
+
 /** Whether an entry tells of something as of its own day: the model says so, and the words do not speak of another. */
 export const isOfItsDay = ({ words: own, when }: Telling, { date, text }: EntryTold, question: string): boolean =>
   when === "today" && date !== UNKNOWN_DATE && !speaksOfAnotherDay(own) && !isBackThen(around(text, own).its, question);
@@ -421,6 +434,8 @@ export function wasThatDay(telling: Telling, entry: EntryTold, question: string,
   if (!asksWhen(question) || !isOfItsDay(telling, entry, question)) return false;
   const { its } = around(entry.text, telling.words);
   const said = words(its);
+  const [, gave] = GAVE.exec(question) ?? [];
+  if (gave && !SAYS_GAVE.test(its) && !SAYS_SO[gave.toLowerCase()]?.test(its)) return false;
   const done = names.some(({ kind }) => kind === "dish" || kind === "work") ? undefined : DONE_SAID[did];
   if (done && !said.some((word) => done.includes(word))) return false;
   if (unknown.length === 0) return true;

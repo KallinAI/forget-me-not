@@ -177,6 +177,16 @@ describe("what a model says of entries", () => {
     expect(checkTells(twice, [ferry], "Why was the ferry late?")).toHaveLength(1);
   });
 
+  it("keeps a goal whose day is over, and nothing else that was to be", () => {
+    const punt = { id: "1", date: "2026-10-01", text: "The goal is to varnish the punt by November 20." };
+    const still = (question: string, some: { from?: string; to?: string; areGoals?: true } = {}, today = "2026-12-22") =>
+      checkTells({ answers: [{ entry: 1, words: "varnish the punt", when: "later" }] }, [punt], question, { today, ahead: { from: today, to: null, ...some } }).length;
+    expect(still("What are our goals?", { areGoals: true })).toBe(1);
+    expect(still("What are our goals for 2026?", { from: "2026-01-01", to: "2026-12-31" })).toBe(1);
+    expect(still("When do we varnish the punt?")).toBe(0);
+    expect(still("When do we varnish the punt?", {}, "2026-11-20")).toBe(1);
+  });
+
   it("keeps the sign of a sum, and wants a number for a price", () => {
     const rug = told("Picked up the rug for the hall. It was $85.50 at the flea market!");
     expect(check("85.50 at the flea market", "How much was the rug?", rug)).toEqual(["$85.50 at the flea market!"]);
@@ -282,6 +292,19 @@ describe("when it was", () => {
     expect(isDay("When did I last eat squid?", "Squid on the pier!", "Squid on the pier", "today", { ...ate, names: [{ name: "squid", kind: "dish" }] })).toBe(true);
     // Whom you saw and where you went is on the entry, or a word to look for like any other.
     expect(isDay("When did I last go to the pier?", text, "squid on the pier", "today", { did: "went" })).toBe(true);
+  });
+
+  it("gives a day for what somebody gave you only where the words say so", () => {
+    const text = "Sent Renske a picture of the teapot. Renske gave me a teapot! Found a teapot from Renske on the porch.";
+    expect(isDay("When did Renske give me the teapot?", text, "a picture of the teapot")).toBe(false);
+    expect(isDay("What year did Renske get us that teapot?", text, "a picture of the teapot")).toBe(false);
+    expect(isDay("When did Renske give me the teapot?", text, "Renske gave me a teapot")).toBe(true);
+    expect(isDay("What day did Renske bring me that teapot?", text, "a teapot from Renske")).toBe(true);
+    expect(isDay("When did Renske lend me the teapot?", "Renske lent me a teapot.", "lent me a teapot")).toBe(true);
+    expect(isDay("When did Renske make us the teapot?", "Renske made us a teapot.", "made us a teapot")).toBe(true);
+    expect(isDay("When did Renske send us the teapot?", "Renske sent us a teapot.", "sent us a teapot")).toBe(true);
+    // This is about something else that was done with it.
+    expect(isDay("When did I send Renske the picture of the teapot?", text, "a picture of the teapot")).toBe(true);
   });
 
   it("gives no day for somebody nobody goes by, unless the very sentence is about them", () => {
@@ -629,9 +652,43 @@ describe("answers in the words of entries", () => {
       await ctx.settled();
       picks = [{ of: /choir sings/, words: "The choir sings", when: "later" }];
       const next = await ask("When does the choir sing next?", { want: "last", words: ["choir", "sing"] });
-      expect(next).toMatchObject({ inShort: { type: "found" }, said: [{ words: "The choir sings on January 9.", date: "2026-12-18" }, { date: "2026-06-30" }] });
+      expect(next).toMatchObject({ inShort: { type: "found" }, said: [{ words: "The choir sings on January 9.", date: "2026-12-18" }], total: 1 });
       const { text } = asked.at(-1) as AssistantRequest;
       expect(text).toMatch(/Friday, 2026-12-18 \(speaks of Saturday, January 9, 2027\): .*\n.*Tuesday, 2026-06-30: /);
+    });
+
+    it("takes no day that is over for the next one, and reads what has the same person on it", async () => {
+      const [renske, thibault] = [randomUUID(), randomUUID()];
+      const seen = (...ids: string[]) => ids.map((thingId) => ({ thingId, role: "with" as const, detail: { medium: "in_person" as const } }));
+      const newThings = [{ id: renske, kind: "person" as const, name: "Renske" }, { id: thibault, kind: "person" as const, name: "Thibault" }];
+      await save("2026-10-17", "Haircut", "Haircut at noon. Renske wants me back on November 14.", { newThings, links: seen(renske, thibault) });
+      await save("2026-11-14", "Bangs", "Renske took off another inch. The next one is on January 16.", { links: seen(renske) });
+      // Whoever only came along that day has nothing to do with haircuts.
+      await save("2026-10-18", "Canoe", "Thibault and I took the canoe out.", { links: seen(thibault) });
+      await save("2026-10-19", "Pumpkins", "Carved pumpkins with Thibault.", { links: seen(thibault) });
+      await save("2026-12-15", "Gutters", "Thibault brings the ladder on January 20.", { links: seen(thibault) });
+      await ctx.settled();
+      picks = [{ of: /noon/, words: "back on November 14", when: "later" }, { of: /inch/, words: "The next one", when: "later" }];
+      const next = (today: string) => ask("When is my next haircut?", { want: "last", words: ["haircut"] }, today);
+      expect(await next("2026-10-20")).toMatchObject({ said: [{ words: "Renske wants me back on November 14.", date: "2026-10-17" }], total: 1 });
+      expect(await next("2026-12-22")).toMatchObject({ inShort: { type: "found" }, said: [{ words: "The next one is on January 16.", date: "2026-11-14" }], total: 1 });
+      expect((asked.at(-1) as AssistantRequest).text).not.toMatch(/ladder/);
+      // When all of them are over, it says none, and shows what has the word.
+      const after = await next("2027-02-01");
+      expect(after).toMatchObject({ inShort: { type: "found" }, said: [] });
+      expect(titles(after)).toEqual(["Haircut"]);
+    });
+
+    it("goes on saying what comes every year", async () => {
+      await save("2026-02-10", "Boats", "Lorcan's birthday is on March 4. The regatta is on April 9, like every year. Lorcan turns 40 on May 2.");
+      await ctx.settled();
+      const said = async (question: string, words: string, its: string) => {
+        picks = [{ of: /regatta/, words: its, when: "later" }];
+        return (await ask(question, { words: [words] })).said?.map((one) => one.words);
+      };
+      expect(await said("When is Lorcan's birthday?", "birthday", "March 4")).toEqual([expect.stringMatching(/^Lorcan's birthday is on March 4\./)]);
+      expect(await said("When is the regatta?", "regatta", "April 9")).toEqual([expect.stringMatching(/^The regatta is on April 9/)]);
+      expect(await said("When is Lorcan's birthday?", "birthday", "May 2")).toEqual([expect.stringMatching(/^Lorcan turns 40 on May 2\./)]);
     });
   });
 });

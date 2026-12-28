@@ -1,5 +1,5 @@
 import { addDays, type AnswerDTO, daysBetween, formatEntryDate } from "@forget-me-not/schema";
-import { and, eq, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { isWithin } from "./answerLists.ts";
 import { askedBeside, asksOnlyOfDays, asksWhen, byDate, closest, type EntryTold, isOfItsDay, quoteOf, saidOfDays, saysWanted, type Telling, wasThatDay, whichTell } from "./assist/askedWords.ts";
 import { words } from "./assist/match.ts";
@@ -7,7 +7,7 @@ import { askingWhile, type Assistant, AssistantProblem, NoLongerThere, whyNot } 
 import { A_WEEK, type Asked } from "./assist/question.ts";
 import { type Ahead, speakOf, type SpeaksOf, WRITTEN_BEFORE } from "./assist/stillAhead.ts";
 import type { Db } from "./db/client.ts";
-import { entries } from "./db/schema.ts";
+import { entries, entryLinks } from "./db/schema.ts";
 import { toldIn } from "./older.ts";
 import { entriesById, isOneOf } from "./queries.ts";
 import { entriesSaying, lookFor } from "./search.ts";
@@ -31,6 +31,22 @@ async function whichSpeak(db: Db, ownerId: string, ahead: Ahead, today: string):
     .from(entries)
     .where(and(eq(entries.ownerId, ownerId), eq(entries.status, "confirmed"), eq(entries.datePrecision, "day"), sql`${entries.day} between ${addDays(ahead.from, -WRITTEN_BEFORE)} and ${until}`));
   return speakOf(rows.map(({ body, ...one }) => ({ ...one, text: body })), ahead);
+}
+
+/** Somebody or somewhere has to do with a word when it is in one of so many of their entries. */
+const ONE_IN = 3;
+/** Those of `some` entries that have on them who or what `others` are about: "The next one is on January 16" says nothing of a haircut, but the barber is on it. */
+async function aboutTheSame(db: Db, some: readonly string[], others: readonly string[]): Promise<Set<string>> {
+  if (some.length === 0 || others.length === 0) return new Set();
+  const onThem = db.select({ id: entryLinks.thingId }).from(entryLinks).where(isOneOf(entryLinks.entryId, some));
+  const those = db
+    .select({ id: entryLinks.thingId })
+    .from(entryLinks)
+    .where(inArray(entryLinks.thingId, onThem))
+    .groupBy(entryLinks.thingId)
+    .having(sql`count(distinct ${entryLinks.entryId}) <= ${ONE_IN} * count(distinct ${entryLinks.entryId}) filter (where ${isOneOf(entryLinks.entryId, others)})`);
+  const rows = await db.selectDistinct({ id: entryLinks.entryId }).from(entryLinks).where(and(isOneOf(entryLinks.entryId, some), inArray(entryLinks.thingId, those)));
+  return new Set(rows.map(({ id }) => id));
 }
 
 interface ToRead {
@@ -63,6 +79,11 @@ async function toRead(db: Db, ownerId: string, question: string, { from, to, hol
     // Of just those days counts twice: "in 2027" for next year, and "on January 5" only once.
     new Set(speak.flatMap(({ id, isJustThose }) => (isJustThose ? [id] : []))),
   ]);
+  const saying = new Set(having.slice(0, looks.length).flatMap((ids) => [...ids]));
+  if (ahead?.to === null && !ahead.areGoals) {
+    const alike = await aboutTheSame(db, [...speaking.keys()], [...saying]);
+    if (alike.size > 0) having.push(await find(isOneOf(entries.id, [...alike])));
+  }
   // Of a few days all there is can be read, whether or not it says one of the words. A holiday is one of those already.
   const dated = holiday === null && (from !== null || to !== null);
   const anyway = !onlySpeaking && dated && from !== null && to !== null && daysBetween(from, to) < A_WEEK;
@@ -77,7 +98,7 @@ async function toRead(db: Db, ownerId: string, question: string, { from, to, hol
     const text = texts.get(id)?.text;
     return text ? [{ id, date, text, speaksOf: speaking.get(id) }] : [];
   });
-  return { told, ofThoseDays, saying: new Set(having.slice(0, looks.length).flatMap((ids) => [...ids])), speaking };
+  return { told, ofThoseDays, saying, speaking };
 }
 
 /** Whether entries still say what they did. */
