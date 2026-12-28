@@ -329,20 +329,29 @@ async function tryEach<T>(list: readonly T[], what: string, textOf: (each: T) =>
   console.log(`Trying ${assistant!.model} (${assistant!.provider}) on ${wanted.length} made-up ${what}, ${runs === 1 ? "once" : `${runs} times`} each.\n`);
   let right = 0;
   const seconds: number[] = [];
-  for (const each of wanted) {
-    for (let run = 0; run < runs; run++) {
+  const jobs = wanted.flatMap((each) => Array.from({ length: runs }, () => each));
+  const said: string[][] = [];
+  let [next, shown] = [0, 0];
+  const work = async () => {
+    for (let at = next++; at < jobs.length; at = next++) {
+      const each = jobs[at] as T;
+      const lines: string[] = [];
       const started = Date.now();
       try {
         const { got, wrong } = await read(each);
         if (wrong.length === 0) right++;
-        else console.log(`${textOf(each)}\n    ${wrong.join(", ")}`);
-        if (show) console.log(`${textOf(each)}\n    ${JSON.stringify(got)}`);
+        else lines.push(`${textOf(each)}\n    ${wrong.join(", ")}`);
+        if (show) lines.push(`${textOf(each)}\n    ${JSON.stringify(got)}`);
       } catch (error) {
-        console.log(`${textOf(each)}\n    no usable reply: ${error instanceof AssistantProblem ? `${error.message} (${error.detail})` : String(error)}`);
+        lines.push(`${textOf(each)}\n    no usable reply: ${error instanceof AssistantProblem ? `${error.message} (${error.detail})` : String(error)}`);
       }
       seconds.push((Date.now() - started) / 1000);
+      said[at] = lines;
+      // In the order of the list, whichever is done first.
+      for (; said[shown]; shown++) for (const line of said[shown] ?? []) console.log(line);
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(numbers["--at-once"], jobs.length) }, work));
   seconds.sort((a, b) => a - b);
   const all = wanted.length * runs;
   console.log(`\n${assistant!.model}: ${right} of ${all} read right (${Math.round((100 * right) / Math.max(all, 1))}%), usually in ${(seconds[Math.floor(seconds.length / 2)] ?? 0).toFixed(1)} s, the slowest ${(seconds.at(-1) ?? 0).toFixed(1)} s.`);

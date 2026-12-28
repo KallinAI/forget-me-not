@@ -19,7 +19,7 @@ Since 2026-12-24 it has a new name, the flower as its logo, and a new look in th
 |---|---|---|
 | 0. Foundations: server, login, backups | Built | |
 | 1. Quick capture: notes, photos and voice from the phone | Built | Checked on an emulated phone, not yet on a real one |
-| 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days, with photos and the calendar connected. Comparing the local model with a stronger one, which waits for a key |
+| 2. From notes to entries: the assistant, photos, calendar | Built | A week of real days, with photos and the calendar connected |
 | 3. Browse and search: pages, questions, covers | Built | Posters for films. Their year and director are looked up already |
 | 4. Lists and rankings | Built | |
 | 5. Bringing in old records | Built | The owner's own old notes, photos and Timeline |
@@ -129,7 +129,7 @@ Waiting on the owner:
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
 - Saying whether films should have posters too. That takes a free key from a film catalog
-- A key for a better model than the local one, from Anthropic or OpenAI. Setting the key is all it takes, see step 5 under [Host it yourself](#host-it-yourself), and [Picking this up](#picking-this-up) says what to try first
+- Saying when Claude Haiku 5.5 should read their notes in place of the local model. There is a key since 2026-12-27, and [Picking this up](#picking-this-up) has how the two compare
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
 
@@ -292,7 +292,7 @@ pnpm --filter @forget-me-not/server model:try MODEL_URL=... MODEL_NAME=...    # 
 4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone.
 5. To have your notes filled in, pick one:
    - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
-   - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line. From then on Claude reads everything, also when `MODEL_URL` and `MODEL_NAME` still name a model of your own. It is `claude-opus-5-6` unless `MODEL_NAME` names another Claude model. That one needs an account where Anthropic keeps requests for 30 days, which is the usual setting. `python3 set-setting.py MODEL_PROVIDER=openai` goes back to your own model and keeps the key. A key needs credit on its account. While there is none, notes wait, and the app and the server's log say so.
+   - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line. From then on Claude reads everything, also when `MODEL_URL` and `MODEL_NAME` still name a model of your own. It is `claude-opus-5-6` unless `MODEL_NAME` names another Claude model, such as `claude-haiku-5-5`, which costs a fortieth of that. Opus needs an account where Anthropic keeps requests for 30 days, which is the usual setting. `python3 set-setting.py MODEL_PROVIDER=openai` goes back to your own model and keeps the key. A key needs credit on its account. While there is none, notes wait, and the app and the server's log say so.
 
    The start of the app's log says which model fills notes in. `docker compose exec app node dist/cli/try-model.js --who` runs made-up notes through whichever model is set up and counts what it got right, without touching anybody's log. There are more sets like that one, see [Picking this up](#picking-this-up).
 
@@ -340,35 +340,37 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 - A gain on notes the rules were made with says little. What counts is new notes, written with their right answers by somebody who has not seen the rules, and tried once.
 
 <details>
-<summary>What the local model scores now, to hold another one against</summary>
+<summary>What the local model scores now, and Claude Haiku 5.5 beside it</summary>
 
-| Made-up set | `model:try` | Right | With `--unseen` |
-|---|---|---|---|
-| Days told in one go | | 140 of 141 facts | |
-| Parts of old notes | `--notes` | 144 of 150 | 68 of 70 |
-| Short notes, who was there | `--who` | 75 of 80 | |
-| Everybody a note names | `--named` | 44 of 47 | 31 of 54, with 147 of 156 people found |
-| Shops, cars, pets and dishes that are called like people | `--shops` | 54 of 56 | 25 of 48, with 70 of 90 facts |
-| Whole notes of a day | `--long` | 16 of 16 | 12 of 14 |
-| Notes with plans and memories in them | `--other-days` | 30 of 30 | 16 of 18 |
-| Long notes that drift | `--rambling` | 419 of 456 facts in the last 110 | |
-| Words about old photos | `--old-photos` | 23 of 24 | |
-| Towns | `--towns` | 53 of 53 | 25 of 26 |
-| Notes about one thing, joined | `--together` | all 50 pairs, none wrongly | |
-| Tags | `--tags` | 198 of 214 | 51 of 56 |
-| Tags with a purpose in the owner's words | `--own-tags` | 31 of 35 | 29 of 36 |
-| Older entries for a tag | `--older` | 118 of 126 | 28 of 30 |
-| Old notes to tag | `--old-tags` | 204 of 207 | 113 of 121 |
-| Details of tags | `--details` | 61 of 63 | 25 of 28 |
-| Several presents in one note | `--each` | 35 of 35 | |
-| Lists that fill themselves | `--filled` | 31 of 31 | 18 of 18 |
-| Something for a list | `--lists` | 27 of 27 | 24 of 24 |
-| A day and a list in one breath | `--both` | 28 of 28 | 25 of 26 |
-| A new list | `--new-lists` | 39 of 41 | 28 of 28 |
-| Questions | `--questions` | 63 of 63 | 177 of 178 |
-| Questions with 480 books in the log | `--questions --library` | 108 of 109 | |
-| Questions that only the words of an entry answer, or that ask what is still ahead | `--in-words` | 77 of 77 | |
-| Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 |
+| Made-up set | `model:try` | Local | With `--unseen` | Haiku | With `--unseen` |
+|---|---|---|---|---|---|
+| Days told in one go | | 140 of 141 facts | | not tried | |
+| Parts of old notes | `--notes` | 144 of 150 | 68 of 70 | 137 of 150 | 61 of 70 |
+| Short notes, who was there | `--who` | 75 of 80 | | 72 of 80 | |
+| Everybody a note names | `--named` | 44 of 47 | 31 of 54, with 147 of 156 people found | 46 of 47 | 41 of 54, with 152 of 156 people |
+| Shops, cars, pets and dishes that are called like people | `--shops` | 54 of 56 | 25 of 48, with 70 of 90 facts | 53 of 56 | 37 of 48, with 81 of 90 facts |
+| Whole notes of a day | `--long` | 16 of 16 | 12 of 14 | 12 of 16 | 9 of 14, with 29 of 29 facts |
+| Notes with plans and memories in them | `--other-days` | 30 of 30 | 16 of 18 | 27 of 30 | 14 of 18 |
+| Long notes that drift | `--rambling` | 192 of 203 facts | 419 of 456 facts | 164 of 176 facts, in 71 of the 80 notes | 181 of 196 facts, in 52 of the 110 |
+| Words about old photos | `--old-photos` | 23 of 24 | | 22 of 24 | 16 of 16 |
+| Towns | `--towns` | 53 of 53 | 25 of 26 | 52 of 53 | 26 of 26 |
+| Notes about one thing, joined | `--together` | all 50 pairs, none wrongly | | 48 of 50 pairs, none wrongly | |
+| Tags | `--tags` | 198 of 214 | 51 of 56 | 206 of 214 | 56 of 56 |
+| Tags with a purpose in the owner's words | `--own-tags` | 31 of 35 | 29 of 36 | 31 of 35 | 32 of 36 |
+| Older entries for a tag | `--older` | 118 of 126 | 28 of 30 | 120 of 126 | 29 of 30 |
+| Old notes to tag | `--old-tags` | 204 of 207 | 113 of 121 | 196 of 207 | 115 of 121 |
+| Details of tags | `--details` | 61 of 63 | 25 of 28 | 60 of 63 | 24 of 28 |
+| Several presents in one note | `--each` | 35 of 35 | | 30 of 35 | |
+| Lists that fill themselves | `--filled` | 31 of 31 | 18 of 18 | 31 of 31 | 17 of 18 |
+| Something for a list | `--lists` | 27 of 27 | 24 of 24 | 27 of 27 | 24 of 24 |
+| A day and a list in one breath | `--both` | 28 of 28 | 25 of 26 | 28 of 28 | 25 of 26 |
+| A new list | `--new-lists` | 39 of 41 | 28 of 28 | 41 of 41 | 27 of 28 |
+| Questions | `--questions` | 63 of 63 | 177 of 178 | 63 of 63 | 173 of 178 |
+| Questions with 480 books in the log | `--questions --library` | 108 of 109 | | 106 of 109 | 197 of 205 |
+| Questions that only the words of an entry answer, or that ask what is still ahead | `--in-words` | 77 of 77 | | 76 of 77 | |
+| Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 | 67 of 72 | 27 of 30 |
+
+Haiku is `claude-haiku-5-5` with the effort at `low`, run once on 2026-12-27. Its two numbers for long notes that drift are from the part that was tried. On the sets that were kept apart, and that both were tried on, it has 737 of 805 right and the local model 723. Most of what it gets wrong in whole notes is that it makes two entries of one thing. Where the rules were made with the notes at hand it is a little behind, since they were made for the mistakes of the other one.
 
 </details>
 
@@ -385,7 +387,8 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 
 **Never tried for real**
 
-- Claude. The part that talks to Anthropic follows their documentation and has only met a stand-in.
+- Claude on the server. With a real key it has read made-up notes only, and only Haiku has.
+- A paid service other than Anthropic. The part for those has only talked to the local model.
 - A Google Timeline exported from a real phone, and calendars from iCloud or Outlook.
 - The app, its widget and its notifications on a real phone. All of it was tried on an emulated one.
 - The owner's calendar in the run each night. Their photos and screenshots are part of it since 2026-12-24, and that is too short to say how well it does.
@@ -394,7 +397,7 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 
 No more rules for the mistakes of the local model: the owner said so on 2026-12-27, since a better one will not make most of them. What the app's own rules get wrong is still worth mending, and so is searching, which asks no model. When the owner asks for it, every few days, their newest entries are gone through by hand and put right.
 
-1. Set the key and run the sets above with the better model, `--who` first. Sixty more notes by two others, with searches and questions, are kept outside of this repository, and nobody who works on the rules has read them. They are for holding two models against each other once. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and the thinking of a model like Claude comes on top. Claude is asked about notes with the effort set to `low` (in `anthropic.ts`), so compare that with `medium`. Where the better model does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps.
+1. Have Claude Haiku 5.5 read the notes, once the owner says so. The sets above are through, 9,300 requests for $1.57, and what it answered is kept outside of this repository, so that nobody has to pay for them again. Say what a run costs and wait for a yes before anything else is asked with the owner's key. Sixty more notes by two others, with searches and questions, are kept outside of this repository, and nobody who works on the rules has read them. They are for holding two models against each other once. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and what Haiku thinks comes on top, about as much again as it says. Where it does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps. Claude is asked about notes with the effort set to `low` (in `anthropic.ts`). How `medium` compares has not been tried.
 2. Decide who reads what. Either Claude reads every note, or the local model reads each right away and Claude goes over the week, which is the owner's idea. The second needs a setting for a second model, a list of what it changed, and a way back. [PLAN.md](PLAN.md#9-models) says what is there for it already.
 3. A week of real days with photos and the calendar connected. It is the last check of phase 2, and shows what the made-up notes do not.
 4. What the owner asks for after that. The list of what is left out so far is in [PLAN.md](PLAN.md#12-deferred).
