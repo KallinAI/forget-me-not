@@ -63,6 +63,7 @@ Being worked on, in this order:
 - [x] A walk through every page with a private copy of the owner's log, on a wide screen and at phone size. Nothing was broken, and small things are put right: on a phone the ways to the day before and after no longer move from one day to the next, asking for a list that is there already says so, deleting an entry says what stays on your lists, and a server that does not answer is no longer taken for nobody being logged in
 - [x] The Android app says when there is a newer one. Press "An update is ready" on its start page, and Android asks whether to install it. It has to be installed by hand once more to get there
 - [x] Login with a Google account, in the browser and in the Android app, beside the code by email. It lets in whoever has an account here under the same address, and nobody else
+- [x] The Android app is signed with a key of its own. Until then it had the sample key that comes with every new project, so anybody could have made an app that the phone takes for an update of this one. The new key is not on the server: whoever breaks in there cannot put an app of theirs on the phone either
 
 What the first real day asked for, in this order:
 
@@ -128,6 +129,7 @@ The review also asked for clearer words about keys and credit. When a key is wro
 
 Waiting on the owner:
 
+- Keeping a copy of the key that the Android app is signed with, the folder `~/.config/forget-me-not` on their Mac, somewhere safe. Without the key there are no more updates, and the app has to come off the phone and be put on anew
 - Putting the app on the phone once more by hand, the file from 2026-12-28, and trying it and its widget there. It goes over the one before without another login, and is the first that says by itself when there is a newer one. Since the new name it is an app of its own to Android, so one called Clio can be deleted
 - Connecting the calendar, then a week of real days. Immich is connected since 2026-12-24
 - Bringing in old lists and old notes. The Goodreads library is in
@@ -293,7 +295,9 @@ pnpm --filter @forget-me-not/server model:try MODEL_URL=... MODEL_NAME=...    # 
 1. On the server, run `deploy/server-init.sh` once with `BASE_URL`, `DATA_DIR` and `BACKUP_DIR` set. It writes a `.env` with fresh secrets and creates the data folders. (The first `scripts/deploy.sh` run puts the script there.)
 2. From your computer, `scripts/deploy.sh` copies the code over SSH and restarts the stack. It uses the SSH host `media-server` unless `LOG_HOST` says otherwise.
 3. Make your account: `docker compose exec app node dist/cli/create-user.js you@example.com "Your name"`.
-4. `scripts/android-install.sh` builds the Android app and installs it on a connected phone. With `--build` it only makes the file, which the next `scripts/deploy.sh` puts on the server as `/forget-me-not.apk`. A phone can load it from there, and an app that is on one already offers it as an update.
+4. `scripts/app-key.sh make` makes the key that the Android app is signed with, once. A phone takes an update only from whoever has that key, so keep a copy of the folder it names somewhere safe, and none on the server. Without it, the app gets the sample key that everybody has.
+
+   `scripts/android-install.sh` builds the Android app and installs it on a connected phone. With `--build` it only makes the file, which the next `scripts/deploy.sh` puts on the server as `/forget-me-not.apk`. A phone can load it from there, and an app that is on one already offers it as an update.
 5. To have your notes filled in, pick one:
    - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
    - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line. From then on Claude reads everything, also when `MODEL_URL` and `MODEL_NAME` still name a model of your own. It is `claude-opus-5-6` unless `MODEL_NAME` names another Claude model, such as `claude-haiku-5-5`, which costs a fortieth of that. Opus needs an account where Anthropic keeps requests for 30 days, which is the usual setting. `python3 set-setting.py MODEL_PROVIDER=openai` goes back to your own model and keeps the key. A key needs credit on its account. While there is none, notes wait, and the app and the server's log say so.
@@ -312,6 +316,7 @@ If you make the login page public, these are what guard it:
 - One caller gets five code requests and ten guesses in five minutes. One inbox gets five login mails in fifteen minutes, and there is no code to guess at that was not mailed. A code stops working after three wrong guesses.
 - A login with Google never makes an account. Google's word counts only for addresses it looks after itself, which are those of Gmail and of companies with Google Workspace, and only together with a secret that stays on the device it was begun on. One caller gets ten tries in five minutes.
 - Uploaded files are never served as web pages.
+- A phone takes an update of the Android app only with the key it is signed with, which is not on the server. So nobody who breaks in there can put another app on it. That counts from Android 13 on.
 - Without a login the server only hands out the app itself, for the browser and for Android, and says which Android app is the newest and where to log in with Google.
 
 ## Picking this up

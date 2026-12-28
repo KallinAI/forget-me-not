@@ -58,7 +58,8 @@ describe("the browser app", () => {
     // The file comes first, and a moment later which one it is. In between it would be the wrong one.
     writeFileSync(join(folder, "forget-me-not.apk"), "not really an app either");
     expect(await offered()).toBeNull();
-    said('{"build":29912400,"bytes":24}');
+    // Whose key it is signed with is written there for the next deploy, and nothing for a phone.
+    said('{"build":29912400,"bytes":24,"signer":"78a91eb39c02"}');
     expect(await offered()).toEqual({ build: 29_912_400, bytes: 24 });
     for (const nonsense of ["", "{", "null", '{"build":0,"bytes":24}', '{"build":"29912400","bytes":24}', '{"bytes":24}']) {
       said(nonsense);

@@ -13,5 +13,6 @@ android/
 ios/
 *.apk
 *.aab
+*.keystore
 # What the Android app is built into, with the number of the build beside it
 apps/mobile/build/

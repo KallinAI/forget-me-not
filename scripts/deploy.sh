@@ -9,6 +9,18 @@ cd "$(dirname "$0")/.."
 HOST="${LOG_HOST:-media-server}"
 # The folder there still has the name the app had when it was set up.
 DIR="clio"
+APK=apps/mobile/build/forget-me-not.apk
+
+# A phone takes an update only when it has the key of the app that is on it, and would be offered one with another key all the same.
+signer() { sed -nE 's/.*"signer":"([0-9a-f]+)".*/\1/p'; }
+if [ -f "$APK" ]; then
+  there="$(ssh "$HOST" "cat ~/$DIR/web/forget-me-not.json 2>/dev/null || true" | signer)"
+  if [ -n "$there" ] && [ "$there" != "$(signer < "${APK%.apk}.json")" ]; then
+    echo "Nothing was sent. The Android app in $APK is signed with another key than the one on the server, so phones would turn it down."
+    echo "Build it where that key is (see scripts/app-key.sh), or delete the file to deploy without it."
+    exit 1
+  fi
+fi
 
 ssh "$HOST" "mkdir -p ~/$DIR/src ~/$DIR/web"
 
@@ -35,7 +47,6 @@ fi
 
 # The Android app file, so the phone can download and install it from the server. Which one it is comes
 # last, since from then on the app on a phone offers it as an update.
-APK=apps/mobile/build/forget-me-not.apk
 if [ -f "$APK" ]; then
   rsync -az "$APK" "$HOST:$DIR/web/forget-me-not.apk"
   if [ -f "${APK%.apk}.json" ]; then rsync -az "${APK%.apk}.json" "$HOST:$DIR/web/forget-me-not.json"; fi

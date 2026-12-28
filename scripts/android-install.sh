@@ -8,6 +8,7 @@
 # The real app reads the server address from apps/mobile/.env.production.local.
 # Results land in apps/mobile/build/: forget-me-not.apk and forget-me-not-e2e.apk, and beside each
 # a file with the number of its build, by which the app on a phone knows that there is a newer one.
+# The real app is signed with a key of its own, if there is one (scripts/app-key.sh make).
 # Phone setup: Developer options > Wireless debugging, then `adb pair` and `adb connect`.
 set -euo pipefail
 cd "$(dirname "$0")/../apps/mobile"
@@ -46,7 +47,9 @@ npx expo prebuild --platform android --no-install > /dev/null
 (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --console=plain -q)
 mkdir -p build
 cp android/app/build/outputs/apk/release/app-release.apk "$out"
-printf '{"build":%d,"bytes":%d}\n' "$APP_BUILD" "$(wc -c < "$out")" > "${out%.apk}.json"
+[ "$e2e" = 1 ] || ../../scripts/app-key.sh sign "$out"
+signer="$(../../scripts/app-key.sh signer "$out")"
+printf '{"build":%d,"bytes":%d,"signer":"%s"}\n' "$APP_BUILD" "$(wc -c < "$out")" "$signer" > "${out%.apk}.json"
 ls -lh "$out"
 
 [ "$install" = 1 ] || exit 0
