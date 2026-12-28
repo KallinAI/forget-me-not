@@ -62,7 +62,7 @@ Being worked on, in this order:
 - [x] A try with better models. Two of Claude's read a private copy of the owner's notes on 2026-12-27 and answered questions about them. Haiku 5.5, the cheap one, found most of what the local model finds there, but not all of it, and now and then it made two entries of one thing. Sonnet 5.6 was given each note whole, in one request, and got nearly everything right three times in a row, without any of the rules that the local model needs for that. The app cannot ask that way, and with that in front of them the owner decided to stay with the local model
 - [x] A walk through every page with a private copy of the owner's log, on a wide screen and at phone size. Nothing was broken, and small things are put right: on a phone the ways to the day before and after no longer move from one day to the next, asking for a list that is there already says so, deleting an entry says what stays on your lists, and a server that does not answer is no longer taken for nobody being logged in
 - [x] The Android app says when there is a newer one. Press "An update is ready" on its start page, and Android asks whether to install it. It has to be installed by hand once more to get there
-- [x] Login with a Google account, in the browser and in the Android app, beside the code by email. It lets in whoever has an account here under the same address, and nobody else. The button is there once Google knows where to send people back to
+- [x] Login with a Google account, in the browser and in the Android app, beside the code by email. It lets in whoever has an account here under the same address, and nobody else
 
 What the first real day asked for, in this order:
 
@@ -128,7 +128,6 @@ The review also asked for clearer words about keys and credit. When a key is wro
 
 Waiting on the owner:
 
-- Telling Google that it may send people back to `https://fmn.kallin.io/auth/google`, at the client their other app logs in with. Until then the login page only has the code by email
 - Putting the app on the phone once more by hand, the file from 2026-12-28, and trying it and its widget there. It goes over the one before without another login, and is the first that says by itself when there is a newer one. Since the new name it is an app of its own to Android, so one called Clio can be deleted
 - Connecting the calendar, then a week of real days. Immich is connected since 2026-12-24
 - Bringing in old lists and old notes. The Goodreads library is in
