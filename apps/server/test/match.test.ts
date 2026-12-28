@@ -14,6 +14,7 @@ const mine = [
   thing("grandma", "person", "Josephine Marsh", ["Grandma"]),
   thing("margaret", "person", "Margaret Sands"),
   thing("mike", "person", "Mike Torres"),
+  thing("lars", "person", "Lars Holm"),
   thing("joes", "place", "Joe's Diner"),
   thing("rib", "dish", "Short rib", [], "joes"),
 ];
@@ -114,6 +115,10 @@ describe("a name that is nearly one in the log", () => {
     [{ kind: "dish" as const, name: "Short ribs", placeId: "joes" }, ["rib"]],
     // Somebody else altogether, or something of another place.
     [person("Danielle"), []],
+    // Nobody types one letter too many that makes another name of it.
+    [person("Larsa"), []],
+    [person("Lasr"), ["lars"]],
+    [person("Larss"), ["lars"]],
     [person("Dana Whitfield Junior"), []],
     [{ kind: "dish" as const, name: "Short ribs", placeId: "elsewhere" }, []],
     [person(""), []],

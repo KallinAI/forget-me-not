@@ -48,6 +48,8 @@ const CAR_BEFORE = [
 /** "Our van Pearl", and not "the truck Omar brought" or "in my car Dana sang". */
 const OUR_CAR = new RegExp(`\\b(?:my|our)\\s+(?:\\p{L}+\\s+){0,2}?${VEHICLE}\\s+$`, "iu");
 const NAME_IS_OVER = /^(?:\s*(?:$|[^\p{L}\s'’])|\s+(?:to|in|at|on|by|for|and|is|was|up|down|over|out|again|today|tonight|this|before|after|wo|would)(?!\p{L}))/iu;
+/** "A new tire for Pearl", and not "for Dana's bike". */
+const TIRES_FOR = /\b(?:new|flat|spare|winter|summer|snow)\s+tires?\s+(?:for|on)\s+$/iu;
 const PARKED = { before: /\b(?:re-?)?parked\s+$/iu, notAfter: /^\s+(?:in front of (?:an?|the|some|his|her) (?:tv|television|telly|screen|ipad|tablet|cartoons?|movie|film|show)|on (?:the|my|our) (?:couch|sofa|lap)|at the table)(?!\p{L})/iu };
 const OF_MILEAGE = /\b(?:mileage|mpg|odometer|miles (?:per|to the|a) gallon)\b/i;
 /** Somebody may not start for their team. */
@@ -58,7 +60,7 @@ export const isOfACar = ({ before, after, next }: Stand): boolean =>
   (CAR_AFTER.some((said) => said.test(after)) && !OF_A_TEAM.test(`${before} ${after} ${next}`)) ||
   CAR_BEFORE.some((said) => said.test(before)) ||
   (TO_BE_SEEN_TO.before.test(before) && TO_BE_SEEN_TO.after.test(after)) ||
-  (OUR_CAR.test(before) && NAME_IS_OVER.test(after)) ||
+  ((OUR_CAR.test(before) || TIRES_FOR.test(before)) && NAME_IS_OVER.test(after)) ||
   (PARKED.before.test(before) && !PARKED.notAfter.test(after));
 /** "The odometer in Pearl says 90,000". */
 export const isInACar = ({ before, after }: Stand): boolean => /\bin\s+$/i.test(before) && OF_MILEAGE.test(before + after);
@@ -71,6 +73,11 @@ export const ANIMAL = "(?:dog|doggo|pup|puppy|cat|kitten|kitty|rabbit|bunny|hams
 const TO_THE_VET = "(?:the\\s+)?(?:vet|vet['’]s|vets|groomer|groomer['’]s|dog park|kennels?)(?![\\p{L}'’])";
 /** "Her cat Miso", but not "had a hot dog Theo made". */
 const PET_BEFORE = new RegExp(`(?<!\\b(?:hot|corn|chili)\\s)\\b${ANIMAL}\\s+(?:(?:called|named)\\s+)?$`, "iu");
+/** "Her terrier, Biscuit." The dog and somebody else is "my dog, Omar and a cousin", and "we fed the cat, Omar did the dishes" goes on. */
+const PET_THEN_NAME = {
+  before: new RegExp(`(?<!\\p{L})(?:(?:my|our|his|her|their|an?)|\\p{L}+['’]s?)\\s+(?:\\p{L}+\\s+){0,2}?${ANIMAL},\\s+$`, "iu"),
+  after: /^(?:\s*(?:$|[.!?;:)…])|,\s+and\s+i(?!\p{L})|,(?!\s+(?:and|or|&|n)(?!\p{L}))(?!\s+(?:(?:my|our|his|her|their|the|an?)\s+)?(?!\p{L}+(?:ed|ing)\s|(?:slept|sat|ran|ate|lay|hid|was|is|had|has|got)\s)[\p{L}'’]+(?:,|\s+(?:and|&|n)\s)))/iu,
+};
 /** "Miso the cat", "Pepper, our old dog". Not "Dana the dog walker". */
 const PET_AFTER = new RegExp(`^,?\\s+(?:the|my|our)\\s+(?:\\p{L}+\\s+)?${ANIMAL}(?![\\p{L}'’-])(?!\\s+(?:and|lady|person|guy|sitter|walker|trainer|groomer|owner|people|mom|mum|dad|expert)\\b)`, "iu");
 /** "Took Murphy to the vet", "Biscuit had surgery at the vet". Theo, who drove you there, is somebody. */
@@ -90,7 +97,7 @@ const LIKE_ONE = new RegExp(
 );
 /** Whether a name is a dog's or a cat's, by the words around it. */
 export const isOfAPet = ({ before, after }: Stand): boolean =>
-  PET_BEFORE.test(before) || PET_AFTER.test(after) || (AT_THE_VET.before.test(before) && AT_THE_VET.after.test(after)) || AT_THE_VET.had.test(after) || (WALKED.before.test(before) && WALKED.after.test(after)) || LIKE_ONE.test(after);
+  PET_BEFORE.test(before) || (PET_THEN_NAME.before.test(before) && PET_THEN_NAME.after.test(after)) || PET_AFTER.test(after) || (AT_THE_VET.before.test(before) && AT_THE_VET.after.test(after)) || AT_THE_VET.had.test(after) || (WALKED.before.test(before) && WALKED.after.test(after)) || LIKE_ONE.test(after);
 
 /** What animals do and children do too, or somebody of whom the sentence says it with a "he". */
 const AS_THEY_DO = {

@@ -4,7 +4,7 @@ import { isCalledAfter, OF_THEIRS } from "./calledAfter.ts";
 import { type Named, namesOf } from "./fromPhotos.ts";
 import { answerTo, eachOf, withTitle } from "./longNote.ts";
 import { literally, norm, SMALL, words } from "./match.ts";
-import { isCrowd, isMachine, isPet, isSchool, isTheCar, mayBePet, withCapitals } from "./oldNoteRules.ts";
+import { isAnotherOne, isCrowd, isMachine, isPet, isSchool, isTheCar, isTheirs, mayBePet, withCapitals } from "./oldNoteRules.ts";
 import { wordsOf } from "./pieces.ts";
 import type { Assistant, AssistantRequest } from "./provider.ts";
 import { asker } from "./read.ts";
@@ -94,6 +94,8 @@ function asNamed(name: string, text: string, people: readonly Named[]): string |
   if (name === "" || PRONOUNS.has(norm(name)) || IS_A_LETTER.test(name)) return null;
   const isMine = people.some((person) => namesOf(person).some((other) => norm(other) === norm(name)));
   if (!isMine && (isCrowd(name) || isPet(name, text) || isTheCar(name, text) || isMachine(name, text) || isSchool(name, text))) return null;
+  // "Priya is calling her mom": that is not yours. Nor is another Omar the one you know, and an entry cannot say which of them it means.
+  if ((isFamily(name) && isTheirs(name, text)) || (isAnotherOne(name, text) && mayBeInLog(name, people))) return null;
   const there = wordsIn(text);
   const its = name.split(/\s+/);
   // The model finishes a name now and then: only what stands in the note is said.

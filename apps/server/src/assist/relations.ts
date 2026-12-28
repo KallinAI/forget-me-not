@@ -1,3 +1,4 @@
+import { ANIMAL } from "./carsAndPets.ts";
 import { literally, words } from "./match.ts";
 import { sentencesOf } from "./oldNoteRules.ts";
 
@@ -171,11 +172,37 @@ function otherNamesIn(sentence: string): string[] {
   });
 }
 
-/** What an answer comes to that names nobody: you do not know either, it is you or nobody, or it says nothing. Null for any other. */
+/** What goes by a name and is nobody: "Pearl" may be the car, "Ruth's" a restaurant. */
+const A_THING =
+  "car|van|truck|minivan|pickup|jeep|camper|rv|suv|sedan|volvo|subaru|honda|toyota|ford|tesla|bike|bicycle|motorcycle|scooter|boat|sailboat|canoe|kayak|" +
+  `${ANIMAL}|pet|bird|fish|goldfish|turtle|tortoise|snake|lizard|goat|sheep|cow|pig|chicken|hen|duck|goose|` +
+  "restaurant|cafe|café|bar|pub|brewery|diner|deli|bakery|pizzeria|pizza place|taqueria|coffee (?:shop|place)|place|shop|store|market|supermarket|mall|salon|gym|hotel|motel|inn|hospital|clinic|school|college|university|church|library|museum|theater|theatre|company|business|firm|bank|brand|chain|garage|" +
+  "band|group|choir|orchestra|team|song|album|book|novel|movie|film|show|tv show|series|game|board game|video game|podcast|magazine|play|musical|" +
+  "app|program|website|site|chatbot|bot|robot|robot vacuum|vacuum|roomba|computer|laptop|voice assistant|ai|ai assistant|" +
+  "street|road|avenue|town|city|village|suburb|neighborhood|neighbourhood|park|lake|river|island|building|house|plant|tree|storm|hurricane|statue|doll|stuffed animal|toy";
+/** What sort of a thing it is. */
+const OF_ITS_SORT =
+  "old|new|little|big|small|local|favou?rite|family|used|rental|stray|corner|neighbou?rhood|red|blue|green|black|white|gr[ae]y|silver|yellow|\\p{Ll}+ish|mexican|italian|thai|chinese|indian|french|greek|korean|vietnamese|japanese|german|ethiopian|" +
+  "grocery|hardware|thrift|clothing|clothes|shoe|toy|furniture|department|ice cream|sandwich|burger|pizza|taco|ramen|noodle|breakfast|wine|cocktail|jazz|rock|indie|folk|punk|kids['’]?|children['’]s|picture|card|sci-fi|crime|made-up|fictional|famous";
+const NOT_SOMEBODY = new RegExp(
+  `^(?:(?:just|only|actually|really|like)\\s+)*(?:(?:an?|the|my|our|his|her|their|one of (?:my|our|the)|the name of (?:an?|the|my|our)|(?:(?:my|our|the)\\s)?\\p{L}+(?:['’]s|s['’]))\\s+)?(?:(?:${OF_ITS_SORT})\\s+){0,2}` +
+    `(?:${A_THING})(?:\\s+(?:name|character))?(?=$|\\s+(?:i|we|he|she|they|you|that|which|where|from|on|in|at|by|down|downtown|near|nearby|next|around|across|over|up|here|there|called|named|not|off|close)(?!\\p{L}))`,
+  "iu",
+);
+/** "It is not a person", "a character in the book". */
+const NO_PERSON = /^(?:(?:it|that|this|they|he|she)?\s*(?:is|are|['’]s|isn['’]?t|aren['’]?t|ain['’]?t)?\s*)?(?:not|no|isn['’]?t|aren['’]?t|never)\s+(?:an?\s+)?(?:(?:real|actual)\s+)?(?:person|human|human being|somebody|someone|people)(?!\s+(?:i|we|that|who|from)(?!\p{L}))|^(?:just\s+)?(?:an?|the|some)\s+(?:(?:fictional|made-up|main|cartoon|movie|tv|book|game|anime|comic)\s+)*character(?=$|\s+(?:in|from|on|of|i|we|that|who)(?!\p{L}))/iu;
+/** Whether an answer says that a name stands for something, and for nobody. "The guy from the restaurant" and "our dog walker" are somebody. */
+function isNoPerson(answer: string): boolean {
+  const [first, ...more] = piecesOf(answer).filter((piece) => !NOTHING.has(plainly(piece)) && !NOT_KNOWN.test(plainly(piece)));
+  const isThing = (piece: string | undefined) => piece !== undefined && [piece, IS.exec(piece)?.[2] ?? ""].some((said) => (NOT_SOMEBODY.test(said) && !KNOWN_FROM.test(said)) || NO_PERSON.test(said));
+  return isThing(first) || (YOU_OR_NOBODY.has(plainly(first ?? "")) && isThing(more[0]));
+}
+
+/** What an answer comes to that names nobody: you do not know either, it is you, nobody or a thing, or it says nothing. Null for any other. */
 export function barely(answer: string): "unknown" | "nobody" | "nothing" | null {
   const said = plainly(answer);
   if (said === "" || NOT_KNOWN.test(said)) return "unknown";
-  if (YOU_OR_NOBODY.has(said)) return "nobody";
+  if (YOU_OR_NOBODY.has(said) || isNoPerson(answer)) return "nobody";
   const left = piecesOf(answer).map(plainly).filter((piece) => !NOT_KNOWN.test(piece));
   if (left.length === 0) return "unknown";
   return NOTHING.has(said) || left.every((piece) => NOTHING.has(piece)) ? "nothing" : null;

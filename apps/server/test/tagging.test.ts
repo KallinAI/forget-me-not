@@ -574,6 +574,35 @@ describe("what a note is tagged with", () => {
     for (const text of ["Went for a drive along the canal", "The weights of the old clock are gone", "He squatted by the kiln", "Went for a new fence"]) expect(isExercise(text), text).toBe(false);
   });
 
+  it("asks about a bike, a boat, skates and a climb as well", () => {
+    const isExercise = (text: string) => hinted(text).some(({ tag }) => tag === "exercise");
+    for (const text of [
+      "Rowed to the island before breakfast",
+      "Biked to the bakery",
+      "Cycled along the canal till noon",
+      "Paddled out to the buoys",
+      "Paddleboarding with Orla",
+      "Skated at the rink",
+      "Went sledding behind the orchard",
+      "Snowshoed to the cabin",
+      "Snowboarding, day two",
+      "Surfed for an hour, in the fog",
+      "Bouldering with Lars",
+      "Went climbing, my thumbs are gone",
+      "Climbed the lighthouse hill twice",
+    ])
+      expect(isExercise(text), text).toBe(true);
+    for (const text of ["Surfed the web all evening", "Channel surfing till noon", "Climbed into the tent early", "Climbed up on the jetty", "Climbed the ladder with the lantern", "Roses climbing all over the trellis", "Recycled the crates", "Narrowed it down to two kites"]) expect(isExercise(text), text).toBe(false);
+  });
+
+  it("does not take the day for somebody who did it", async () => {
+    const has = async (words: string, tag: string) => (await tags(words, [{ words, tag }])).got.includes(tag);
+    for (const words of ["Today ran 5k along the canal", "Yesterday swam laps", "Saturday hiked to the lake", "Then rowed back", "Again biked to the pier"]) expect(await has(words, "exercise"), words).toBe(true);
+    for (const words of ["Tonight made lentils", "Friday baked two loaves", "Easter baked all morning"]) expect(await has(words, "cooking"), words).toBe(true);
+    for (const words of ["Omar ran 5k along the canal", "June swam laps", "My stepbrother Lars rowed to the island", "They biked to the pier"]) expect(await has(words, "exercise"), words).toBe(false);
+    for (const words of ["Orla made lentils", "June baked two loaves"]) expect(await has(words, "cooking"), words).toBe(false);
+  });
+
   it("puts on nothing that you said the purpose of when the answer makes no sense", async () => {
     const own = [{ name: "birds", about: "birds I saw, and where", before: [] }];
     expect((await tags("A heron", [], own, {}, [], () => null)).got).toEqual([]);

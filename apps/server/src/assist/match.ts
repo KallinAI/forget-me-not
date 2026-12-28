@@ -154,6 +154,9 @@ export function isShortFor(short: string, full: string): boolean {
   return initial?.length === 1 && more === undefined && theirs.length > 1 && theirs[0] === first && theirs.at(-1)?.startsWith(initial) === true;
 }
 
+/** "Larsa" is no slip for "Lars", however near it is: one more a makes somebody else of many a name. */
+const isAnotherName = (said: string, theirs: string) => said === `${theirs}a`;
+
 /** What a name that is not in the log may be a slip for, or short for. Someone may be called by the first name only. */
 export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: Wanted): T[] {
   const said = words(want.name);
@@ -165,7 +168,7 @@ export function nearlyCalled<T extends NamedThing>(mine: readonly T[], want: Wan
       [thing.name, ...thing.aliases].some((name) => {
         const theirs = words(name);
         if (want.kind === "person" ? said.length > theirs.length : said.length !== theirs.length) return false;
-        return said.every((word, at) => word === theirs[at] || isSlip(word, theirs[at] ?? "") || (want.kind === "person" && at === 0 && isShortName(word, theirs[0] ?? "")));
+        return said.every((word, at) => word === theirs[at] || (isSlip(word, theirs[at] ?? "") && !isAnotherName(word, theirs[at] ?? "")) || (want.kind === "person" && at === 0 && isShortName(word, theirs[0] ?? "")));
       }),
   );
   // A slip in a first name is no author's either.

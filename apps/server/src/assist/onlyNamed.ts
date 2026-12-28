@@ -40,6 +40,15 @@ export function isNews({ before, after }: Stand, next: readonly string[]): boole
   return !WAS_THERE.test([before, after.replace(BORN, " "), ...next.filter((sentence) => IS_ABOUT_THEM.test(sentence))].join(" ")) && !next.some((sentence) => WENT_OVER.test(sentence));
 }
 
+/** "Another Omar joined the choir": not the one you know. "Another Omar classic" is about yours. */
+const ANOTHER = /\b(?:(?:yet\s+)?another|an?\s+(?:different|second|third)|some\s+other)\s+$/iu;
+const AND_NO_MORE = /^\s*(?:$|[^\p{L}\s'’])|^\s+(?:in|at|from|on|with|who|that|and|or|is|was|has|had|there|here|now|today|tonight|too|came|joined|showed|called|answered|works?|lives?|sat|stood)(?!\p{L})/iu;
+const ALSO_CALLED = /\b(?:names?(?:['’]s|\s+is|\s+was)?\s+also|also\s+(?:named|called)|(?:named|called)\s+also)\s+$/iu;
+const CALLED = /\b(?:named|called|names?(?:['’]s|\s+is|\s+was))\s+$/iu;
+/** Whether somebody only has the same name as another: "the new coxswain is called Omar, too". */
+export const hasTheSameName = ({ before, after }: Stand): boolean =>
+  (ANOTHER.test(before) && AND_NO_MORE.test(after)) || ALSO_CALLED.test(before) || (CALLED.test(before) && /^\s*,?\s+(?:too|also|as well)(?!\p{L})/iu.test(after));
+
 const ONE_OF_THEM = "\\p{L}[\\p{L}'’-]*(?:\\s*,\\s*(?:(?:and|&|n)\\s+)?|\\s+(?:and|&|n)\\s+)";
 /** "On a call with Bettina", "two calls with Ivo and Bettina". Not "a call with the bank, lunch with Bettina". */
 const A_CALL_WITH = new RegExp(`(?<!\\p{L})(?:calls?|(?:gave|rang) up)\\s+(?:(?:today|earlier|tonight|again|this (?:morning|afternoon|evening)|(?:at|until|from) \\d[\\d:]*(?:\\s?[ap]m)?)\\s+)?(?:with|from)\\s+(?:${ONE_OF_THEM}){0,4}$`, "iu");

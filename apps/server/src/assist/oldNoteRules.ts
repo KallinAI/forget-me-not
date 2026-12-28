@@ -6,7 +6,8 @@ import { literally, norm, SMALL, words } from "./match.ts";
 import type { LogNames } from "./oldNote.ts";
 import { isOfTheFood, isPraised, reactionSaid } from "./reaction.ts";
 import { isNearly, isSaid } from "./reply.ts";
-import { isNews, isOnACall, isOnAScreen, isOnlyAName } from "./onlyNamed.ts";
+import { hasTheSameName, isNews, isOnACall, isOnAScreen, isOnlyAName } from "./onlyNamed.ts";
+import { isFamily, withoutRelation } from "./relations.ts";
 import { isOnlyBought } from "./shopsSaid.ts";
 import { spelledRight } from "./wellKnown.ts";
 
@@ -318,6 +319,12 @@ export function howWith(name: string, told: string, isOut: boolean): Medium | nu
   return medium === "in_person" && !isOut && !about.some((sentence) => MET_FOR_SURE.test(sentence)) ? null : medium;
 }
 
+/** Whether somebody only has the name of one you know, each time the note says it: "another Dana, the one from the choir". */
+export const isAnotherOne = (name: string, told: string): boolean => {
+  const stands = standsIn(told, name);
+  return stands.length > 0 && stands.every(hasTheSameName);
+};
+
 /** Without a capital in a note that has them: "two brothers from Omaha". */
 const isLower = (name: string, told: string) => {
   const stands = standsIn(told, name);
@@ -339,8 +346,14 @@ export const isTheCar = (name: string, told: string): boolean => {
   return stands.some(isOfACar) || (stands.length > 0 && stands.every(isInACar));
 };
 
-/** "Two brothers from Omaha", "the guy who opened the door": someone without a name. */
-const isNobody = (name: string, told: string, log: LogNames) => (isLower(name, told) || isSomeSort(name, told) || isCrowd(name) || isPet(name, told) || isTheCar(name, told) || isMachine(name, told) || isSchool(name, told)) && !new RegExp(`^(?:my |our )?${RELATIVE}`, "iu").test(name.trim()) && meant(name, log.people).length === 0;
+/** "Paella at Bar Goto w priya": whoever begins a note with a small letter, or has somebody from the log in one, leaves out other capitals as well. */
+const isCareless = (told: string, named: readonly string[], log: LogNames) =>
+  /^[^\p{L}]*\p{Ll}/u.test(told) || named.some((name) => !isFamily(name) && meant(name, log.people).length > 0 && standsIn(told, name).some(({ its }) => /^\p{Ll}/u.test(its)));
+/** Whether a small letter says nothing about a name there. A model that writes it with a capital takes it for one, and a trade it is not. */
+const isOnlySmall = (name: string, told: string, named: readonly string[], log: LogNames) => /^\p{Lu}/u.test(name.trim()) && withoutRelation(name) !== "" && isCareless(told, named, log);
+
+/** "Two brothers from Duluth", "the guy who opened the door": someone without a name. `named` is everybody the reading has. */
+const isNobody = (name: string, told: string, log: LogNames, named: readonly string[]) => ((isLower(name, told) && !isOnlySmall(name, told, named, log)) || isSomeSort(name, told) || isCrowd(name) || isPet(name, told) || isTheCar(name, told) || isMachine(name, told) || isSchool(name, told)) && !new RegExp(`^(?:my |our )?${RELATIVE}`, "iu").test(name.trim()) && meant(name, log.people).length === 0;
 /** "The donation center", "the dog park": what sort of place it was, and not what it is called. */
 const isSortOf = (name: string, told: string) => isLower(name, told) && !/[\p{Lu}\d]/u.test(standsIn(told, name)[0]?.its ?? "") && SORT_OF_PLACE.has(words(name).at(-1) ?? "");
 
@@ -356,10 +369,14 @@ const A_STREET = /\s(?:st|str|street|rd|road|ave|avenue|lane|ln|blvd|boulevard|h
 const hasNoName = (name: string, told: string) => (isLower(name, told) && !/[\p{Lu}\d]/u.test(standsIn(told, name)[0]?.its ?? "")) || A_STREET.test(name.trim());
 
 const RELATIVE = "(?:mom|mum|dad|mama|papa|grandma|grandpa|granny|nana|(?:aunt|auntie|uncle|cousin|tía|tío|grandma|grandpa)\\s+\\p{Lu}\\p{L}+)";
+/** "That's Mom's lamp" has a short "is" in front of her, and nobody else's mother. */
+const OF_SOMEBODY = /(?:\b(?:his|her|their|your)|(?<!(?<!\p{L})(?:that|this|it|what|here|there|who|where|when|how|why|let|he|she|today|tonight|tomorrow|everything|nothing|something))['’]s?)\s+$/iu;
+/** "Told her Mom was right": told somebody else, about yours. */
+const TOLD_HER = { before: /\b(?:told|tell(?:ing)?|reminded|promised|assured|warned|convinced|showed)\s+her\s+$/iu, after: /^\s+(?:is|was|were|will|would|had|has|can|could|says?|said|wants|might|did|does)(?!\p{L})/iu };
 /** "His mom's van", "Hannah's dad": in somebody else's family, and not in yours. */
-function isTheirs(name: string, told: string): boolean {
+export function isTheirs(name: string, told: string): boolean {
   const stands = standsIn(told, name);
-  return stands.length > 0 && new RegExp(`^${RELATIVE}$`, "iu").test(name.trim()) && stands.every(({ before }) => /(?:\b(?:his|her|their|your)|\p{L}['’]s?)\s+$/iu.test(before));
+  return stands.length > 0 && new RegExp(`^${RELATIVE}$`, "iu").test(name.trim()) && stands.every(({ before, after }) => OF_SOMEBODY.test(before) && !(TOLD_HER.before.test(before) && TOLD_HER.after.test(after)));
 }
 /** "Zion, the Narrows", "Lisbon, 2016", "Rome, day two": a note that begins with where it was. */
 const HEADING =
@@ -657,7 +674,7 @@ function asItStands(name: string, told: string, log: LogNames): string {
     const [full, short] = [norm(name), its.filter(({ plain }) => plain.length > 2 && norm(name).startsWith(plain)).sort((a, b) => b.plain.length - a.plain.length)[0]];
     // "Theos party" is Theo's all the same, and "calra" is a slip.
     const isThere = its.some(({ plain }) => (plain !== short?.plain && isNearly(plain, full)) || inOrder(plain) === inOrder(full));
-    return isThere ? name : (short?.word ?? name);
+    return isThere || !short ? name : short.word.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
   }
   return new RegExp(`(?<![\\p{L}\\p{N}])${literally(first)}(?:,\\s+\\p{Lu}\\p{L}+)*,?\\s+(?:and|&)\\s+\\p{Lu}[\\p{L}'’-]+\\s+${literally(last)}(?![\\p{L}\\p{N}])`, "iu").test(told) ? first : name;
 }
@@ -696,7 +713,7 @@ export function entriesOf({ entries }: ExtractedNote, told: string, log: LogName
     const people = [...entry.people.flatMap((names) => names.split(/\s*(?:,|&|\+|\band\b)\s*/)), ...hosts].map((name) => asItStands(name.trim(), told, log)).filter(Boolean);
     const once = [...new Set(people)].filter((name, _, all) => !all.some((other) => isLessOf(name, other, told, log)));
     const [company, works] = [real(once.map((name) => ({ name }))), real(entry.works)];
-    const there = company.filter(({ name }) => !(isAll && (onlySpokenOf(name, told) || isTheirs(name, told))) && !isNobody(name, told, log) && !isWhereItWas(name, told, log) && !isCalledAfter(name, told, called));
+    const there = company.filter(({ name }) => !(isAll && (onlySpokenOf(name, told) || isTheirs(name, told))) && !(isAnotherOne(name, told) && meant(name, log.people).length > 0) && !isNobody(name, told, log, named) && !isWhereItWas(name, told, log) && !isCalledAfter(name, told, called));
     const done = works.map((work) => ({ ...work, what: seenOr(work.what, work.name, told, entry.place !== null) })).filter(({ name, what }) => isDone(name, told, named, what));
     // "Pizza" in "Pizza Palace" was not on the table, and neither were the kids.
     const menu = place ? told.replace(new RegExp(literally(place.name), "giu"), " ") : told;

@@ -240,7 +240,7 @@ describe("on what the assistant filled in", () => {
   });
 
   it("it goes by its new name, and is gone once it is deleted", async () => {
-    await write("2025-02-14", "Skated on the bay");
+    await write("2025-02-14", "Fog on the bay");
     const [entry] = await its("2025-02-14");
     await tag("Lake trip", [entry]);
     await send("PUT", "/api/tags/Lake%20trip", { name: "Lake Superior" });

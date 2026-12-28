@@ -235,6 +235,35 @@ describe("reading a note of a whole paragraph", () => {
     expect(said(await read("Cards with Nick Santos and Santana", [form("Cards", { people: ["Nick Santos", "Santana"], how: "in_person" })]))).toEqual(["with Nick Santos in_person", "with Santana in_person"]);
   });
 
+  it("knows a name in small letters where somebody leaves out their capitals, and no trade by itself", async () => {
+    const people = async (text: string, ...names: string[]) => said(await read(text, [form("That day", { people: names, how: "in_person" })]));
+    expect(await people("paella at Bar Goto w priya and anselm, way too salty", "Priya", "Anselm")).toEqual(["with Priya in_person", "with Anselm in_person"]);
+    // Dana is in the log, and stands there like that too.
+    expect(await people("Canasta with dana and ronan at the Violet Hour", "Dana", "Ronan")).toEqual(["with Dana Whitfield in_person", "with Ronan in_person"]);
+    expect(await people("last waffle at Floriole for tess, we all sang", "Tessa")).toEqual(["with Tess in_person"]);
+    expect(await people("waited by the Violet Hour for plumber and landlord", "Plumber", "Landlord")).toEqual([]);
+    expect(await people("canasta at Bar Goto with two brothers from Duluth", "two brothers")).toEqual([]);
+    // The model does not take this one for a name either, and makes the next one up from "and".
+    expect(await people("canasta at Bar Goto with coxswain", "coxswain")).toEqual([]);
+    expect(await people("waffles at Bar Goto and the bus home", "Andee")).toEqual([]);
+    expect(await people("waffles w kit and for later some plums", "Kit", "Andee")).toEqual(["with Kit in_person"]);
+    // Where every other name has its capital, this is none.
+    expect(await people("Canasta at Bar Goto with ronan's cousins and a beekeeper", "Beekeeper")).toEqual([]);
+    expect(await people("Canasta at Bar Goto with coxswain", "Coxswain")).toEqual([]);
+    // Many write that one small who write all others large.
+    expect(await people("Canasta at Bar Goto with grandma, then waffles with coxswain", "Grandma", "Coxswain")).toEqual(["with Grandma Jo in_person"]);
+  });
+
+  it("takes nobody for yours who only has the same name", async () => {
+    const people = async (text: string, ...names: string[]) => said(await read(text, [form("That day", { people: names, how: "in_person" })]));
+    expect(await people("The new coxswain came to breakfast, and her name is also Dana.", "Dana")).toEqual([]);
+    expect(await people("Breakfast with another Dana, the one from the choir.", "Dana")).toEqual([]);
+    expect(await people("Breakfast with another Dana, the one from the choir.")).toEqual([]);
+    // Where the log has none, she is somebody new.
+    expect(await people("Breakfast with another Ivo, the one from the choir.", "Ivo")).toEqual(["with Ivo in_person"]);
+    expect(await people("Breakfast with Dana, and another Dana from the choir.", "Dana")).toEqual(["with Dana Whitfield in_person"]);
+  });
+
   it("knows who did it together with you, and whose name only stands before the next thing", async () => {
     const arrival = [{ name: "Arrival", what: "movie" as const, progress: null, reaction: null }];
     expect(said(await read("Dana and I watched Arrival", [form("Watched Arrival", { works: arrival })]))).toEqual(["with Dana Whitfield in_person", "watched Arrival"]);

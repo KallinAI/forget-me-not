@@ -548,6 +548,17 @@ describe("a name you left out", () => {
     expect(said(await entryOf("2026-07-15", "They asked Ivo for more"))).toEqual([]);
     expect(await askedOn("2026-07-15")).toEqual([]);
   });
+
+  it("is a boat or a cat, when you say so", async () => {
+    await naming("2026-07-16", "Quillfeather needs a new coat of varnish", "Quillfeather");
+    await answer((await askedOn("2026-07-16"))[0], "It's our boat");
+    expect(said(await entryOf("2026-07-16", "Quillfeather needs a new coat of varnish"))).toEqual([]);
+    expect(await person("Quillfeather")).toBeUndefined();
+    expect(await leftOut()).toContain("Quillfeather");
+    await naming("2026-07-17", "Sanded Quillfeather all morning", "Quillfeather");
+    expect(said(await entryOf("2026-07-17", "Sanded Quillfeather all morning"))).toEqual([]);
+    expect(await askedOn("2026-07-17")).toEqual([]);
+  });
 });
 
 describe("a person, put right by hand", () => {

@@ -558,7 +558,7 @@ describe("a better reading", () => {
 
   it("nor by a tag that it had given one of them itself", async () => {
     const [before, date] = [recent(11), recent(10)];
-    await write(before, "Bouldering with Dana #climbing");
+    await write(before, "Chalk for Dana and me #climbing");
     lined.tags.set("Climbed three flights", ["climbing"]);
     await write(date, "Climbed three flights with the groceries");
     expect((await day(date)).entries[0]?.tags).toEqual(["climbing"]);
@@ -567,7 +567,7 @@ describe("a better reading", () => {
     heard.length = 0;
     await again();
     expect(read).toHaveLength(1);
-    expect(shown()).toEqual(["Bouldering with Dana #climbing"]);
+    expect(shown()).toEqual(["Chalk for Dana and me #climbing"]);
     // What you tagged yourself has its tag however often it is read, whatever the model says.
     await allBefore(before);
     heard.length = 0;

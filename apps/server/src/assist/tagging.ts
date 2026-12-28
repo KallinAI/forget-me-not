@@ -282,7 +282,7 @@ const HINTS: Record<string, Hint | Hint[]> = {
     A_COLD,
   ],
   exercise:
-    /\b(?:(?:to|at) the gym|swam|laps|yoga|pilates|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis|treadmill|elliptical|rowing machine|spin class|jogg(?:ed|ing)|went (?:for|on) an? (?:\p{L}+ )?(?:run|jog|swim|bike ride)|(?:did|lifted|lifting|with) weights|weight ?lifting|(?:weight|strength) training|(?:push|pull|chin|sit)[- ]?ups|squats|lunges|deadlifts?|bench[- ]press\p{L}*)\b/iu,
+    /\b(?:(?:to|at) the gym|swam|laps|yoga|pilates|hiked|hiking|workout|worked out|kayak\p{L}*|skied|skiing|pickleball|tennis|treadmill|elliptical|spin class|jogg(?:ed|ing)|(?:row|bik|cycl|paddl|skat|sledd|snowboard|snowshoe|paddleboard)(?:e?d|ing)|surfed(?! (?:through )?(?:the )?(?:web|net|internet|channels?)\b)|(?<!(?:channel|couch|web)[- ])surfing|(?:went|rock|indoor|ice)[- ]climbing|climbing (?:gym|wall)|climbed(?! (?:in|into|up|out|back|over|on|onto|down|aboard|under|through|the (?:stairs|steps|ladder|ranks))\b)|bouldering|bike ride|went (?:for|on) an? (?:\p{L}+ )?(?:run|jog|swim)|(?:did|lifted|lifting|with) weights|weight ?lifting|(?:weight|strength) training|(?:push|pull|chin|sit)[- ]?ups|squats|lunges|deadlifts?|bench[- ]press\p{L}*)\b/iu,
   travel: [
     /\b(?:our flight|my flight|flew|hotel|airbnb|landed|(?:road|weekend|friends?|family|girls['’]?|guys['’]?|ski|beach|camping|fishing) trip|unpacked)\b/i,
     // "Drove up to Duluth", "took the train to Milwaukee", but not "drove to Mom's".
@@ -377,9 +377,13 @@ export function holds({ words, tag }: NotedTag, said: Pick<SaidWhen, "when" | "w
 
 const COMMUTE = /\b(?:(?:on (?:the|my) |the |my )?way (?:to|from|home from|back from) work|(?:to|from|after|before|home from|late for|left|leaving|until) work)\b/gi;
 const JOB = /\b(?:work(?:ed|ing|s|place)?|job|office|boss|manager|meetings?|colleagues?|co-?workers?|clients?|project|shift|interview|raise|promotion)\b/i;
+const DID = "(?:made|baked|cooked|grilled|ran|swam|hiked|jogged|rowed|biked|cycled|paddled|skated|surfed|climbed|skied)";
+/** A sentence begins with these, and nobody is called that: "Today ran 5k", "Saturday made lentils". */
+const NOBODYS_NAME =
+  "(?:I|We|Then|Finally|Also|And|But|So|Just|Again|Still|Later|Earlier|Already|Afterwards?|Actually|Eventually|Once|Twice|Only|First|Next|Today|Tonight|Yesterday|Morning|Afternoon|Evening|\\p{Lu}\\p{L}+day|Christmas|Thanksgiving|Easter|Halloween)";
 /** "My sister Nora made the cake": somebody else did. */
-const BY_OTHERS = /(?:\b(?:she|he|they)|\b(?:my|our|his|her) \p{Ll}+(?: \p{Lu}\p{L}+)?|(?<![\p{L}])(?!(?:I|We|Then|Finally|Also|And|So|Just)\b)\p{Lu}\p{L}+)\s+(?:made|baked|cooked|grilled|brought|ran|swam|hiked)\b/u;
-const BY_ME = /\b(?:I|we|We)\s+(?:\p{Ll}+ly |also |then |just |finally )*(?:made|baked|cooked|grilled|ran|swam|hiked)\b/u;
+const BY_OTHERS = new RegExp(`(?:\\b(?:she|he|they)|\\b(?:my|our|his|her) \\p{Ll}+(?: \\p{Lu}\\p{L}+)?|(?<!\\p{L})(?!${NOBODYS_NAME}(?!\\p{L}))\\p{Lu}\\p{L}+)\\s+(?:${DID}|brought)\\b`, "u");
+const BY_ME = new RegExp(`\\b(?:I|we|We)\\s+(?:\\p{Ll}+ly |also |then |just |finally )*${DID}\\b`, "u");
 /** "Left the dishwasher running", "the script has been running since Monday", "the backup ran for 90 hours", "it's up and running". */
 const RUNNING_THING = /\b(?:the|my|our|an?|this|that|its|his|her|their)\s+(?:\p{L}+\s+)?(?:app|site|server|script|program|software|code|build|tests?|model|agent|bot|computer|laptop|pc|fan|dish\s?washer|washer|washing machine|dryer|fridge|freezer|water|tap|faucet|toilet|shower|bath|sink|hose|engine|car|truck|van|generator|a\/?c|heat(?:er|ing)?|furnace|movie|film|show|play|tv|trains?|bus(?:es)?|ferry|nose|clock|meter|backup|import|update|job|query|line)\s+(?:(?:is|was|are|were|has|have|had|been|kept|still|just|already|ran|only)\s+)*(?:running|ran|runs)\b|\bit(?:['’]s| is| was| has| had| kept| keeps)?\s+(?:(?:been|still|just|only)\s+)*running\b|\bup and running\b/iu;
 const WHO_RAN = /(?<!\p{L})(\p{Lu}[\p{L}\d.]*(?:\s\d[\d.]*)?)\s+(?:(?:has|had|have|is|was|kept|still|been|just|already)\s+)*(?:running|ran|run|runs|work(?:ed|ing))\b/gu;

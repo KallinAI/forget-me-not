@@ -10,6 +10,8 @@ const JUDGED: [RegExp, Reaction][] = [
   [/^(?:still )?love$|\b(?:the best|love (?:it|this|that|them))\b/i, "loved"],
   [said("loved|amazing|incredible|unreal|fantastic|phenomenal|delicious|outstanding|excellent|brilliant|divine|heavenly|spectacular|perfect|perfection|epic|insane|stunning|superb|wonderful|unbelievable|mind[- ]?(?:blown|blowing)|obsessed|masterpiece|so good"), "loved"],
   [said("hated|awful|terrible|horrible|gross|disgusting|disappointing|let ?down|bland|boring|dull|overrated|overhyped"), "disliked"],
+  // "Too bad", "my bad", "felt bad for them", "wanted it so bad" and "went bad" are said of something else.
+  [new RegExp(`(?<!\\b(?:not|too|my|(?<!\\b(?:is|was|are|were|tasted|looked|sounded|just)\\s)so|as|no|half|feel(?:s|ing)?|felt|w[ea]nt(?:ed|s)?|go(?:es|ing|ne)?|hurt(?:s|ing)?|need(?:ed|s)?|miss(?:ed|es)?)(?: (?:it|that|them|him|her))?(?: (?:so|too|really|this|that|pretty|kind of|a bit|a little))?\\s)${said("bad").source}`, "iu"), "disliked"],
   [said("fine|okay|ok|all ?right|so-so|meh|nothing special|decent|average|mediocre|basic|(?:pretty|kinda|kind of|so|very|super) mid"), "fine"],
   [said("liked|enjoyed|great|good|nice|tasty|solid|lovely|not bad"), "liked"],
 ];
@@ -22,6 +24,8 @@ const SAYINGS: [RegExp, Reaction][] = [
   [/\b(?:fell|falls?|fallen|falling|land(?:s|ed|ing)?) (?:(?:kind of|kinda|sort of|a (?:bit|little)|pretty|completely|totally|so|just|rather|really) )*flat\b(?! (?:on|onto|against|in|out)\b)/i, "disliked"],
   [/\b(?:not (?:really |quite |exactly |at all )?(?:my (?:thing|cup of tea|taste|jam)\b|for me(?=\s*(?:[.,;:!?)]|$)))|(?:did|do|does)(?:n['’]?t| not) (?:really |quite )?do (?:it|much|a lot|anything) for me\b|(?:complete |total |such )?a waste of (?:my |our )?(?:time|money|an? \p{L}+)\b)/iu, "disliked"],
   [/\b(?:hit|hits) the spot\b/i, "liked"],
+  // "Not too bad", "wasn't bad at all", and not "wasn't as bad as I feared" or "not bad for you".
+  [/\b(?:not|(?:is|was|are|were|ai)n['’]?t)(?: (?:an?|too|so|that|half|all that|really))?(?: half)? bad\b(?! (?:for (?:you|me|us|him|her|them)|enough|as)\b)/i, "liked"],
   [/\b(?:could(?:n['’]?t| not) (?:put it down|stop (?:reading|laughing|eating|listening|watching))|bl(?:ew|own) (?:me |us )?away|knocked (?:my|our) socks off)\b/i, "loved"],
 ];
 /** The words of such a saying, when there is one. */

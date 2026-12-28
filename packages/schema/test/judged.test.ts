@@ -11,6 +11,14 @@ describe("how something was", () => {
     expect(judgedIn("on the way home")).toBeNull();
   });
 
+  it("is known from the word bad, but not where that is said of something else", () => {
+    for (const words of ["bad", "really bad", "it was bad", "pretty bad, sadly", "tasted bad", "was so bad"]) expect([words, judgedIn(words)]).toEqual([words, "disliked"]);
+    for (const words of ["not bad", "not too bad", "not bad at all", "not half bad", "wasn't bad", "wasnt that bad", "not a bad book"]) expect([words, judgedIn(words)]).toEqual([words, "liked"]);
+    for (const words of ["too bad they close at noon", "my bad", "we felt bad for the goose", "wanted it so bad", "the milk went bad", "a bad back", "a bad dream"]) expect([words, judgedIn(words)]).toEqual([words, null]);
+    expect(judgedIn("wasn't as bad as we feared")).toBeNull();
+    expect(judgedIn("bad, but funny")).toBe("unclear");
+  });
+
   it("is up to you when it is turned around", () => {
     for (const words of ["not good", "wasn't great", "it could have been good", "solid, but slow"]) expect(judgedIn(words), words).toBe("unclear");
   });

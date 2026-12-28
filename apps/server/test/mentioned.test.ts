@@ -55,6 +55,27 @@ describe("the names on a list of everybody in a note", () => {
     expect(all("Played cards with two brothers from Omaha, a couple of their cousins and 3 students.", ["two brothers", "a couple of their cousins", "3 students"])).toEqual([]);
   });
 
+  it("does not take somebody else's mother for yours", () => {
+    const mine = [person("Dad"), person("Mom"), person("Dana Whitfield")];
+    expect(all("Anselm carved a spoon for his dad, and Priya is calling her mom.", ["Anselm", "his dad", "Priya", "her mom"], mine)).toEqual(["Anselm", "Priya"]);
+    expect(all("Dana's mom sent plums.", ["Dana", "mom"], mine)).toEqual(["Dana"]);
+    expect(all("Dad came along, and Priya brought her dad's canoe.", ["Dad", "Priya", "her dad"], mine)).toEqual(["Dad", "Priya"]);
+    expect(all("Priya told her mom about the kiln.", ["Priya", "mom"], mine)).toEqual(["Priya"]);
+    // One with a name of her own is somebody, whoever's aunt she is.
+    expect(all("Priya is calling her Aunt Wendeline.", ["Priya", "Aunt Wendeline"], mine)).toEqual(["Priya", "Aunt Wendeline"]);
+    for (const text of ["That's Mom's lamp.", "It's Mom's turn with the canoe.", "Told her Mom was right."]) expect(all(text, ["Mom"], mine), text).toEqual(["Mom"]);
+  });
+
+  it("does not take somebody for yours who only has the same name", () => {
+    const mine = [person("Omar Haddad"), person("Dana Whitfield")];
+    for (const text of ["The new coxswain is called Omar, too.", "There is another Omar in the choir now.", "A different Omar answered the phone.", "The ferryman's name is also Omar.", "Our new beekeeper is also named Omar."]) {
+      expect(all(text, ["Omar"], mine), text).toEqual([]);
+      // Where you know none, he is somebody new.
+      expect(all(text, ["Omar"]), text).toEqual(["Omar"]);
+    }
+    for (const text of ["Omar also came.", "Told Omar about another Omar.", "Another Omar classic: he fell into the canal.", "One more Omar story for the choir."]) expect(all(text, ["Omar"], mine), text).toEqual(["Omar"]);
+  });
+
   it("has everybody once, by the longest name", () => {
     expect(all("Lunch with Sam Okafor. Sam was late.", ["Sam Okafor", "Sam"])).toEqual(["Sam Okafor"]);
     expect(all("Sam Okafor and Sam Rivera both came. Sam paid.", ["Sam Okafor", "Sam Rivera", "Sam"])).toEqual(["Sam Okafor", "Sam Rivera", "Sam"]);
@@ -177,6 +198,64 @@ describe("who somebody is to you", () => {
 
   it.each(["me", "That's me", "nobody", "No one"])("knows that %s is nobody to keep", (answer) => {
     expect(barely(answer)).toBe("nobody");
+  });
+
+  it.each([
+    "my car",
+    "It's our car",
+    "that's my old van",
+    "Pearl is my car.",
+    "our cat",
+    "the neighbor's cat",
+    "Omar's dog",
+    "a dog we met on the jetty",
+    "a restaurant",
+    "It's a restaurant on Clark",
+    "a coffee shop downtown",
+    "The bakery next door",
+    "a Mexican restaurant",
+    "just a shop",
+    "no, it's a band",
+    "a band we saw",
+    "a character in the book",
+    "a fictional character",
+    "a board game",
+    "a book",
+    "my robot vacuum",
+    "an app",
+    "a street",
+    "not a person",
+    "It isn't a person",
+    "Not a real person, a chatbot",
+    "nobody, it's a store",
+  ])("knows that %s is no person", (answer) => {
+    expect(barely(answer)).toBe("nobody");
+  });
+
+  it.each([
+    "a guy from the restaurant",
+    "our dog walker",
+    "the shop owner",
+    "the owner of the bakery",
+    "my car guy",
+    "somebody from the gym",
+    "the band's singer",
+    "a singer in a band",
+    "Omar's boat partner",
+    "from the book club",
+    "from church",
+    "my school friend",
+    "the store manager",
+    "from the choir",
+    "Dana from the bakery",
+    "Kit Marsh",
+    "someone at the garage",
+    "the vet",
+    "the bar's owner",
+    "a friend with a boat",
+    "not somebody I know",
+  ])("takes %s for a person", (answer) => {
+    expect(barely(answer)).toBe(null);
   });
 });
 

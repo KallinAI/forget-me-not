@@ -26,6 +26,9 @@ describe("a car that goes by a name", () => {
       "Pearl, our old truck, made it up the hill.",
       "Pearl (the car) smells of wet dog.",
       "A van called Pearl, that is what we drive now.",
+      "New tire for Pearl, there was a nail in the old one.",
+      "Put the winter tires on Pearl, all by myself.",
+      "Flat tire on Pearl again",
     ];
     for (const text of cars) expect([text, isTheCar("Pearl", text)]).toEqual([text, true]);
   });
@@ -57,6 +60,8 @@ describe("a car that goes by a name", () => {
       ["Dana", "Dana got a parking ticket."],
       ["Leo", "Parked Leo in front of a cartoon and cooked."],
       ["Omar", "Omar is in the shop until six."],
+      ["Dana", "New tires for Dana's bike."],
+      ["Omar", "Bought new tires for Omar because his were bald."],
     ];
     for (const [name, text] of people) expect([text, isTheCar(name, text)]).toEqual([text, false]);
   });
@@ -83,6 +88,11 @@ describe("a pet", () => {
       ["Gravy", "gravy coughed up a hairball on the rug"],
       ["Pepper", "Pepper shed all over my good coat"],
       ["Ziggy", "Ziggy got the zoomies at midnight"],
+      ["Biscuit", "Shared the bench with a neighbor and her terrier, Biscuit."],
+      ["Gravy", "Our new kitten, Gravy, slept in the bread basket"],
+      ["Pickle", "Dana's old dog, Pickle, and I went for a swim"],
+      ["Olive", "Met my first corgi, Olive! She has opinions"],
+      ["Gravy", "Our new kitten, Gravy, slept and purred all morning"],
     ];
     for (const [name, text] of pets) expect([text, isPet(name, text)]).toEqual([text, true]);
   });
@@ -99,6 +109,11 @@ describe("a pet", () => {
       ["Dana", "Fed Dana's cat"],
       ["Ana", "Ana, her cat and I"],
       ["Ana", "Ana, her dog, both kids and a cake"],
+      ["Omar", "Ran into the neighbor, her dog, Omar and a cousin"],
+      ["Omar", "Took my dog, Omar, and the kids to the lake"],
+      ["Omar", "Took my dog, Omar, Dana and a tent to the lake"],
+      ["Omar", "We fed her cat, Omar did the dishes"],
+      ["Omar", "Nobody up but my dog, Omar and me"],
       ["Sofia", "met sofia and her puppy pickle"],
       ["Nina", "Biscuit had surgery at the vet today, Nina drove us both home"],
       ["Grace", "Walked Grace to school"],

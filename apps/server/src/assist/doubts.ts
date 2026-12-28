@@ -98,7 +98,11 @@ export const askMedium = (entryId: string, people: readonly { id: string; name: 
 });
 
 const MEAL = /\b(breakfast|brunch|lunch|dinner|supper|coffee|drinks)\b/i;
-const WE = /\b(?:we|us|our|ours|together)\b/i;
+const WE = /\b(?:we|us|our|ours)\b/i;
+/** "Putting together a plan", "glued it back together", "got my papers together": that takes nobody else. */
+const PUT_TOGETHER =
+  /\b(?:(?:put|pull|piec|glu|sew|stitch|h[eo]ld|thr[eo]w|tap|t(?:ie|y)|nail|screw|bolt|clip|weld|fit|mix|stir|whisk|blend|str[iu]ng|cobbl|scrap|patch|st[iu]ck)\p{L}*(?:\s+[^\s.;!?]+){0,6}?|g[eo]t(?:s|ting)?\s+(?:my|his|her|their|the)(?:\s+[^\s.;!?]+){1,3}?|back)\s+$/iu;
+const saysWe = (words: string) => WE.test(words) || [...words.matchAll(/\btogether\b/gi)].some(({ index }) => !PUT_TOGETHER.test(words.slice(0, index)));
 /** Company without a name. Asking who that was helps nobody find it again. */
 const COMPANY =
   /\b(?:family|friends?|everyone|everybody|team|crew|gang|group|kids|children|parents|coworkers|colleagues|neighbou?rs?|guests?|cousins?|siblings|roommates?|husband|wife|partner|boyfriend|girlfriend|fianc[eé]e?|brothers?|sisters?|sons?|daughters?|baby|dog|office|class|club)\b/i;
@@ -107,7 +111,7 @@ const COMPANY =
 function askWho({ entryId, part, links }: Filled, often: readonly KnownThing[]): Doubt[] {
   const roles = links.map(({ link }) => link.role);
   const isOuting = roles.some((role) => role === "at" || role === "ate" || role === "drank") || MEAL.test(part.words);
-  if (!isOuting || roles.includes("with") || !WE.test(part.words) || COMPANY.test(part.words)) return [];
+  if (!isOuting || roles.includes("with") || !saysWe(part.words) || COMPANY.test(part.words)) return [];
   const place = placeIn(links)?.link.thing.name;
   const town = links.find(({ link }) => link.role === "at")?.link.thing.name;
   const meal = MEAL.exec(part.words)?.[1]?.toLowerCase();
