@@ -3,20 +3,23 @@ import type { NoteDTO } from "@forget-me-not/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryMailer, SendThrottle, TestAccountMailer } from "../src/mail.ts";
 import { createUser } from "../src/users.ts";
+import { CLIENT_ID, startFakeGoogle } from "./fake-google.ts";
 import { BASE_URL, createTestContext, type TestContext } from "./helpers.ts";
 
 /** What protects the server now that its login page is on the internet. */
 
 const OWNER = "owner@example.com";
+const google = await startFakeGoogle();
 let t: TestContext;
 
 beforeAll(async () => {
   // These tests are about the limits themselves, so they are switched on here.
-  t = await createTestContext({ RATE_LIMIT_IN_TESTS: "true" });
+  t = await createTestContext({ RATE_LIMIT_IN_TESTS: "true", GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_STAND_IN: google.url });
   await createUser(t.db, { email: OWNER, name: "Owner" });
 });
 afterAll(async () => {
   await t.cleanup();
+  await google.close();
 });
 
 const from = (address: string) => ({ "x-forwarded-for": address });
@@ -129,6 +132,14 @@ describe("login from the internet", () => {
     for (let i = 0; i < 12; i++) statuses.push((await tryCode(OWNER, "123456", "192.0.2.50")).status);
     expect(statuses.filter((status) => status === 429).length).toBeGreaterThanOrEqual(2);
     expect(statuses).not.toContain(200);
+  });
+
+  it("stops one address from bringing login after login from Google, and says for how long", async () => {
+    const tryGoogle = async () => t.post("/api/auth/sign-in/google", { token: await google.says({ email: OWNER, hd: "example.com" }), secret: "ab".repeat(32) }, from("192.0.2.70"));
+    const answers: Response[] = [];
+    for (let i = 0; i < 12; i++) answers.push(await tryGoogle());
+    expect(answers.map(({ status }) => status)).toEqual([...Array<number>(10).fill(401), 429, 429]);
+    expect(Number(answers.at(-1)?.headers.get("x-retry-after"))).toBeGreaterThan(200);
   });
 });
 

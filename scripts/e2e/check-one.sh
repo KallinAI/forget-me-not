@@ -2,9 +2,9 @@
 # One browser check on a throwaway server of its own: own ports, own database, own stand-ins.
 # check.py runs these, up to eight side by side. By hand:
 #   scripts/e2e/check-one.sh <name> [slot, 0 to 7 by check.py itself] [folder that browser-checks goes in]
-# Its ports are 8801 plus ten times the slot, and from there: 0 what the browser asks, 1 server, 3 speech,
-# 4 model, 5 Immich, 6 calendar, 7 catalogs, 8 shared pages. The check gets the address, the email to log in
-# with, the server's log, a folder for pictures, and one with files to pick when it needs some.
+# Its ports are 8801 plus ten times the slot, and from there: 0 what the browser asks, 1 server, 2 Google,
+# 3 speech, 4 model, 5 Immich, 6 calendar, 7 catalogs, 8 shared pages. The check gets the address, the email to
+# log in with, the server's log, a folder for pictures, and one with files to pick when it needs some.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 name=${1:-}; slot=${2:-0}; into=${3:-${TMPDIR:-/tmp}}
@@ -16,7 +16,7 @@ P=$((8801 + slot * 10)); export DB_NAME=lml_e2e_$slot
 WORK=$OUT/work-$slot; log=$OUT/$name/server.log; said=$OUT/$name/said.txt
 rm -rf "$WORK" "${OUT:?}/${name:?}"; mkdir -p "$WORK/uploads" "$WORK/shares/pages" "$WORK/files" "$OUT/$name"; : > "$log"
 PAGES=shares-slot-$slot
-stop() { for n in 0 1 3 4 5 6 7; do for pid in $(lsof -nP -iTCP:$((P + n)) -sTCP:LISTEN -t 2>/dev/null); do kill "$pid" 2>/dev/null; done; done; }
+stop() { for n in 0 1 2 3 4 5 6 7; do for pid in $(lsof -nP -iTCP:$((P + n)) -sTCP:LISTEN -t 2>/dev/null); do kill "$pid" 2>/dev/null; done; done; }
 sql() { docker exec lml-dev-db-1 psql -q -U lml -d lml "$@" > /dev/null 2>&1; }
 stop
 trap 'stop; docker rm -f $PAGES > /dev/null 2>&1; sql -c "drop database if exists $DB_NAME with (force)"; rm -rf "$WORK"' EXIT
@@ -28,11 +28,14 @@ export TRUSTED_ORIGINS=http://127.0.0.1:$P UPLOADS_DIR="$WORK/uploads" NODE_ENV=
 export TRANSCRIBE_URL=http://127.0.0.1:$((P + 3))/v1 MODEL_URL=http://127.0.0.1:$((P + 4))/v1 MODEL_NAME=stand-in IMMICH_URL=http://127.0.0.1:$((P + 5))
 export CALENDAR_LOCAL_HOSTS=127.0.0.1:$((P + 6)) LOOKUP_STAND_IN=http://127.0.0.1:$((P + 7))
 export SHARES_DIR="$WORK/shares" SHARE_URL=http://127.0.0.1:$((P + 8)) LOGIN_FILE="$WORK/login.json"
-unset SMTP_URL ANTHROPIC_API_KEY MODEL_PROVIDER MODEL_API_KEY
+unset SMTP_URL ANTHROPIC_API_KEY MODEL_PROVIDER MODEL_API_KEY GOOGLE_CLIENT_ID GOOGLE_STAND_IN
 case "$name" in
   # The pages are handed out by the real thing, in the same locked box as on the server.
   shares) docker rm -f $PAGES > /dev/null 2>&1
     docker run -d --name $PAGES --user 1000:1000 --read-only --cap-drop ALL --cap-add NET_BIND_SERVICE --security-opt no-new-privileges:true --tmpfs /data:mode=1777 --tmpfs /config:mode=1777 -p 127.0.0.1:$((P + 8)):8080 -v "$REPO/deploy/shares.Caddyfile:/etc/caddy/Caddyfile:ro" -v "$WORK/shares/pages:/srv/pages:ro" caddy:2 > /dev/null || { echo "$name: no server for the pages"; exit 1; } ;;
+  # The only one with a login with Google, since it leads back to BASE_URL.
+  google) export BASE_URL=http://127.0.0.1:$P GOOGLE_CLIENT_ID=stand-in.apps.googleusercontent.com GOOGLE_STAND_IN=http://127.0.0.1:$((P + 2))
+    (cd apps/server && exec npx tsx test/fake-google.ts $((P + 2)) "$BASE_URL/auth/google") >> "$log" 2>&1 & ;;
   # Somebody else, who logs in where the login of the first one ended.
   login) (cd apps/server && npx tsx src/cli/create-user.ts other@example.test Other) >> "$log" 2>&1 || { echo "$name: no second account"; exit 1; } ;;
   # Made-up files to pick on the Import page.

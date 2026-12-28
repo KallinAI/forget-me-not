@@ -62,6 +62,8 @@ export interface AppFile {
 export interface AboutDTO {
   /** The app file it hands out. Null when there is none. */
   android: AppFile | null;
+  /** Where to log in with a Google account. The device adds its own `nonce` and `state`. Null when that is not set up. */
+  google: string | null;
 }
 
 export interface MeDTO {

@@ -62,6 +62,7 @@ Being worked on, in this order:
 - [x] A try with better models. Two of Claude's read a private copy of the owner's notes on 2026-12-27 and answered questions about them. Haiku 5.5, the cheap one, found most of what the local model finds there, but not all of it, and now and then it made two entries of one thing. Sonnet 5.6 was given each note whole, in one request, and got nearly everything right three times in a row, without any of the rules that the local model needs for that. The app cannot ask that way, and with that in front of them the owner decided to stay with the local model
 - [x] A walk through every page with a private copy of the owner's log, on a wide screen and at phone size. Nothing was broken, and small things are put right: on a phone the ways to the day before and after no longer move from one day to the next, asking for a list that is there already says so, deleting an entry says what stays on your lists, and a server that does not answer is no longer taken for nobody being logged in
 - [x] The Android app says when there is a newer one. Press "An update is ready" on its start page, and Android asks whether to install it. It has to be installed by hand once more to get there
+- [x] Login with a Google account, in the browser and in the Android app, beside the code by email. It lets in whoever has an account here under the same address, and nobody else. The button is there once Google knows where to send people back to
 
 What the first real day asked for, in this order:
 
@@ -127,6 +128,7 @@ The review also asked for clearer words about keys and credit. When a key is wro
 
 Waiting on the owner:
 
+- Telling Google that it may send people back to `https://fmn.kallin.io/auth/google`, at the client their other app logs in with. Until then the login page only has the code by email
 - Putting the app on the phone once more by hand, the file from 2026-12-28, and trying it and its widget there. It goes over the one before without another login, and is the first that says by itself when there is a newer one. Since the new name it is an app of its own to Android, so one called Clio can be deleted
 - Connecting the calendar, then a week of real days. Immich is connected since 2026-12-24
 - Bringing in old lists and old notes. The Goodreads library is in
@@ -214,7 +216,7 @@ Sharing, once the server has an address for it:
 
 Running it:
 
-- Login by emailed code, with accounts made ahead of time and sign-up off
+- Login by emailed code or with a Google account. Accounts are made ahead of time, and sign-up is off
 - An assistant that runs on a small language model on the server's own graphics card
 - Nightly backups with a restore test, and one before every update
 - The Android app offers the newer one that is on your server: one press loads it, and Android installs it. You stay logged in, and nothing that waits on the phone is lost
@@ -277,7 +279,7 @@ pnpm --filter @forget-me-not/server fixture:load fixtures/sample.jsonl --email y
 pnpm --filter @forget-me-not/mobile web        # browser app on http://localhost:8081
 ```
 
-Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service. Without `ANTHROPIC_API_KEY` or `MODEL_URL`, notes stay the way you write them. Without `IMMICH_URL`, days have no photos next to them. Without `SHARE_URL`, nothing can be shared; `.env.example` has a line to try it with.
+Until `SMTP_URL` is set, login codes are printed to the server's log instead of emailed. Without `GOOGLE_CLIENT_ID`, a code is the only way to log in. Without `TRANSCRIBE_URL`, recordings are kept and wait for a speech service. Without `ANTHROPIC_API_KEY` or `MODEL_URL`, notes stay the way you write them. Without `IMMICH_URL`, days have no photos next to them. Without `SHARE_URL`, nothing can be shared; `.env.example` has a line to try it with.
 
 ```bash
 pnpm typecheck
@@ -301,14 +303,17 @@ pnpm --filter @forget-me-not/server model:try MODEL_URL=... MODEL_NAME=...    # 
 
 6. To share pages, give them a public name of their own that leads to nothing else, such as `share.example.com`. Add `compose.proxy.yaml` and `compose.shares.yaml` to `COMPOSE_FILE`, set `SHARE_URL=https://share.example.com`, have your reverse proxy forward that name to `clio-shares:8080`, then `docker compose up -d`. A page's address is all that keeps it private, so if the proxy writes a log, leave the first part of the path out of it. Without `SHARE_URL` the app does not offer to share.
 
+7. To log in with a Google account as well, make an OAuth client of the type "Web application" in the [Google Cloud console](https://console.cloud.google.com/auth/clients) and put your `BASE_URL` with `/auth/google` behind it under "Authorized redirect URIs". Then `python3 set-setting.py GOOGLE_CLIENT_ID=the-id-of-the-client` and `docker compose up -d app`. The ID is no secret, and the client's secret is not needed.
+
 The server publishes no port to the internet by itself. Put it behind something that gives it HTTPS: a tailnet (Tailscale Serve), a reverse proxy, or both. `deploy/compose.proxy.yaml` joins the server to a reverse proxy's Docker network.
 
 If you make the login page public, these are what guard it:
 
 - Sign-up is off. Only accounts you created can log in, and login mail is never sent to an address without an account.
 - One caller gets five code requests and ten guesses in five minutes. One inbox gets five login mails in fifteen minutes, and there is no code to guess at that was not mailed. A code stops working after three wrong guesses.
+- A login with Google never makes an account. Google's word counts only for addresses it looks after itself, which are those of Gmail and of companies with Google Workspace, and only together with a secret that stays on the device it was begun on. One caller gets ten tries in five minutes.
 - Uploaded files are never served as web pages.
-- Without a login the server only hands out the app itself, for the browser and for Android, and says which Android app is the newest.
+- Without a login the server only hands out the app itself, for the browser and for Android, and says which Android app is the newest and where to log in with Google.
 
 ## Picking this up
 

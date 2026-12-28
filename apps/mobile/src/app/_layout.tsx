@@ -111,10 +111,11 @@ function App() {
   // Under the login page nothing is read, since all that a page would hear is that nobody is logged in. Afterwards it is.
   useEffect(() => focusManager.setFocused(ended ? false : undefined), [ended]);
 
-  // Records belong to whoever is logged in, so drop them when that changes.
+  // Records belong to whoever is logged in, so drop them when that changes. What the server says to anybody
+  // stays, since the login page has just asked for it.
   useEffect(() => {
     if (!pagesAreOpen) {
-      queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== "on this phone" || queryKey[1] !== "appearance" });
+      queryClient.removeQueries({ predicate: ({ queryKey }) => queryKey[0] !== "about" && (queryKey[0] !== "on this phone" || queryKey[1] !== "appearance") });
       queryClient.getMutationCache().clear();
     }
   }, [pagesAreOpen]);

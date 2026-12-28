@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
@@ -15,10 +16,10 @@ import { BASE_URL, type TestContext } from "./helpers.ts";
 
 const APP = fileURLToPath(new URL("../../mobile/src/", import.meta.url));
 
-/** A file of the app with everything of the app that it uses, except what only a phone has. */
-export const fromTheApp = (file: string): Promise<string> =>
+/** Files of the app with everything of the app that they use, except what only a phone has. */
+export const fromTheApp = (...files: string[]): Promise<string> =>
   build({
-    entryPoints: [join(APP, file)],
+    stdin: { contents: files.map((file) => `export * from ${JSON.stringify(join(APP, file))};`).join("\n"), resolveDir: APP },
     bundle: true,
     write: false,
     format: "cjs",
@@ -29,8 +30,8 @@ export const fromTheApp = (file: string): Promise<string> =>
         name: "phone",
         setup(its) {
           its.onResolve({ filter: /^(\.|@\/lib)\/(auth|config)$/ }, ({ path }) => ({ path: `@/lib/${path.split("/").at(-1)}`, external: true }));
-          its.onResolve({ filter: /^@\// }, ({ path }) => ({ path: join(APP, `${path.slice(2)}.ts`) }));
-          its.onResolve({ filter: /^(expo|react-native)/ }, ({ path }) => ({ path, external: true }));
+          its.onResolve({ filter: /^@\// }, ({ path }) => ({ path: [".native.ts", ".ts"].map((ending) => join(APP, `${path.slice(2)}${ending}`)).find(existsSync) }));
+          its.onResolve({ filter: /^(expo|react-native|react$)/ }, ({ path }) => ({ path, external: true }));
         },
       },
     ],

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { user } from "./db/schema.ts";
 
@@ -22,4 +22,21 @@ export async function createUser(db: Db, input: { email: string; name: string })
 export async function findUserByEmail(db: Db, email: string): Promise<{ id: string } | undefined> {
   const [row] = await db.select({ id: user.id }).from(user).where(eq(user.email, email.trim().toLowerCase())).limit(1);
   return row;
+}
+
+const GMAIL = "@gmail.com";
+
+/**
+ * Whose account goes with an inbox that somebody has shown to be theirs. Gmail delivers to an address whatever dots
+ * are in it, and Google says it with the ones it was made with, which need not be how it was written down here.
+ */
+export async function findUserByInbox(db: Db, email: string): Promise<{ id: string } | undefined> {
+  const exact = await findUserByEmail(db, email);
+  const address = email.trim().toLowerCase();
+  if (exact || !address.endsWith(GMAIL)) return exact;
+  const withoutDots = (its: string) => its.slice(0, -GMAIL.length).replaceAll(".", "");
+  const rows = await db.select({ id: user.id, email: user.email }).from(user).where(sql`${user.email} like ${`%${GMAIL}`}`);
+  const [one, another] = rows.filter((row) => withoutDots(row.email) === withoutDots(address));
+  // Two accounts for one inbox: which of them is meant, only a code can say.
+  return another ? undefined : one;
 }

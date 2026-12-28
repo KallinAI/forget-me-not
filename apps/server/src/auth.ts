@@ -8,6 +8,7 @@ import type { Db } from "./db/client.ts";
 import * as schema from "./db/schema.ts";
 import { type Env, trustedOrigins } from "./env.ts";
 import { faultOf } from "./faults.ts";
+import { googleLogin } from "./google.ts";
 import { type Mailer, SendThrottle } from "./mail.ts";
 import { findUserByEmail } from "./users.ts";
 
@@ -20,12 +21,13 @@ const DAY = 60 * 60 * 24;
 const ASKS_FOR_MAIL: Record<string, object> = { "/email-otp/send-verification-otp": { success: true }, "/sign-in/magic-link": { status: true } };
 
 /**
- * Login is by emailed code or emailed link. There is no password and no sign-up:
- * accounts are created ahead of time with the `user:create` command, and both
- * login methods refuse an address that has no account.
+ * Login is by emailed code or emailed link, or with a Google account where that is set up
+ * (google.ts). There is no password and no sign-up: accounts are created ahead of time with
+ * the `user:create` command, and every way to log in refuses an address that has no account.
  */
 export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line: string) => void }) {
-  const { db, env, mailer, log = console.warn } = deps;
+  const { db, env, mailer, log = (line) => console.warn(line) } = deps;
+  const { GOOGLE_CLIENT_ID } = env;
   const throttle = new SendThrottle();
 
   /**
@@ -81,6 +83,7 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
         "/sign-in/email-otp": { window: 300, max: 10 },
         "/sign-in/magic-link": { window: 300, max: 5 },
         "/magic-link/verify": { window: 300, max: 10 },
+        "/sign-in/google": { window: 300, max: 10 },
       },
     },
     // The reverse proxy in front (Caddy, or Tailscale Serve) puts the caller's address here.
@@ -117,6 +120,7 @@ export function createAuth(deps: { db: Db; env: Env; mailer: Mailer; log?: (line
         },
       }),
       expo(),
+      ...(GOOGLE_CLIENT_ID ? [googleLogin({ db, env: { ...env, GOOGLE_CLIENT_ID }, log })] : []),
     ],
   });
 }

@@ -38,6 +38,8 @@ services:
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-Forget Me Not <login@localhost>}
       TEST_ACCOUNT_EMAILS: ${TEST_ACCOUNT_EMAILS:-}
+      # Login with a Google account, besides the code by email. The ID of an OAuth client, which is no secret.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       WEB_DIR: /app/web
       UPLOADS_DIR: /data/uploads
       # The public address of the pages you share, which compose.shares.yaml hands out. Without it nothing can be shared.

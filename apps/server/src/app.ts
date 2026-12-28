@@ -11,6 +11,7 @@ import {
   dayChange,
   entrySave,
   foundWork,
+  GOOGLE_PAGE,
   immichConnect,
   importRequest,
   isDay,
@@ -68,7 +69,7 @@ import { readOldNote } from "./assist/oldNote.ts";
 import { askingWhile, type Assistant, AssistantProblem, NoLongerThere } from "./assist/provider.ts";
 import { takeOffBirthday } from "./assist/seeToBirthdays.ts";
 import { areSame } from "./assist/verify.ts";
-import type { Auth } from "./auth.ts";
+import { APP_SCHEME, type Auth } from "./auth.ts";
 import { keepAdded, saveByHand } from "./byHand.ts";
 import {
   answerFace,
@@ -90,6 +91,7 @@ import { type Env, trustedOrigins } from "./env.ts";
 import { collectLog } from "./export/log.ts";
 import { zipOf } from "./export/zip.ts";
 import { faultOf } from "./faults.ts";
+import { googleLoginPage, googleReturnPage } from "./google.ts";
 import { HOLIDAYS_AHEAD, lastHolidays } from "./holidays.ts";
 import { knownNotes, listImports, undoImport } from "./import/batches.ts";
 import { importRecordsOf, readImport } from "./import/load.ts";
@@ -208,8 +210,13 @@ export function createApp({ db, auth, env, connect, lookup, shares, onRecordingS
   app.use("/api/auth/*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: "That is too long for a login." }, 413) }));
   app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
 
-  // An app asks here whether there is a newer one, also when nobody is logged in to it.
-  app.get("/api/about", async (c) => c.json({ android: await appFile(env.WEB_DIR) } satisfies AboutDTO));
+  // An app asks here whether there is a newer one and how to log in, so nobody has to be.
+  const google = googleLoginPage(env);
+  app.get("/api/about", async (c) => c.json({ android: await appFile(env.WEB_DIR), google } satisfies AboutDTO));
+  if (google) {
+    const { html, policy } = googleReturnPage(APP_SCHEME);
+    app.get(GOOGLE_PAGE, (c) => c.html(html, 200, { "cache-control": "no-store", "content-security-policy": policy }));
+  }
 
   const requireUser = createMiddleware<Vars>(async (c, next) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });

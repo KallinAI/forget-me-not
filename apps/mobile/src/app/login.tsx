@@ -1,6 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
-import { type ComponentRef, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -15,14 +16,25 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Brand, library } from "@/components/Brand";
-import { UNREACHABLE } from "@/lib/api";
-import { authClient } from "@/lib/auth";
+import { GoogleButton } from "@/components/GoogleButton";
+import { api, UNREACHABLE, withTimeLimit } from "@/lib/api";
+import { authClient, lookAtLogin } from "@/lib/auth";
 import { plural } from "@/lib/format";
+import { type GoogleLogin, goToGoogle, letGoogleLoginGo, useGoogleLogin } from "@/lib/google";
+import { leadsBack, takeSecret } from "@/lib/googleWay";
 import { forgetPendingLogin, readPendingLogin, rememberPendingLogin } from "@/lib/pendingLogin";
 import { display, space, walnut } from "@/lib/theme";
 import { useFocusInFront } from "@/lib/useFocusInFront";
 
 type Step = "email" | "code";
+
+/** How long the page waits to hear whether there is a login with Google, so that nothing moves once it is there. */
+const KNOWN_WITHIN_MS = 1000;
+/** While the server does not say, it is asked again. */
+const ASK_AGAIN_MS = 5000;
+const LOGIN_WITHIN_MS = 30_000;
+/** The page goes as soon as the app has heard whose login it is. Should that not come, it can be used again. */
+const MOVES_ON_WITHIN_MS = 10_000;
 
 /** What the login client says when the server cannot be reached: it throws, and is still waited for if nobody listens. */
 const unreached = () => ({ error: { status: 0, message: undefined } });
@@ -50,10 +62,25 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const about = useQuery({ queryKey: ["about"], queryFn: api.about, refetchInterval: ({ state }) => (state.data ? false : ASK_AGAIN_MS) });
+  const [hasWaited, setHasWaited] = useState(false);
+  useEffect(() => {
+    const soon = setTimeout(() => setHasWaited(true), KNOWN_WITHIN_MS);
+    return () => clearTimeout(soon);
+  }, []);
+  const atGoogle = about.data?.google;
+  // A browser would leave the pages that are still there under this one, with what is typed in them.
+  const google = atGoogle && leadsBack(atGoogle) && !(ended && Platform.OS === "web") ? atGoogle : null;
+  const [isAtGoogle, setAtGoogle] = useState(false);
+  const googleLogin = useGoogleLogin();
+  const isReady = step === "code" || googleLogin !== null || hasWaited || !about.isPending;
+
   const page = useRef<ComponentRef<typeof ScrollView>>(null);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
   const isInFront = useFocusInFront(box, Boolean(ended));
-  const autoFocus = !ended || isInFront;
+  // On a phone the keyboard would be over the button for Google.
+  const takesFocus = step === "code" || Platform.OS === "web" || !google;
+  const autoFocus = takesFocus && (!ended || isInFront);
 
   const cleanEmail = email.trim().toLowerCase();
   const emailLooksValid = /^\S+@\S+\.\S+$/.test(cleanEmail);
@@ -88,9 +115,40 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
     setBusy(false);
     // On success the session changes and the app moves on by itself.
     if (error) setProblem(wait || (error.status ? "That code did not work. Check it, or have another email sent." : UNREACHABLE));
-    else forgetPendingLogin();
+    else {
+      forgetPendingLogin();
+      // One that was begun at Google is not needed any more.
+      takeSecret();
+    }
   }
 
+  async function continueWithGoogle(at: string) {
+    setAtGoogle(true);
+    setProblem(null);
+    await goToGoogle(at).catch(() => setProblem("Google's login did not open. Have a code emailed to you instead."));
+    setAtGoogle(false);
+  }
+
+  const logInWithGoogle = useEffectEvent(async (body: GoogleLogin) => {
+    let wait = "";
+    const { error } = await withTimeLimit(LOGIN_WITHIN_MS, (signal) =>
+      authClient.$fetch("/sign-in/google", { method: "POST", body, signal, onError: ({ response }) => void (wait = tooMany(response)) }),
+    ).catch(unreached);
+    if (error) setProblem(wait || (error.status ? (error.message ?? "That login with Google did not work.") : UNREACHABLE));
+    else {
+      forgetPendingLogin();
+      lookAtLogin();
+      await new Promise((resolve) => setTimeout(resolve, MOVES_ON_WITHIN_MS));
+    }
+    letGoogleLoginGo();
+  });
+  useEffect(() => {
+    if (googleLogin) void logInWithGoogle(googleLogin);
+  }, [googleLogin]);
+  // Whoever logs out right away finds the page as it always is.
+  useEffect(() => letGoogleLoginGo, []);
+
+  if (!isReady) return <View style={styles.screen} />;
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <KeyboardAvoidingView behavior="padding" style={styles.layout}>
@@ -103,15 +161,27 @@ export default function LoginScreen({ ended }: { ended?: boolean }) {
           ) : null}
           <View style={styles.card}>
             {wide ? <View style={styles.brand}><Brand size={36} /></View> : null}
-            <Text accessibilityRole="header" style={styles.title}>{step === "email" ? "Sign in to your journal" : "Check your email"}</Text>
+            <Text accessibilityRole="header" style={styles.title}>{googleLogin ? "Logging you in" : step === "email" ? "Sign in to your journal" : "Check your email"}</Text>
 
-            {step === "email" ? (
+            {googleLogin ? (
+              <ActivityIndicator color={walnut.brass} size="large" style={styles.waiting} />
+            ) : step === "email" ? (
               <>
                 {saved ? <Text style={styles.hint}>Your note is saved on this phone. Log in to add it to your log.</Text> : null}
                 {ended ? <Text style={styles.hint}>Your login has ended. Log in again and go on where you were. What you typed is still there.</Text> : null}
+                {google ? (
+                  <>
+                    <GoogleButton onPress={() => void continueWithGoogle(google)} busy={isAtGoogle} />
+                    <View style={styles.or}>
+                      <View style={styles.line} />
+                      <Text style={styles.label}>or</Text>
+                      <View style={styles.line} />
+                    </View>
+                  </>
+                ) : null}
                 <Text style={styles.label}>Email</Text>
                 <TextInput
-                  ref={box}
+                  ref={takesFocus ? box : null}
                   accessibilityLabel="Email"
                   style={styles.input}
                   value={email}
@@ -217,6 +287,9 @@ const styles = StyleSheet.create({
   title: { fontFamily: display, fontSize: 31, lineHeight: 37, letterSpacing: -1, color: walnut.ink, marginBottom: space.lg, overflow: "visible" },
   label: { fontSize: 15, fontWeight: "600", color: walnut.quiet },
   hint: { fontSize: 16, lineHeight: 24, color: walnut.quiet, marginBottom: space.sm },
+  waiting: { alignSelf: "flex-start" },
+  or: { flexDirection: "row", alignItems: "center", gap: space.md, marginVertical: space.sm },
+  line: { flex: 1, height: 1, backgroundColor: walnut.edge },
   input: {
     borderWidth: 1, borderColor: "#95724D", backgroundColor: "#413028", color: walnut.ink,
     borderRadius: 11, paddingHorizontal: space.lg, paddingVertical: 14, fontSize: 17,

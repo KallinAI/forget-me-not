@@ -31,6 +31,8 @@ export IMMICH_URL=http://127.0.0.1:8796
 export CALENDAR_LOCAL_HOSTS=127.0.0.1:8797
 # Books and shows are looked up in a stand-in that knows a few, like "Medium Raw" and "The Bear".
 export LOOKUP_STAND_IN=http://127.0.0.1:8798
+# So does Google's login, as tester@example.test or as somebody who has no account here.
+export GOOGLE_CLIENT_ID=stand-in.apps.googleusercontent.com GOOGLE_STAND_IN=http://127.0.0.1:8799
 # A folder with a newer app in it, as forget-me-not.apk and the .json from beside it: the app on the emulator offers that one.
 export WEB_DIR="${E2E_WEB_DIR:-}"
 unset SMTP_URL ANTHROPIC_API_KEY MODEL_PROVIDER MODEL_API_KEY
@@ -49,5 +51,7 @@ node scripts/e2e/fake-calendar.mjs 8797 &
 calendar=$!
 (cd apps/server && exec npx tsx test/fake-catalogs.ts 8798) &
 catalogs=$!
-trap 'kill $proxy $speech $model $immich $calendar $catalogs 2>/dev/null || true' EXIT
+(cd apps/server && exec npx tsx test/fake-google.ts 8799 $BASE_URL/auth/google) &
+google=$!
+trap 'kill $proxy $speech $model $immich $calendar $catalogs $google 2>/dev/null || true' EXIT
 cd apps/server && npx tsx src/index.ts

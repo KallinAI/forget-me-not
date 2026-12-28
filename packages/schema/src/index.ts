@@ -7,6 +7,7 @@ export * from "./datedNotes.ts";
 export * from "./dates.ts";
 export * from "./days.ts";
 export * from "./favorites.ts";
+export * from "./google.ts";
 export * from "./holidays.ts";
 export * from "./import.ts";
 export * from "./judged.ts";

@@ -20,6 +20,14 @@ const envSchema = z.object({
    * so automated checks can log in without anything landing in an inbox.
    */
   TEST_ACCOUNT_EMAILS: z.string().default(""),
+  /**
+   * The client ID of a web application in the Google Cloud console. With it, people can log in with the Google
+   * account that has the address of their account here. It is no secret. Google has to be told that it may
+   * send them back to BASE_URL with /auth/google behind it ("Authorized redirect URIs").
+   */
+  GOOGLE_CLIENT_ID: z.string().regex(/^[\w.-]+$/).optional(),
+  /** Only for tests: an address on this machine that stands in for Google's login. */
+  GOOGLE_STAND_IN: z.url().refine((address) => ["127.0.0.1", "localhost"].includes(new URL(address).hostname), "It has to be on this machine").transform((address) => new URL(address).origin).optional(),
   /** Only for the tests that check the login limits themselves. */
   RATE_LIMIT_IN_TESTS: z.stringbool().default(false),
   /** Folder holding the browser build of the app. Served at / when set. */

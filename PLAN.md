@@ -29,14 +29,14 @@ There are two modes of use, and they live on different devices:
 | Framework | React Native with Expo, in TypeScript | One codebase gives the Android app, the iPhone app and the browser page; same language as the server |
 | Desktop | Browser build of the same app, for going through a day and for imports | No browsing screens needed there at first |
 | Server | TypeScript on Node, Postgres, Docker Compose on the media server | Matches the existing stacks on that machine |
-| Access | One public address for the desktop page and the phone app, behind login by emailed code with sign-up off | Changed on 2026-12-21 so the log opens in any browser and the phone needs no Tailscale. It was Tailscale only before |
+| Access | One public address for the desktop page and the phone app, behind a login, with sign-up off | Changed on 2026-12-21 so the log opens in any browser and the phone needs no Tailscale. It was Tailscale only before |
 | Photos | Immich photos are referenced, not copied; anything captured in the app is also kept as an upload | The phone backs up to Immich, but a match is never guaranteed |
 | Location | Photo GPS plus a location stamp on quick notes when available | No background tracking to build |
 | Place names | Your own words and your own GPS; saved places are reused by proximity; outside lookups are optional | Google restricts storing its names and addresses |
 | Calendar | Google's secret iCal feed address, handled as a credential | Needs no Google sign-in |
 | Gmail | Out for now | Costly to set up, noisy signal |
 | Models | Provider is a setting: local GPU, then a free cloud tier, then a paid API | Follow-up question quality decides which one wins |
-| Login | Emailed link or code; account created in advance, sign-up off; every record has an owner | Ready for other people without opening the door yet |
+| Login | Emailed link or code, or a Google account with the same address (asked for on 2026-12-28); account created in advance, sign-up off; every record has an owner | Ready for other people without opening the door yet |
 | Shared pages | Static snapshots | Later journal edits never leak into something already shared |
 | Reminders | Phone notification scheduled on the device | Works when the server is unreachable |
 | Offline | Quick notes always save offline; browsing needs a connection, with recent days cached | Full offline browsing needs two-way sync, the most complex part of an app like this |
@@ -87,9 +87,9 @@ A home server, called the media server here, as observed on 2026-12-21:
 
 ### Reachability
 
-- **One public address:** since 2026-12-21 the browser app, the phone app and the API they use share one public subdomain. Caddy forwards it to the server over a private Docker network; the server publishes no port to the internet itself. Everything except the login page, the Android app file and the number of its build needs a login.
+- **One public address:** since 2026-12-21 the browser app, the phone app and the API they use share one public subdomain. Caddy forwards it to the server over a private Docker network; the server publishes no port to the internet itself. Everything except the login page, the Android app file, the number of its build and the page that Google sends people back to needs a login.
 - **Tailnet address:** how it started, and still there. The API listens on localhost and Tailscale Serve publishes it to the tailnet with HTTPS. Only a phone that still has the first build of the app uses it.
-- **What protects the public address:** sign-up is off, so only accounts made in advance can log in. Login is by a code or link emailed to the account's address, and login mail is never sent to an address without an account. One caller gets five code requests and ten guesses in five minutes, one inbox gets five login mails in fifteen minutes, and a code dies after three wrong guesses. CrowdSec sits in front of Caddy. Uploaded files are never served as web pages.
+- **What protects the public address:** sign-up is off, so only accounts made in advance can log in. Login is by a code or link emailed to the account's address, and login mail is never sent to an address without an account. One caller gets five code requests and ten guesses in five minutes, one inbox gets five login mails in fifteen minutes, and a code dies after three wrong guesses. A login with Google lets in whoever has an account under the address Google says, and never makes one. It counts only for addresses that Google looks after itself, and only together with a secret from the device it was begun on, ten tries for one caller in five minutes. CrowdSec sits in front of Caddy. Uploaded files are never served as web pages.
 - **Shared pages:** plain files on a public subdomain of their own, handed out by a small container that can read that one folder and nothing else. No cookies, and no connection to the logged-in app. They are the only records readable without a login.
 - **Public sign-up:** a separate security review before it is ever turned on.
 
@@ -111,7 +111,7 @@ These are defaults, not commitments; change any of them in phase 0 if something 
 | API | Hono, JSON over HTTP, typed client for the app |
 | Database access | Drizzle with migrations |
 | Background jobs | pg-boss (uses Postgres, no extra service) |
-| Login | Better Auth with emailed link and code, sign-up disabled in both |
+| Login | Better Auth with emailed link and code, sign-up disabled in both. Google is an endpoint beside them that checks what Google signed, since Better Auth's own way keeps a second record of each account and needs a secret from Google |
 | App navigation and data | Expo Router, TanStack Query |
 | Offline note queue | SQLite on the phone (expo-sqlite) |
 | Monorepo | pnpm workspaces |
@@ -529,6 +529,14 @@ Updating the Android app, asked for on 2026-12-28:
 - It asks the server whenever the app comes to the front, and never says anything about it by itself. Without a connection nothing comes up.
 - A file that did not arrive whole is never handed to Android, and one that did is not loaded a second time.
 - Which build it is is the minute it was made in, so nobody has to raise a number.
+
+Login with Google, asked for on 2026-12-28:
+
+- The login page has "Continue with Google" above the box for the email, in the browser and in the Android app. Without it being set up on the server, the page is as before.
+- On the phone, Google's page opens in a tab of the browser over the app. Once an account is picked it closes by itself, and you are in. That also works when Android closed the app in the meantime.
+- It lets in whoever has an account here under the address that Google says. An address without one is told so, and there is still no sign-up.
+- The code by email stays, for every other address and for when Google is not to be reached.
+- When a login ends while a page is open in a browser, only the code is offered. Going to Google would take that page away, with what is typed in it.
 
 ### Phase 2: from notes to entries
 
