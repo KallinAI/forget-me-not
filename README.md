@@ -135,6 +135,7 @@ Waiting on the owner:
 - Bringing in old lists and old notes. The Goodreads library is in
 - Exporting the Timeline from their phone and picking the file on the Import page, which says how. No real one has been tried yet
 - Saying whether films should have posters too. That takes a free key from a film catalog
+- Registering the app with Google, some time in 2027. From then on Android wants to know who makes an app that does not come from its store, and by which key it is signed, for updates too. There is a free account for small projects of one's own. Google has not said yet when that begins in which country
 
 [PLAN.md](PLAN.md) is the full plan: scope, vocabulary, data model and what each phase must prove before it counts as done.
 
