@@ -529,7 +529,7 @@ Updating the Android app, asked for on 2026-12-28:
 - It asks the server whenever the app comes to the front, and never says anything about it by itself. Without a connection nothing comes up.
 - A file that did not arrive whole is never handed to Android, and one that did is not loaded a second time.
 - Which build it is is the minute it was made in, so nobody has to raise a number.
-- The app is signed with a key of its own, which the owner said yes to the same day. An app with the sample key from before takes an update that has this one, and from then on no other. The key is on the owner's computer and not on the server, since the app installs whatever is there. It has to be kept: without it there is no way to update the app that is on the phone.
+- The app is signed with a key of its own, which the owner said yes to the same day. An app with the sample key from before takes an update that has this one, and from then on no other. The key is on the owner's computer and never where the app on the server can read it, since the phone is offered whatever is there. It has to be kept: without it there is no way to update the app that is on the phone. The owner has a copy.
 
 Login with Google, asked for on 2026-12-28:
 

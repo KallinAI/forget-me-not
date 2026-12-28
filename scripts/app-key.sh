@@ -7,7 +7,8 @@
 #   scripts/app-key.sh signer FILE   says which key an app file is signed with
 # A phone that has the app with the sample key takes the one with this key as an update, and from then on no other.
 # That goes for Android 13 and newer. Older ones only know the sample key, and take updates as before.
-# The key belongs neither in this repository nor on the server, or whoever breaks in there could sign an app with it.
+# The key belongs neither in this repository nor where the app on the server can read it, or whoever breaks in there could
+# sign an app with it.
 # Keep a copy of the folder. Without it there are no more updates: the app has to come off each phone and be put on anew.
 set -euo pipefail
 APP="$(cd "$(dirname "$0")/../apps/mobile" && pwd)"
@@ -35,7 +36,7 @@ case "${1:-}" in
     apksigner rotate --out "$new/lineage" --old-signer --ks "$new/sample.keystore" "${sample[@]}" --set-rollback false \
       --new-signer --ks "$new/release.keystore" --ks-key-alias app --ks-pass "file:$new/password"
     mv "$new" "$KEYS"
-    echo "The key is in $KEYS. Keep a copy of that folder somewhere safe, like a password manager, and none on the server."
+    echo "The key is in $KEYS. Keep a copy of that folder somewhere safe, like a password manager, and none where the app on the server can read it."
     ;;
   sign)
     if [ -f "$KEYS/release.keystore" ]; then
