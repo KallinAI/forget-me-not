@@ -2,9 +2,14 @@
 # tell about a day stays in the house. Turn it on in .env:
 #   COMPOSE_FILE=compose.yaml:compose.proxy.yaml:compose.model.yaml
 #   MODEL_URL=http://model:8080/v1
+#   MODEL_NAME=qwen4-35b-a3b
+# This one takes 10 GB of a 12 GB card while it works. The one from before 2026-12-30 makes more
+# mistakes, but takes 5.4 GB. To go back to it, or for a smaller card:
 #   MODEL_NAME=gemma-4-e4b
-# For another model, change LOCAL_MODEL (a GGUF repository on Hugging Face) and MODEL_NAME (any
-# name, it is only shown), then: docker compose up -d. The first start downloads it.
+#   LOCAL_MODEL=google/gemma-4-E4B-it-qat-q4_0-gguf
+#   LOCAL_MODEL_ON_CARD=token_embd=CUDA0
+# For any other model, LOCAL_MODEL is a GGUF repository on Hugging Face and MODEL_NAME any name, since
+# that is only shown. Then: docker compose up -d. The first start downloads it.
 # Compare models before trusting one: docker compose exec app node dist/cli/try-model.js --times 2
 services:
   # llama.cpp's own server. Reachable only by the app, inside this stack.
@@ -16,7 +21,9 @@ services:
       LLAMA_CACHE: /models
     command:
       - --hf-repo
-      - ${LOCAL_MODEL:-google/gemma-4-E4B-it-qat-q4_0-gguf}
+      # Compressed as far as it goes, since nothing larger of it fits on the card. On sixty made-up notes
+      # that cost it nothing.
+      - ${LOCAL_MODEL:-unsloth/Qwen4-35B-A3B-GGUF:UD-IQ1_S}
       - --no-mmproj
       - --alias
       - ${MODEL_NAME:-local}
@@ -27,12 +34,16 @@ services:
       - all
       - --fit
       - "off"
+      # The table of the words it knows goes on the card as well. What stays off it is a much larger one
+      # that it only looks things up in ("per_layer_token_embd", 11 GB): its rows are read from the disk as
+      # they are needed. A small model has one like that too, but it fits on the card, and without the "^"
+      # that is where it goes.
       - --override-tensor
-      - token_embd=CUDA0
-      # Whisper and Immich use the same card: let go of it after five idle minutes.
-      # Coming back takes a few seconds.
+      - ${LOCAL_MODEL_ON_CARD:-^token_embd=CUDA0}
+      # Whisper does not fit beside it and waits until this one has let go of the card, so that is after
+      # one idle minute. Coming back takes a few seconds, or half a minute when it was not used for long.
       - --sleep-idle-seconds
-      - "300"
+      - "60"
       # One day at a time, with room for a long one and a few hundred names. The limit on the reply
       # stops a model that has started to repeat itself.
       - --parallel

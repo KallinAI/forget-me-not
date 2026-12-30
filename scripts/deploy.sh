@@ -33,7 +33,7 @@ rsync -az --delete \
   --exclude='*' \
   ./ "$HOST:$DIR/src/"
 
-rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/compose.model.yaml deploy/compose.shares.yaml deploy/shares.Caddyfile deploy/backup.sh deploy/restore-test.sh deploy/server-init.sh deploy/speech-model.mjs deploy/set-mail.py deploy/set-setting.py deploy/set-secret.py "$HOST:$DIR/"
+rsync -az deploy/compose.yaml deploy/compose.proxy.yaml deploy/compose.model.yaml deploy/compose.shares.yaml deploy/shares.Caddyfile deploy/backup.sh deploy/restore-test.sh deploy/server-init.sh deploy/speech.py deploy/speech-model.mjs deploy/set-mail.py deploy/set-setting.py deploy/set-secret.py "$HOST:$DIR/"
 
 # The speech service keeps its model here, and shared pages are put there. Made by us so they are not created as root.
 ssh "$HOST" "cd ~/$DIR && data=\"\$(grep -E '^DATA_DIR=' .env | tail -1 | cut -d= -f2-)\" && mkdir -p \"\$data/models\" \"\$data/shares/pages\""
@@ -60,7 +60,7 @@ ssh "$HOST" "cd ~/$DIR && if docker compose ps --status running --services 2>/de
 ssh "$HOST" "cd ~/$DIR && docker compose up -d --build --remove-orphans 2>&1 | tail -15 && docker compose ps --format 'table {{.Service}}\t{{.Status}}'"
 
 # Each of these goes by a file of ours that may have changed, and reads it only when it starts.
-ssh "$HOST" "cd ~/$DIR && for one in shares backup; do if docker compose ps --services 2>/dev/null | grep -qx \$one; then docker compose restart \$one 2>&1 | tail -1; fi; done"
+ssh "$HOST" "cd ~/$DIR && for one in shares backup whisper; do if docker compose ps --services 2>/dev/null | grep -qx \$one; then docker compose restart \$one 2>&1 | tail -1; fi; done"
 
 # Voice notes need the speech model. Downloaded once; a quick check after that.
 ssh "$HOST" "cd ~/$DIR && docker compose exec -T app node --input-type=module - < speech-model.mjs"

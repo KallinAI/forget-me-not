@@ -11,7 +11,7 @@ It is named after the small blue flower, which says what it is for. Until 2026-1
 
 ## Progress
 
-Last updated 2026-12-28. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest is worked out for you, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: it is found again in Immich and shown once. A screenshot of a chat or a booking goes on the note that is about the same thing. A tag you say the purpose of finds the older entries it fits as well, for one yes. Trips are found by themselves, from photos, a Timeline or just your words, and a tap puts a tag on all of one. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Birthdays are picked up from your notes.
+Last updated 2026-12-30. Phases 0 to 6 are built and running on the server, and the owner started using it on 2026-12-22. The first real notes changed the plan: the evening review is gone, a note is an entry right away, and the rest is worked out for you, tags and gifts included. All of that is built now, and so are the ways to bring in old records: books, lists, notes, years of photos and Google Timeline. Long notes that drift from one thing to the next are read much better since 2026-12-24, and short ones no longer overlook whoever they only name in passing. The run each night also takes who was there and where from the day's photos and the calendar, once those are connected. A photo you add to a note helps with that too: it is found again in Immich and shown once. A screenshot of a chat or a booking goes on the note that is about the same thing. A tag you say the purpose of finds the older entries it fits as well, for one yes. Trips are found by themselves, from photos, a Timeline or just your words, and a tap puts a tag on all of one. What has a tag can be shared as a page with a link, with more photos of those days when you want them. The pages have a public address of their own since the evening of 2026-12-23. The extras have begun: birthdays and holidays that are coming up are on the start page, a holiday with what you did on the last one, and the phone can say so a week ahead. Birthdays are picked up from your notes.
 
 Since 2026-12-24 it has a new name, the flower as its logo, and a new look in the browser and on Android: a journal page to write on, with search, lists and tags one tap away, and a light and a dark side. The nine mistakes that another model found in a review went out with it, corrected, and are [listed below](#progress-review). Whoever takes over, a person or a model, starts with [Picking this up](#picking-this-up).
 
@@ -64,6 +64,7 @@ Being worked on, in this order:
 - [x] The Android app says when there is a newer one. Press "An update is ready" on its start page, and Android asks whether to install it. It has to be installed by hand once more to get there
 - [x] Login with a Google account, in the browser and in the Android app, beside the code by email. It lets in whoever has an account here under the same address, and nobody else
 - [x] The Android app is signed with a key of its own. Until then it had the sample key that comes with every new project, so anybody could have made an app that the phone takes for an update of this one. The app on the server cannot read the new key: whoever breaks into it cannot put an app of theirs on the phone either
+- [x] A better model on the server: Qwen 4 has taken the place of Gemma 4 on 2026-12-30. On sixty made-up notes that no rule was made with, a quarter less gets onto the entries that does not belong there, and 28 of 368 searches and questions go wrong, where it was 45. It also runs on the server's own graphics card, compressed as far as it goes to fit. A note takes a little longer, and a voice note right after another note waits about a minute, because the speech model does not fit on the card beside it
 
 What the first real day asked for, in this order:
 
@@ -218,7 +219,7 @@ Sharing, once the server has an address for it:
 Running it:
 
 - Login by emailed code or with a Google account. Accounts are made ahead of time, and sign-up is off
-- An assistant that runs on a small language model on the server's own graphics card
+- An assistant that runs on a language model on the server's own graphics card
 - Nightly backups with a restore test, and one before every update
 - The Android app offers the newer one that is on your server: one press loads it, and Android installs it. You stay logged in, and nothing that waits on the phone is lost
 
@@ -251,7 +252,9 @@ It reads one note at a time and fills in a small form: who, where, what. It neve
 
 A question about the log works the other way round from a chatbot. The model never answers it: it only says what to look for, and the database finds that in your log. The page shows how the question was understood, so a wrong reading is easy to spot. The model sees the question and the names in it, not the log. Some answers are only in what you wrote, like what the ferry cost or why it was late. For those it gets the few entries that come closest and picks out the words that answer, and the page shows them as they stand there, with their day. Words that are not in the entry do not count.
 
-The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Google's Gemma 4 E4B, takes a bit over 5 GB of the card while in use. It reads a short note in about four seconds, tags included, a long one in about fifteen, and a question in about one, and it lets go of the card after five idle minutes.
+The local model runs entirely on the graphics card or not at all: when the card is full it waits its turn instead of falling back to the processor. The default, Qwen 4 35B-A3B compressed as far as it goes, takes 10 GB of the card while in use. One large table that it only looks things up in is read from the disk. It reads a short note in about five seconds, tags included, a long one in about twenty, and a question in about four. It lets go of the card after one idle minute, and is back within a few seconds, or half a minute when it was not used for long. Voice notes need the same card, and both do not fit at once. So a voice note usually has its words within seconds, and one that comes right after another note waits about a minute.
+
+Google's Gemma 4 E4B, the default until 2026-12-30, takes a bit over 5 GB, is a little faster and makes more mistakes. The top of `deploy/compose.model.yaml` has the settings for it.
 
 Photos stay in Immich. The server reads a day's photos when you open the day, with a key that can only look, and an entry keeps a pointer to the ones it was made from. The key is stored encrypted with a secret that is not in the database.
 
@@ -299,7 +302,7 @@ pnpm --filter @forget-me-not/server model:try MODEL_URL=... MODEL_NAME=...    # 
 
    `scripts/android-install.sh` builds the Android app and installs it on a connected phone. With `--build` it only makes the file, which the next `scripts/deploy.sh` puts on the server as `/forget-me-not.apk`. A phone can load it from there, and an app that is on one already offers it as an update.
 5. To have your notes filled in, pick one:
-   - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=gemma-4-e4b`, then `docker compose up -d`. The first start downloads 5 GB.
+   - A model on the server's graphics card. Add `compose.model.yaml` to `COMPOSE_FILE` in `.env` and set `MODEL_URL=http://model:8080/v1` and `MODEL_NAME=qwen4-35b-a3b`, then `docker compose up -d`. The first start downloads 22 GB, and the card needs 10 GB to spare. For a smaller card, the top of that file has the settings for a smaller model.
    - Claude. `python3 set-secret.py ANTHROPIC_API_KEY < file-with-the-key`, then `docker compose up -d app`. The key is read from the file, so it never shows in a command line. From then on Claude reads everything, also when `MODEL_URL` and `MODEL_NAME` still name a model of your own. It is `claude-opus-5-6` unless `MODEL_NAME` names another Claude model, such as `claude-haiku-5-5`, which costs a fortieth of that. Opus needs an account where Anthropic keeps requests for 30 days, which is the usual setting. `python3 set-setting.py MODEL_PROVIDER=openai` goes back to your own model and keeps the key. A key needs credit on its account. While there is none, notes wait, and the app and the server's log say so.
 
    The start of the app's log says which model fills notes in. `docker compose exec app node dist/cli/try-model.js --who` runs made-up notes through whichever model is set up and counts what it got right, without touching anybody's log. There are more sets like that one, see [Picking this up](#picking-this-up).
@@ -353,9 +356,9 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 - A gain on notes the rules were made with says little. What counts is new notes, written with their right answers by somebody who has not seen the rules, and tried once.
 
 <details>
-<summary>What the local model scores now, and Claude Haiku 5.5 beside it</summary>
+<summary>What Gemma 4 E4B scores, the local model until 2026-12-30, and Claude Haiku 5.5 beside it</summary>
 
-| Made-up set | `model:try` | Local | With `--unseen` | Haiku | With `--unseen` |
+| Made-up set | `model:try` | Gemma | With `--unseen` | Haiku | With `--unseen` |
 |---|---|---|---|---|---|
 | Days told in one go | | 140 of 141 facts | | not tried | |
 | Parts of old notes | `--notes` | 144 of 150 | 68 of 70 | 137 of 150 | 61 of 70 |
@@ -383,7 +386,25 @@ pnpm --silent --filter @forget-me-not/server log:try right.json --from lml_own_l
 | Questions that only the words of an entry answer, or that ask what is still ahead | `--in-words` | 77 of 77 | | 76 of 77 | |
 | Questions about tags and their details | `--tag-questions` | 71 of 72 | 28 of 30 | 67 of 72 | 27 of 30 |
 
-Haiku is `claude-haiku-5-5` with the effort at `low`, run once on 2026-12-27. Its two numbers for long notes that drift are from the part that was tried. On the sets that were kept apart, and that both were tried on, it has 737 of 805 right and the local model 723. Most of what it gets wrong in whole notes is that it makes two entries of one thing. Where the rules were made with the notes at hand it is a little behind, since they were made for the mistakes of the other one. On a private copy of the owner's own notes, which the rules were made with as well, it was tried the same day and is behind too. With the effort at `medium` or `high` it read them no better, and with `medium` it answered a few more questions right. Sonnet has only been tried on those notes, never on the sets in this table.
+Haiku is `claude-haiku-5-5` with the effort at `low`, run once on 2026-12-27. Its two numbers for long notes that drift are from the part that was tried. On the sets that were kept apart, and that both were tried on, it has 737 of 805 right and Gemma 723. Most of what it gets wrong in whole notes is that it makes two entries of one thing. Where the rules were made with the notes at hand it is a little behind, since they were made for the mistakes of the other one. On a private copy of the owner's own notes, which the rules were made with as well, it was tried the same day and is behind too. With the effort at `medium` or `high` it read them no better, and with `medium` it answered a few more questions right. Sonnet has only been tried on those notes, never on the sets in this table.
+
+</details>
+
+<details>
+<summary>What Qwen 4 does better than Gemma 4</summary>
+
+Both read sixty notes by two others, who wrote down what should come of them, and then answered 368 searches and questions about them. No rule was made with these notes, and only the numbers were looked at, so they are good for another comparison. They are not in this repository.
+
+| | Gemma 4 E4B, two rounds | Qwen 4 35B-A3B, compressed as far as it goes | The same, less compressed, two rounds |
+|---|---|---|---|
+| Found, of 363 things | 276 and 289 | 289 | 289 and 285 |
+| On an entry and does not belong there | 120 and 108 | 85 | 81 and 82 |
+| Searches and questions that went wrong | 46 and 44 | 28 | 26 and 31 |
+| Notes with nothing wrong at all | 12 and 17 | 17 | 13 and 15 |
+| On the card while in use | 5.4 GB | 9.9 GB | does not fit, so a part of it is read from memory |
+| Six notes, one after the other | 69 s | 95 s | 261 s |
+
+That is 2.65 mistakes in a note where it was 3.24, and it is hardly luck: the difference is between 0.09 and 1.07 in 95 of 100 such tries. It is ahead with people who only come up, places, dishes, titles and tags, and about level with who was there. The rules for the mistakes of Gemma still run on what it answers. Asked for a whole note in one request, as Claude was, it does much worse. On the sets in the table above it has not been tried.
 
 </details>
 
@@ -408,14 +429,14 @@ Haiku is `claude-haiku-5-5` with the effort at `low`, run once on 2026-12-27. It
 
 **What to do next**, in this order
 
-The local model goes on reading the notes. The owner decided that on 2026-12-27, after two of Claude's had been tried, so build nothing for another model and ask none with their key unless they say so. No more rules for the mistakes of the local one either, which they said the same day. What the app's own rules get wrong is still worth mending, and so is searching, which asks no model. When the owner asks for it, every few days, their newest entries are gone through by hand and put right.
+A local model goes on reading the notes. The owner decided that on 2026-12-27, after two of Claude's had been tried, so build nothing for another model and ask none with their key unless they say so. No more rules for the mistakes of the local one either, which they said the same day. Since 2026-12-30 it is Qwen 4, which they had asked to have tried. What the app's own rules get wrong is still worth mending, and so is searching, which asks no model. When the owner asks for it, every few days, their newest entries are gone through by hand and put right.
 
 1. A week of real days with photos and the calendar connected. It is the last check of phase 2, and shows what the made-up notes do not.
 2. What the owner asks for after that. The list of what is left out so far is in [PLAN.md](PLAN.md#12-deferred).
 
 **Should another model be wanted after all**
 
-Claude Sonnet 5.6 is good enough to read the notes. Tried on a private copy of the owner's, it was best when it got a whole note in one request, with the people, places, tags and titles of the log beside it, the effort at `medium` and none of the rules for the local model. What came out other than expected was mostly another way to say the same, and that three times in a row. That costs $0.017 a note and takes three to four seconds. In the small steps of the app, with the effort at `low`, it was better than Haiku and not as good as the local model, whose rules were made with these very notes, for $0.037 and sixteen seconds a note. There it answered all questions right, at about a cent each. First hold both against each other on notes nobody has made rules with (the sixty below), and only then build it. Claude Haiku 5.5 is no gain, neither on the sets above nor on the owner's own notes. Those sets were 9,300 requests for $1.57, and what it answered is kept outside of this repository, so that nobody has to pay for them again. Say what a run costs and wait for a yes before anything else is asked with the owner's key. Sixty more notes by two others, with searches and questions, are kept outside of this repository, and nobody who works on the rules has read them. They are for holding two models against each other once. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and what Haiku thinks comes on top, about as much again as it says. Where it does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps. Claude is asked about notes with the effort set to `low` (in `anthropic.ts`), and more of it was no help. Haiku did as well with a whole note in one request as in the dozen small steps that were made for a small model, for half the price and in a quarter of the time. Asking that way was only an experiment and is not in the app. It would take the place of the requests in `readOldNote` and `readLong`, and the rules after them would stay, since they hold every name against the note.
+Claude Sonnet 5.6 is good enough to read the notes. Tried on a private copy of the owner's, it was best when it got a whole note in one request, with the people, places, tags and titles of the log beside it, the effort at `medium` and none of the rules for the local model. What came out other than expected was mostly another way to say the same, and that three times in a row. That costs $0.017 a note and takes three to four seconds. In the small steps of the app, with the effort at `low`, it was better than Haiku and not as good as Gemma, the local model then, whose rules were made with these very notes, for $0.037 and sixteen seconds a note. There it answered all questions right, at about a cent each. First hold both against each other on notes nobody has made rules with (the sixty below), and only then build it. Claude Haiku 5.5 is no gain, neither on the sets above nor on the owner's own notes. Those sets were 9,300 requests for $1.57, and what it answered is kept outside of this repository, so that nobody has to pay for them again. Say what a run costs and wait for a yes before anything else is asked with the owner's key. Sixty more notes by two others, with searches and questions, are kept outside of this repository, and nobody who works on the rules has read them. They are for holding models against each other, as was done with Gemma and Qwen. A short note is about four small requests with 1,800 tokens in and 180 out, a long one about twelve with 5,300 and 900, and what Haiku thinks comes on top, about as much again as it says. Where it does worse than the local model, look first whether a rule took away what it had right: the rules were made for the mistakes of a small model, and a stronger one may need fewer of them, and fewer steps. Claude is asked about notes with the effort set to `low` (in `anthropic.ts`), and more of it was no help. Haiku did as well with a whole note in one request as in the dozen small steps that were made for a small model, for half the price and in a quarter of the time. Asking that way was only an experiment and is not in the app. It would take the place of the requests in `readOldNote` and `readLong`, and the rules after them would stay, since they hold every name against the note.
 
 Then it is to be decided who reads what. Either Claude reads every note, or the local model reads each right away and Claude goes over the week, which is the owner's idea. The second needs a setting for a second model, a list of what it changed, and a way back. [PLAN.md](PLAN.md#9-models) says what is there for it already.
 

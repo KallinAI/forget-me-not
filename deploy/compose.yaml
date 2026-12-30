@@ -75,18 +75,24 @@ services:
       - "host.docker.internal:host-gateway"
 
   # Turns voice notes into words on the graphics card. Reachable only by the app, inside this stack.
-  # The model is loaded when a recording arrives and let go after five idle minutes, because
-  # Immich uses the same card. deploy.sh downloads the model the first time.
+  # The model is loaded when a recording arrives and let go right after it, because the assistant's
+  # model needs nearly all of the card to read what was said. deploy.sh downloads it the first time.
   whisper:
     # speaches, pinned to the build that was tested on this machine (its CPU has no AVX2).
     image: ghcr.io/speaches-ai/speaches@sha256:6ec12ebf890a17e0d4b242a8ba9e0eb1fb836e60e8a3c857aea9838d541579ac
     restart: unless-stopped
+    # Has it wait for room on the card before it loads the model. The file says why.
+    command: ["python", "/speech.py"]
     environment:
       ENABLE_UI: "false"
       LOG_LEVEL: info
-      STT_MODEL_TTL: "300"
+      # In seconds. This version of speaches knows no other name for it.
+      WHISPER__TTL: "0"
+      # The usual model takes 3.9 GB.
+      SPEECH_NEEDS_MIB: "4500"
     volumes:
       - ${DATA_DIR}/models:/home/ubuntu/.cache/huggingface/hub
+      - ./speech.py:/speech.py:ro
     deploy:
       resources:
         reservations:
